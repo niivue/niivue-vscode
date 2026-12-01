@@ -127,6 +127,9 @@ describe('NiiVueCanvas with webview resource URLs', () => {
   })
 
   it('adds the missing TransformMatrix to an MHD sent as bytes', async () => {
+    // Vitest 4's createObjectURL cannot read jsdom 30.1 Blobs (vitest-dev/vitest#11336).
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:paired')
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
     const nv = mountWithBody({
       uri: 'scan.mhd',
       data: Uint8Array.from(MHD_WITHOUT_TRANSFORM, (c) => c.charCodeAt(0)).buffer,
