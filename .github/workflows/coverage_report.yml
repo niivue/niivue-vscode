@@ -144,6 +144,7 @@ jobs:
           dest=$(jq -r '.dest' "$meta_file")
           pr_number=$(jq -r '.pr_number // ""' "$meta_file")
           pr_head_sha=$(jq -r '.pr_head_sha // ""' "$meta_file")
+          pr_author=""
 
           # Validate dest path: only allow coverage/main or coverage/pr-N
           if ! [[ "$dest" =~ ^coverage/(main|pr-[0-9]+)$ ]]; then
