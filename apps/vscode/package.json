@@ -71,7 +71,7 @@
   "devDependencies": {
     "@types/vscode": "1.70.0",
     "@vitest/coverage-v8": "^4.1.6",
-    "@vscode/vsce": "^3.9.1",
+    "@vscode/vsce": "^4.1.1",
     "autoprefixer": "^10.5.0",
     "concurrently": "^9.2.4",
     "esbuild": "^0.28.1",

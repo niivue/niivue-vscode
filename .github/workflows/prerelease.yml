@@ -91,6 +91,11 @@ jobs:
     needs: plan
     if: needs.plan.outputs.vscode == 'true'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      # Marketplace Trusted Publishing (vsce --oidc).
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
         with:
@@ -107,10 +112,8 @@ jobs:
         working-directory: ./apps/vscode
 
       - name: Publish to VS Code Marketplace
-        run: pnpm vsce publish --pre-release --packagePath *.vsix --skip-duplicate
+        run: pnpm vsce publish --oidc --pre-release --packagePath *.vsix --skip-duplicate
         working-directory: ./apps/vscode
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
 
       - name: Publish to Open VSX
         if: ${{ !cancelled() && steps.package.outcome == 'success' }}
