@@ -1,6 +1,6 @@
 {
   "name": "@niivue/react",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "React components and utilities for NiiVue neuroimaging viewer",
@@ -94,7 +94,7 @@
     "workbox-window": "^7.4.1"
   },
   "peerDependencies": {
-    "@niivue/niivue": "1.0.0-rc.16",
+    "@niivue/niivue": "1.0.0-rc.83",
     "@preact/signals": "^2.11.2",
     "preact": "^10.29.8"
   }

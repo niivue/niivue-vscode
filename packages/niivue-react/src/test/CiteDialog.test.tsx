@@ -4,7 +4,10 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { CiteDialog } from '../components/CiteDialog'
 
 beforeAll(() => {
-  HTMLDialogElement.prototype.showModal = vi.fn()
+  // Elements in a closed dialog cannot take focus.
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true
+  }
 })
 
 afterEach(() => {
@@ -37,7 +40,9 @@ describe('CiteDialog', () => {
     })
     const execCommand = vi.fn(() => true)
     Object.defineProperty(document, 'execCommand', { value: execCommand, configurable: true })
-    render(<CiteDialog isOpen={signal(true)} />)
+    const isOpen = signal(false)
+    render(<CiteDialog isOpen={isOpen} />)
+    isOpen.value = true
     const button = screen.getByRole('button', { name: 'Copy citation', hidden: true })
     button.focus()
 

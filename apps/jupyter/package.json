@@ -1,7 +1,7 @@
 {
   "name": "@niivue/jupyter",
   "private": true,
-  "version": "0.2.7",
+  "version": "0.3.0",
   "description": "A JupyterLab extension for viewing NIfTI files with NiiVue",
   "keywords": [
     "jupyter",
@@ -73,7 +73,7 @@
     "@jupyterlab/services": "^7.5.7",
     "@jupyterlab/translation": "^4.5.7",
     "@lumino/widgets": "^2.7.5",
-    "@niivue/niivue": "1.0.0-rc.16",
+    "@niivue/niivue": "1.0.0-rc.83",
     "@niivue/react": "workspace:*"
   },
   "devDependencies": {

@@ -92,6 +92,11 @@ jobs:
     needs: plan
     if: needs.plan.outputs.vscode == 'true'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      # Marketplace Trusted Publishing (vsce --oidc).
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
         with:
@@ -108,10 +113,8 @@ jobs:
         working-directory: ./apps/vscode
 
       - name: Publish to VS Code Marketplace
-        run: pnpm vsce publish --pre-release --packagePath *.vsix --skip-duplicate
+        run: pnpm vsce publish --oidc --pre-release --packagePath *.vsix --skip-duplicate
         working-directory: ./apps/vscode
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
 
       - name: Publish to Open VSX
         if: ${{ !cancelled() && steps.package.outcome == 'success' }}
@@ -140,8 +143,13 @@ jobs:
       - name: Install Python build tools
         run: python -m pip install "jupyterlab>=4.0.0,<5" build
 
+      # Same production build and token as release_jupyterlab.yml.
       - name: Build
-        run: pnpm turbo build --filter=@niivue/jupyter
+        run: |
+          pnpm turbo build --filter=@niivue/jupyter^...
+          pnpm --filter @niivue/jupyter run build:prod
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
 
       - name: Build Python package
         run: python -m build
