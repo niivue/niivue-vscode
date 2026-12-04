@@ -96,7 +96,7 @@
       "postcss": "^8.5.10",
       "@babel/plugin-transform-modules-systemjs": "^7.29.4",
       "flatted": "^3.4.2",
-      "effect": "^3.20.0",
+      "effect": "^3.22.1",
       "browserslist@4": "^4.28.7",
       "js-yaml@4": "^4.3.2",
       "npm-run-all>minimatch": "^3.1.4",
@@ -104,7 +104,11 @@
       "syncpack>minimatch": "^9.0.7",
       "vite-plugin-dts>@microsoft/api-extractor": "^7.58.1",
       "workbox-build>ajv": "^8.18.0",
-      "workbox-build>glob": "^11.1.0"
+      "workbox-build>glob": "^11.1.0",
+      "cross-spawn@6": "^6.0.7",
+      "cross-spawn@7": "^7.1.0",
+      "terser": "^5.51.3",
+      "sanitize-html": "^2.18.0"
     }
   }
 }
