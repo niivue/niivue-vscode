@@ -108,7 +108,8 @@
       "cross-spawn@6": "^6.0.7",
       "cross-spawn@7": "^7.1.0",
       "terser": "^5.51.3",
-      "sanitize-html": "^2.18.0"
+      "sanitize-html": "^2.18.0",
+      "minimatch@11": "^11.0.10"
     }
   }
 }
