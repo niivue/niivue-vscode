@@ -49,6 +49,7 @@ export const Container = (props: AppProps) => {
       props.sliceType.value,
       windowInnerSize.value,
       props.settings.value.tileSpacing ?? DEFAULT_TILE_SPACING,
+      nvArray.value.some(isGraphShown),
     ),
   )
 
@@ -104,6 +105,12 @@ export const Container = (props: AppProps) => {
       </div>
     </div>
   )
+}
+
+// Mirrors when NiiVue draws its graph: a 4D volume's time course or a loaded signal.
+function isGraphShown(nv: ExtendedNiivue) {
+  if (!nv.isGraphVisible) return false
+  return (nv.volumes[0]?.nFrame4D ?? 1) > 1 || nv.model.signals.length > 0
 }
 
 function remove(props: AppProps, i: number) {

@@ -217,6 +217,7 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
       nv.isGraphVisible = false
       nv.drawScene()
     })
+    nvArray.value = [...nvArray.value] // resize the canvases for the graph
   }
 
   const setTimeSeries = () => {
@@ -225,13 +226,14 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
     nvArraySelected.value.forEach((nv) => {
       // v1: "Multiplanar + Timeseries" surfaces the 4D graph. The old
       // graph.autoSizeMultiplanar / opts.multiplanarForceRender layout knobs are
-      // gone; the graph is driven by isGraphVisible + graph* accessors. Exact
-      // auto-size layout parity needs PWA confirmation (see migration report).
+      // gone; the graph is driven by isGraphVisible + graph* accessors and drawn
+      // as a strip right of the slices, which Container sizes the canvas for.
       nv.isGraphVisible = true
       nv.graphNormalizeValues = false
       nv.graphLineAlpha = 1.0
       nv.drawScene()
     })
+    nvArray.value = [...nvArray.value] // resize the canvases for the graph
   }
 
   const openColorScale = (overlayNumber: number) => () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { SLICE_TYPE } from '@niivue/niivue'
-import { TILE_BORDER, TILE_MARGIN, getCanvasSize } from '../layout'
+import { GRAPH_WIDTH_FRACTION, TILE_BORDER, TILE_MARGIN, getCanvasSize } from '../layout'
 
 // A brain-shaped volume similar to the one in the bug report
 // (207 x 256 x 215 @ 0.74mm) plus a couple of other shapes.
@@ -86,6 +86,37 @@ describe('getCanvasSize', () => {
       const { width } = getCanvasSize(8, META, SLICE_TYPE.AXIAL, win, gap)
       expect(width).toBeLessThanOrEqual(prev)
       prev = width
+    }
+  })
+
+  it('packs tiles without overflowing when a graph is shown', () => {
+    for (const win of WINDOWS) {
+      for (const sliceType of SLICE_TYPES) {
+        for (const meta of [META, META_SQUARE, META_WIDE]) {
+          for (let n = 1; n <= 6; n++) {
+            expectFits(getCanvasSize(n, meta, sliceType, win, 4, true), win, n, 4)
+          }
+        }
+      }
+    }
+  })
+
+  it('widens the canvas by the graph strip so the slices keep their size', () => {
+    const win = { width: 1280, height: 800 }
+    const plain = getCanvasSize(1, META, SLICE_TYPE.MULTIPLANAR, win, 4)
+    const graph = getCanvasSize(1, META, SLICE_TYPE.MULTIPLANAR, win, 4, true)
+    expect(graph.height).toBe(plain.height)
+    expect(graph.width * (1 - GRAPH_WIDTH_FRACTION)).toBeCloseTo(plain.width, -1)
+  })
+
+  it('sizes a multiplanar graph view for a row of planes when that draws them larger', () => {
+    const win = { width: 1920, height: 400 }
+    // y > z (META) and z > y, so a swapped axis in the row aspect shows up.
+    for (const meta of [META, { nx: 100, ny: 60, nz: 120, dx: 1, dy: 1, dz: 1 }]) {
+      const [x, y, z] = [meta.nx * meta.dx, meta.ny * meta.dy, meta.nz * meta.dz]
+      const rowAspect = (2 * x + y) / Math.max(y, z) / (1 - GRAPH_WIDTH_FRACTION)
+      const layout = getCanvasSize(1, meta, SLICE_TYPE.MULTIPLANAR, win, 4, true)
+      expect(layout.width / layout.height).toBeCloseTo(rowAspect, 1)
     }
   })
 
