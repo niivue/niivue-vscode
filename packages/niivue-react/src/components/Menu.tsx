@@ -14,6 +14,7 @@ import {
     addOverlayEvent,
     loadDocumentEvent,
     openImageFromURL,
+    syncMrsiSignals,
 } from '../events'
 import { useImmediateSignalEffect } from '../hooks/useImmediateSignalEffect'
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts'
@@ -69,7 +70,7 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
   const isMultiEcho = computed(() =>
     nvArraySelected.value.some((nv) => {
       const meta = getImageMetadata(nv.volumes?.[0])
-      return 'nt' in meta && meta.nt > 1
+      return ('nt' in meta && meta.nt > 1) || nv.signals?.length > 0
     }),
   )
   const isVolume = computed(() => nvArraySelected.value[0]?.volumes?.length > 0)
@@ -188,6 +189,7 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
       const nv = nvArraySelected.value[nvArraySelected.value.length - 1]
       // v1: removeVolumeByIndex is gone - drop on the model, then refresh GL.
       nv.model.removeVolume(nv.volumes.length - 1)
+      syncMrsiSignals(nv)
       await nv.updateGLVolume()
       addOverlayEvent(getTargetIndex(), 'overlay')
     } else {
@@ -198,6 +200,7 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
   const removeLastVolume = async () => {
     const nv = nvArraySelected.value[0]
     nv.model.removeVolume(nv.volumes.length - 1)
+    syncMrsiSignals(nv)
     await nv.updateGLVolume()
     nvArray.value = [...nvArray.value]
   }

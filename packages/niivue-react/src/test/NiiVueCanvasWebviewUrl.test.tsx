@@ -13,6 +13,7 @@ vi.mock('@niivue/niivue', () => {
     canvas: HTMLCanvasElement | null = null
     volumes: unknown[] = []
     meshes: unknown[] = []
+    signals: unknown[] = []
     sliceType = 3
     attachToCanvas = vi.fn((canvas: HTMLCanvasElement) => {
       this.canvas = canvas

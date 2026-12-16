@@ -64,4 +64,26 @@ test.describe('Complex NIfTI', () => {
     })
     expect(values).toEqual(Array.from({ length: 32 }, (_, i) => i + 1))
   })
+
+  test('shows the voxel spectrum of a NIfTI-MRS file in the graph', async ({ page }) => {
+    await page.goto(BASE_URL)
+    await loadComplexNifti(page, {
+      name: 'mrsi.nii',
+      dims: [4, 4, 1, 64],
+      pixdim: [4, 4, 10, 0.0005],
+      mrs: {
+        intent: 'mrs_v0_9',
+        json: JSON.stringify({ SpectrometerFrequency: [123.2], ResonantNucleus: ['1H'] }),
+      },
+    })
+
+    const signal = await page.evaluate(() => {
+      const nv = (window as any).appProps.nvArray.value[0]
+      const s = nv.signals[0]
+      return { count: nv.signals.length, kind: s?.kind, attachedToId: s?.attachedToId, volumeId: nv.volumes[0].id }
+    })
+    expect(signal.count).toBe(1)
+    expect(signal.kind).toBe('spectroscopy')
+    expect(signal.attachedToId).toBe(signal.volumeId)
+  })
 })

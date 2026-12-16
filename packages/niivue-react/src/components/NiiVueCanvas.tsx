@@ -5,7 +5,7 @@ import { useEffect, useRef } from 'preact/hooks'
 import { attachWithBackend } from '../backend'
 import { dicomToNifti } from '../dicom'
 import { documentFile } from '../document'
-import { ExtendedNiivue, notifyImageLoaded, removeBuiltinKeyHandler } from '../events'
+import { ExtendedNiivue, notifyImageLoaded, removeBuiltinKeyHandler, syncMrsiSignals } from '../events'
 import { isNiftiName, NIFTI_PEEK_BYTES, niftiTooLargeWarning } from '../nifti'
 import { convertNpy, convertNpz, isNpyName } from '../npy'
 import { NiiVueSettings } from '../settings'
@@ -75,6 +75,7 @@ export const NiiVueCanvas = ({
       .then(() => (isClosed() ? undefined : loadVolume(nv, body, settings.value)))
       .then(async () => {
         if (isClosed()) return
+        syncMrsiSignals(nv)
         nv.isLoaded = true
         nv.isLoading = false
         nv.body = null

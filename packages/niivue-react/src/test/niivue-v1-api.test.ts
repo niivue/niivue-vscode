@@ -68,6 +68,7 @@ function makeMeshNv() {
     isNew: false,
     meshes: [{ layers: [] as unknown[] }],
     volumes: [] as unknown[],
+    signals: [] as unknown[],
     isColorbarVisible: false,
     addMeshLayer: vi.fn().mockResolvedValue(undefined),
     setMeshLayerProperty: vi.fn().mockResolvedValue(undefined),
