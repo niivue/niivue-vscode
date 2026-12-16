@@ -19,7 +19,7 @@ export interface ScreenshotPanel {
     render(): void
     forceDevicePixelRatio?: number
     isBusy?: boolean
-    fontRenderer?: { isReady?: boolean }
+    fontRenderer?: { isReady?: boolean; metrics?: unknown }
     device?: { limits?: { maxTextureDimension2D?: number } }
     gl?: WebGL2RenderingContext | null
   } | null
