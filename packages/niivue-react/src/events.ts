@@ -54,7 +54,9 @@ export async function handleMessage(message: any, appProps: AppProps) {
       {
         const index = body.index >= 0 ? body.index : nvArray.value.length - 1
         if (index >= 0 && index < nvArray.value.length) {
-          await addOverlay(nvArray.value[index], body, settings.value)
+          const target = nvArray.value[index]
+          await addOverlay(target, body, settings.value)
+          syncMrsiSignals(target)
           notifyImageLoaded()
         }
       }
@@ -494,6 +496,25 @@ export class ExtendedNiivue extends NiiVue {
   // override is gone. The 4D `setFrame4D` override is gone too: NiiVueCanvas
   // listens to the native `'frameChange'` event and forwards it to `onFrameUpdate`,
   // which fires for every frame change (internal or caller-driven), not just ours.
+}
+
+/**
+ * NiiVue loads a complex NIfTI-MRS volume as a 3D map and keeps its FID aside;
+ * the crosshair voxel's spectrum reaches the graph only through a signal. Keep
+ * one per MRSI volume and drop those whose volume was removed.
+ */
+export function syncMrsiSignals(nv: ExtendedNiivue) {
+  const volumeIds = new Set(nv.volumes.map((v) => v.id))
+  for (let i = nv.signals.length - 1; i >= 0; i--) {
+    const target = nv.signals[i].attachedToId
+    if (target && !volumeIds.has(target)) nv.removeSignal(i)
+  }
+  const attached = new Set(nv.signals.map((s) => s.attachedToId))
+  for (const volume of nv.volumes) {
+    if (volume.complexFID && volume.mrsMeta && volume.id && !attached.has(volume.id)) {
+      nv.addMrsiSignal(volume.id)
+    }
+  }
 }
 
 function growNvArrayBy(nvArray: Signal<NiiVue[]>, n: number) {

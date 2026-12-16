@@ -19,7 +19,7 @@ import { handleMessage } from '../events'
 const resource = (name: string) => `https://file+.vscode-resource.vscode-cdn.net/d%3A/study/${name}`
 
 function propsWithCanvas() {
-  const nv = { addVolume: vi.fn(async () => {}), addMesh: vi.fn(async () => {}) }
+  const nv = { volumes: [], signals: [], addVolume: vi.fn(async () => {}), addMesh: vi.fn(async () => {}) }
   const props = {
     nvArray: signal([nv]),
     sliceType: signal(3),
