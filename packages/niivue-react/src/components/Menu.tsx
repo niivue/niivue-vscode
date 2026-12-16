@@ -275,7 +275,7 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
     const list = nvArraySelected.value
     const nv = list[list.length - 1]
     if (!nv) return null
-    const base = imageBaseName(nv.volumes?.[0]?.name || nv.meshes?.[0]?.name || (nv as any).uri)
+    const base = imageBaseName(nv.volumes?.[0]?.name || nv.meshes?.[0]?.name || nv.uri)
     return { nv, base }
   }
 
@@ -370,14 +370,9 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
           nv.setFrame4D(volume.id!, nextFrame)
         }
       } else if (nv.volumes.length > 1) {
-        const currentVolIdx = (nv as any).volIdx ?? 0
-        const nextVolIdx = Math.min(nv.volumes.length - 1, currentVolIdx + 1)
-        if (nextVolIdx !== currentVolIdx) {
-          // v1: the old setVolume(volumeObject) "make this the active/background
-          // volume" became moveVolumeToBottom(index). (Legacy branch: volIdx is
-          // never set, so this rarely fires; flagged for PWA confirmation.)
-          nv.moveVolumeToBottom(nextVolIdx)
-        }
+        // Cycle the background: the next volume moves to the bottom, the current
+        // background to the top.
+        nv.moveVolumeToTop(0)
       }
     })
   }
@@ -391,12 +386,7 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
           nv.setFrame4D(volume.id!, prevFrame)
         }
       } else if (nv.volumes.length > 1) {
-        const currentVolIdx = (nv as any).volIdx ?? 0
-        const prevVolIdx = Math.max(0, currentVolIdx - 1)
-        if (prevVolIdx !== currentVolIdx) {
-          // v1 equivalent of the old setVolume(volumeObject); see volumeNext.
-          nv.moveVolumeToBottom(prevVolIdx)
-        }
+        nv.moveVolumeToBottom(nv.volumes.length - 1)
       }
     })
   }
