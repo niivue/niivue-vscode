@@ -78,6 +78,7 @@ test.describe('Screenshot', () => {
 
     const downloadPromise = page.waitForEvent('download')
     await page.getByRole('button', { name: 'Screenshot', exact: true }).click()
+    await page.getByText('All tiles', { exact: true }).click()
     const download = await downloadPromise
     expect(['lesion_screenshot.png', 'pcasl_screenshot.png']).toContain(
       download.suggestedFilename(),

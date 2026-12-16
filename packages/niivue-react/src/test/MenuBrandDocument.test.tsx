@@ -106,17 +106,19 @@ function makeProps(menuItems: Record<string, boolean>) {
 }
 
 describe('NVDocument menu', () => {
-  it('clicking the NVDocument label saves by default', () => {
+  it('clicking NVDocument opens its menu without saving, and Save saves', async () => {
     render(<Menu {...makeProps({ saveScene: true })} />)
 
     fireEvent.click(screen.getByRole('button', { name: 'NVDocument' }))
+    expect(downloadNvd).not.toHaveBeenCalled()
+    fireEvent.click(await screen.findByText('Save'))
 
     expect(downloadNvd).toHaveBeenCalledTimes(1)
     // The exported filename derives from the active volume and ends in .nvd.
     expect(downloadNvd.mock.calls[0][1]).toBe('brain.nvd')
   })
 
-  it('the chevron opens Save and Load entries', async () => {
+  it('the menu offers a Load entry', async () => {
     render(<Menu {...makeProps({ saveScene: true })} />)
 
     fireEvent.click(screen.getByTestId('menu-item-dropdown-NVDocument'))
@@ -126,7 +128,7 @@ describe('NVDocument menu', () => {
     expect(downloadNvd).not.toHaveBeenCalled()
   })
 
-  it("the chevron offers a JSON export in NiiVue's JSON format", async () => {
+  it("the menu offers a JSON export in NiiVue's JSON format", async () => {
     render(<Menu {...makeProps({ saveScene: true })} />)
 
     fireEvent.click(screen.getByTestId('menu-item-dropdown-NVDocument'))
@@ -201,10 +203,11 @@ describe('Brand menu in a webview host (VS Code, JupyterLab)', () => {
     delete (globalThis as any).vscode
   })
 
-  it('shows NVDocument, whose Save goes through the host', () => {
+  it('shows NVDocument, whose Save goes through the host', async () => {
     render(<Menu {...makeProps({ saveScene: true })} />)
 
     fireEvent.click(screen.getByRole('button', { name: 'NVDocument' }))
+    fireEvent.click(await screen.findByText('Save'))
 
     expect(downloadNvd).toHaveBeenCalledTimes(1)
   })
