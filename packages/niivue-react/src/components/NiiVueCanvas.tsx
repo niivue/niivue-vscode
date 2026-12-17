@@ -6,6 +6,7 @@ import { attachWithBackend } from '../backend'
 import { dicomToNifti } from '../dicom'
 import { documentFile } from '../document'
 import { ExtendedNiivue, notifyImageLoaded, removeBuiltinKeyHandler, syncMrsiSignals } from '../events'
+import { onFrameShown } from '../frameRange'
 import { isNiftiName, NIFTI_PEEK_BYTES, niftiTooLargeWarning } from '../nifti'
 import { convertNpy, convertNpz, isNpyName } from '../npy'
 import { NiiVueSettings } from '../settings'
@@ -53,7 +54,10 @@ export const NiiVueCanvas = ({
     nv.attached = attachWithBackend(nv, canvasRef.current)
       .then(() => {
         removeBuiltinKeyHandler(nv)
-        nv.addEventListener('frameChange', (e) => nv.onFrameUpdate(e.detail.frame))
+        nv.addEventListener('frameChange', (e) => {
+          nv.onFrameUpdate(e.detail.frame)
+          onFrameShown(nv, e.detail.volume)
+        })
       })
       .catch((error) => {
         const backend = nv.opts?.backend ?? 'webgl2'
