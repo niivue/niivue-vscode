@@ -941,7 +941,6 @@ const BrandMenu = ({
         data-testid="menu-brand"
       >
         {inner}
-        <BrandCaret />
       </button>
       {open.value && (
         <div className="nv-menu-panel absolute left-0 z-50 min-w-[180px]">
@@ -953,24 +952,6 @@ const BrandMenu = ({
     </div>
   )
 }
-
-const BrandCaret = () => (
-  <svg
-    className="nv-brand-caret w-2.5 h-2.5"
-    xmlns="http://www.w3.org/2000/svg"
-    fill="none"
-    viewBox="0 0 10 6"
-    aria-hidden="true"
-  >
-    <path
-      stroke="currentColor"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      strokeWidth="2"
-      d="m1 1 4 4 4-4"
-    />
-  </svg>
-)
 
 function applySelectionModeChange(
   selectionMode: Signal<SelectionMode>,
