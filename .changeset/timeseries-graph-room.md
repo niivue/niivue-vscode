@@ -2,4 +2,4 @@
 '@niivue/react': patch
 ---
 
-**Multiplanar + Timeseries** no longer squeezes the slices and the time-course graph into the space sized for the slices alone: the canvas widens to make room for the graph, and in wide windows the planes are laid out in a row so the graph is less narrow.
+**Multiplanar + Timeseries** shows the time-course graph in the fourth tile of the multiplanar view again, with the slices at full size. A spectrum or physiological trace, which shows as a column right of the slices, gets its own room instead of squeezing the slices.

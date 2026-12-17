@@ -107,10 +107,11 @@ export const Container = (props: AppProps) => {
   )
 }
 
-// Mirrors when NiiVue draws its graph: a 4D volume's time course or a loaded signal.
+// Mirrors when NiiVue draws its graph as a strip right of the slices: a 4D time
+// course goes into the multiplanar render tile, a loaded signal (a spectrum or a
+// physiological trace) always gets the strip.
 function isGraphShown(nv: ExtendedNiivue) {
-  if (!nv.isGraphVisible) return false
-  return (nv.volumes[0]?.nFrame4D ?? 1) > 1 || nv.model.signals.length > 0
+  return nv.isGraphVisible && nv.signals.length > 0
 }
 
 function remove(props: AppProps, i: number) {
