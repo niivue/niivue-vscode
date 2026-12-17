@@ -99,8 +99,8 @@ importers:
   apps/desktop-tauri:
     dependencies:
       '@niivue/niivue':
-        specifier: 1.0.0-rc.83
-        version: 1.0.0-rc.83
+        specifier: 1.0.0-rc.295
+        version: 1.0.0-rc.295(@webgpu/types@0.1.74)
       '@niivue/react':
         specifier: workspace:*
         version: link:../../packages/niivue-react
@@ -205,8 +205,8 @@ importers:
         specifier: ^2.7.5
         version: 2.10.0
       '@niivue/niivue':
-        specifier: 1.0.0-rc.83
-        version: 1.0.0-rc.83
+        specifier: 1.0.0-rc.295
+        version: 1.0.0-rc.295(@webgpu/types@0.1.74)
       '@niivue/react':
         specifier: workspace:*
         version: link:../../packages/niivue-react
@@ -278,8 +278,8 @@ importers:
   apps/pwa:
     dependencies:
       '@niivue/niivue':
-        specifier: 1.0.0-rc.83
-        version: 1.0.0-rc.83
+        specifier: 1.0.0-rc.295
+        version: 1.0.0-rc.295(@webgpu/types@0.1.74)
       '@niivue/react':
         specifier: workspace:*
         version: link:../../packages/niivue-react
@@ -396,8 +396,8 @@ importers:
   apps/streamlit/niivue_component/frontend:
     dependencies:
       '@niivue/niivue':
-        specifier: 1.0.0-rc.83
-        version: 1.0.0-rc.83
+        specifier: 1.0.0-rc.295
+        version: 1.0.0-rc.295(@webgpu/types@0.1.74)
       '@niivue/react':
         specifier: workspace:*
         version: link:../../../../packages/niivue-react
@@ -527,8 +527,8 @@ importers:
         specifier: ^1.0.0
         version: 1.0.0
       '@niivue/niivue':
-        specifier: 1.0.0-rc.83
-        version: 1.0.0-rc.83
+        specifier: 1.0.0-rc.295
+        version: 1.0.0-rc.295(@webgpu/types@0.1.74)
       '@niivue/viewer-protocol':
         specifier: workspace:*
         version: link:../viewer-protocol
@@ -2762,8 +2762,15 @@ packages:
   '@niivue/minc-loader@1.0.0':
     resolution: {integrity: sha512-wcrFHr+7F5aGg7cdxFoOYolJH6EHlW5xZNkh0+lAkDPnOneLAWlS8+RzPw383jcqIx5+xf+dgK4TVgU/OZ8KUQ==}
 
-  '@niivue/niivue@1.0.0-rc.83':
-    resolution: {integrity: sha512-JueCAdPpt0m/MOQ98ZPlMTpLyUaJu1tLWOjtSOkkegXw/PAuknxUu6vRGLWKZ5WpiJuzub1AAZoY4qC3n0k+7Q==}
+  '@niivue/niivue@1.0.0-rc.295':
+    resolution: {integrity: sha512-kFQI1rMcPH5f1Ie/Yc4K66cVIXRAHZ026YilH4RcpdIvr9dlJHjUmjJx1iZFMO5kIvAskVAmxBtIW6j3duny8g==}
+    peerDependencies:
+      '@webgpu/types': '>=0.1.69'
+
+  '@niivue/uikit@1.0.0-rc.258':
+    resolution: {integrity: sha512-UL9GeS+L/mJC+R7+wGpJHJhkZYT06NTIk3UJEFZC7Jl6SEomuWXjFK+xoSs2XTCg/0zraxJ+qU1KUcIsb2QCLA==}
+    peerDependencies:
+      '@webgpu/types': '>=0.1.69'
 
   '@node-rs/crc32-android-arm-eabi@1.10.8':
     resolution: {integrity: sha512-Ed2P9uQAOlOSveuPKSlmCctcZ73+9VIBTD84F8MjfKU26q33Y0hYlcl9vlzfc9UQX7LLMGEZhOuU1xxYtx49tg==}
@@ -4033,6 +4040,9 @@ packages:
   '@webassemblyjs/wast-printer@1.14.1':
     resolution: {integrity: sha512-kPSSXE6De1XOR820C90RIo2ogvZG+c3KiHzqUoO/F34Y2shGzesfqv7o57xrxovZJH/MetF5UjroJ/R/3isoiw==}
 
+  '@webgpu/types@0.1.74':
+    resolution: {integrity: sha512-lgiI4hbuLcI9unnm2cL/tvCaQU45dp0xcLWJh5uB/9MBGvIA4F8XIk7nSiBeg+K4xWGYwgZKn80LmERI5CxoTA==}
+
   '@webpack-cli/configtest@2.1.1':
     resolution: {integrity: sha512-wy0mglZpDSiSS0XHrVR+BAdId2+yxPSoJW8fsna3ZpYSlufjvxnP4YbKTCBZnNIcGN4r6ZPXV55X4mYExOfLmw==}
     engines: {node: '>=14.15.0'}
@@ -4063,9 +4073,6 @@ packages:
 
   '@xtuc/long@4.2.2':
     resolution: {integrity: sha512-NuHqBY1PB/D8xU6s/thBgOAiAP7HOYDQ32+BFZILJ8ivkUkAHQnWfn6WhL79Owj1qmUnoN/YPhktdIoucipkAQ==}
-
-  '@zarrita/storage@0.2.0':
-    resolution: {integrity: sha512-855ZXqtnds7spnT8vNvD+MXa3QExP1m2GqShe8yt7uZXHnQLgJHgkpVwFjE1B0KDDRO0ki09hmk6OboTaIfPsQ==}
 
   abab@2.0.6:
     resolution: {integrity: sha512-j2afSsaIENvHZN2B8GOpF566vZ5WVk5opAiMTvWgaQT8DkbOqsTfvNAvHoRGU2zzP8cPoqys+xHTRDWW8L+/BA==}
@@ -6328,9 +6335,6 @@ packages:
   nth-check@2.1.1:
     resolution: {integrity: sha512-lqjrjmaOoAnWfMmBPL+XNnynZh2+swxiX3WUE0s4yEHI6m+AwrK2UZOimIRl3X/4QctVqS8AiZjFqyOGrMXb/w==}
 
-  numcodecs@0.3.2:
-    resolution: {integrity: sha512-6YSPnmZgg0P87jnNhi3s+FVLOcIn3y+1CTIgUulA3IdASzK9fJM87sUFkpyA+be9GibGRaST2wCgkD+6U+fWKw==}
-
   object-assign@4.1.1:
     resolution: {integrity: sha512-rJgTQnkUnH1sFw8yT6VSU3zD3sWmu6sZhIseY8VX+GRu3P6F7Fu+JNDoXfklElbLJSnc3FUQHVe4cU5hj+BcUg==}
     engines: {node: '>=0.10.0'}
@@ -6718,9 +6722,6 @@ packages:
   reduce-flatten@2.0.0:
     resolution: {integrity: sha512-EJ4UNY/U1t2P/2k6oqotuX2Cc3T6nxJwsM0N0asT7dhrtH1ltUxDn4NalSYmPE2rCkVpcf/X6R0wDwcFpzhd4w==}
     engines: {node: '>=6'}
-
-  reference-spec-reader@0.2.0:
-    resolution: {integrity: sha512-q0mfCi5yZSSHXpCyxjgQeaORq3tvDsxDyzaadA/5+AbAUwRyRuuTh0aRQuE/vAOt/qzzxidJ5iDeu1cLHaNBlQ==}
 
   reflect.getprototypeof@1.0.10:
     resolution: {integrity: sha512-00o4I+DVrefhv+nX0ulyi3biSHCPDe+yLv5o/p6d/UVlirijB8E16FtfwSAi4g3tcqrQ4lRAqQSoFEZJehYEcw==}
@@ -7598,10 +7599,6 @@ packages:
     resolution: {integrity: sha512-5uKD0nqiYVzlmCRs01Fhs2BdkEgBS3SAVP6ndrBsuK42iC2+JHyxM05Rm9G8+5mkmRtzMZGY8Ct5+mliZxU/Ww==}
     engines: {node: '>=18.12.0'}
 
-  unzipit@2.0.0:
-    resolution: {integrity: sha512-DVeVIWUZCAQPNzm5sB0hpsG1GygTTdBnzNtYYEpInkttx5evkyqRgZi6rTczoySqp8hO5jHVKzrH0f23X8FZLg==}
-    engines: {node: '>=18'}
-
   upath@1.2.0:
     resolution: {integrity: sha512-aZwGpamFO61g3OlfT7OQCHqhGnW43ieH9WZeP7QxN/G/jS4jfqUkZxoryvJgVPEcrl5NL/ggHsSmLMHuH64Lhg==}
     engines: {node: '>=4'}
@@ -8084,9 +8081,6 @@ packages:
   yoctocolors@2.2.0:
     resolution: {integrity: sha512-xYqdZFUK/VYazNl/oCDYN+3WloWQwMfZxBoiNt6qNyk+xfOdi598muWE42rNZFp1kNOiqW936q5RhUdnpqElSg==}
     engines: {node: '>=18'}
-
-  zarrita@0.7.5:
-    resolution: {integrity: sha512-ZriOSEne+Wf2iuM0yjDZvUKpHNlug3dO7qJ6mAxXoOgsYV18DPOkAkwB9e0rf21bHcKcOffFuwoZwn5g6pvUeA==}
 
   zimmerframe@1.1.4:
     resolution: {integrity: sha512-B58NGBEoc8Y9MWWCQGl/gq9xBCe4IiKM0a2x7GZdQKOW5Exr8S1W24J6OgM1njK8xCRGvAJIL/MxXHf6SkmQKQ==}
@@ -11117,14 +11111,19 @@ snapshots:
     dependencies:
       nifti-reader-js: 0.7.1
 
-  '@niivue/niivue@1.0.0-rc.83':
+  '@niivue/niivue@1.0.0-rc.295(@webgpu/types@0.1.74)':
     dependencies:
+      '@niivue/uikit': 1.0.0-rc.258(@webgpu/types@0.1.74)
+      '@webgpu/types': 0.1.74
       cbor-x: 1.6.4
       clipper2-ts: 2.0.1-17
       earcut: 3.0.2
       gl-matrix: 3.4.4
       nifti-reader-js: 0.8.1
-      zarrita: 0.7.5
+
+  '@niivue/uikit@1.0.0-rc.258(@webgpu/types@0.1.74)':
+    dependencies:
+      '@webgpu/types': 0.1.74
 
   '@node-rs/crc32-android-arm-eabi@1.10.8':
     optional: true
@@ -12270,6 +12269,8 @@ snapshots:
       '@webassemblyjs/ast': 1.14.1
       '@xtuc/long': 4.2.2
 
+  '@webgpu/types@0.1.74': {}
+
   '@webpack-cli/configtest@2.1.1(webpack-cli@5.1.4)(webpack@5.113.0)':
     dependencies:
       webpack: 5.113.0(esbuild@0.28.2)(postcss@8.5.33)(sharp@0.35.5(@types/node@26.6.6))(webpack-cli@5.1.4)
@@ -12288,11 +12289,6 @@ snapshots:
   '@xtuc/ieee754@1.2.0': {}
 
   '@xtuc/long@4.2.2': {}
-
-  '@zarrita/storage@0.2.0':
-    dependencies:
-      reference-spec-reader: 0.2.0
-      unzipit: 2.0.0
 
   abab@2.0.6: {}
 
@@ -14586,10 +14582,6 @@ snapshots:
     dependencies:
       boolbase: 1.0.0
 
-  numcodecs@0.3.2:
-    dependencies:
-      fflate: 0.8.3
-
   object-assign@4.1.1: {}
 
   object-inspect@1.13.4: {}
@@ -14962,8 +14954,6 @@ snapshots:
       strip-indent: 3.0.0
 
   reduce-flatten@2.0.0: {}
-
-  reference-spec-reader@0.2.0: {}
 
   reflect.getprototypeof@1.0.10:
     dependencies:
@@ -15991,8 +15981,6 @@ snapshots:
       picomatch: 4.0.7
       webpack-virtual-modules: 0.6.2
 
-  unzipit@2.0.0: {}
-
   upath@1.2.0: {}
 
   update-browserslist-db@1.4.0(browserslist@4.29.6):
@@ -16567,11 +16555,6 @@ snapshots:
   yoctocolors-cjs@2.1.3: {}
 
   yoctocolors@2.2.0: {}
-
-  zarrita@0.7.5:
-    dependencies:
-      '@zarrita/storage': 0.2.0
-      numcodecs: 0.3.2
 
   zimmerframe@1.1.4: {}
 

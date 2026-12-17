@@ -14,6 +14,7 @@ import {
     addOverlayEvent,
     loadDocumentEvent,
     openImageFromURL,
+    syncMrsiSignals,
 } from '../events'
 import { useImmediateSignalEffect } from '../hooks/useImmediateSignalEffect'
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts'
@@ -69,7 +70,7 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
   const isMultiEcho = computed(() =>
     nvArraySelected.value.some((nv) => {
       const meta = getImageMetadata(nv.volumes?.[0])
-      return 'nt' in meta && meta.nt > 1
+      return ('nt' in meta && meta.nt > 1) || nv.signals?.length > 0
     }),
   )
   const isVolume = computed(() => nvArraySelected.value[0]?.volumes?.length > 0)
@@ -188,6 +189,7 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
       const nv = nvArraySelected.value[nvArraySelected.value.length - 1]
       // v1: removeVolumeByIndex is gone - drop on the model, then refresh GL.
       nv.model.removeVolume(nv.volumes.length - 1)
+      syncMrsiSignals(nv)
       await nv.updateGLVolume()
       addOverlayEvent(getTargetIndex(), 'overlay')
     } else {
@@ -198,6 +200,7 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
   const removeLastVolume = async () => {
     const nv = nvArraySelected.value[0]
     nv.model.removeVolume(nv.volumes.length - 1)
+    syncMrsiSignals(nv)
     await nv.updateGLVolume()
     nvArray.value = [...nvArray.value]
   }
@@ -277,7 +280,7 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
     const list = nvArraySelected.value
     const nv = list[list.length - 1]
     if (!nv) return null
-    const base = imageBaseName(nv.volumes?.[0]?.name || nv.meshes?.[0]?.name || (nv as any).uri)
+    const base = imageBaseName(nv.volumes?.[0]?.name || nv.meshes?.[0]?.name || nv.uri)
     return { nv, base }
   }
 
@@ -372,14 +375,9 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
           nv.setFrame4D(volume.id!, nextFrame)
         }
       } else if (nv.volumes.length > 1) {
-        const currentVolIdx = (nv as any).volIdx ?? 0
-        const nextVolIdx = Math.min(nv.volumes.length - 1, currentVolIdx + 1)
-        if (nextVolIdx !== currentVolIdx) {
-          // v1: the old setVolume(volumeObject) "make this the active/background
-          // volume" became moveVolumeToBottom(index). (Legacy branch: volIdx is
-          // never set, so this rarely fires; flagged for PWA confirmation.)
-          nv.moveVolumeToBottom(nextVolIdx)
-        }
+        // Cycle the background: the next volume moves to the bottom, the current
+        // background to the top.
+        nv.moveVolumeToTop(0)
       }
     })
   }
@@ -393,12 +391,7 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
           nv.setFrame4D(volume.id!, prevFrame)
         }
       } else if (nv.volumes.length > 1) {
-        const currentVolIdx = (nv as any).volIdx ?? 0
-        const prevVolIdx = Math.max(0, currentVolIdx - 1)
-        if (prevVolIdx !== currentVolIdx) {
-          // v1 equivalent of the old setVolume(volumeObject); see volumeNext.
-          nv.moveVolumeToBottom(prevVolIdx)
-        }
+        nv.moveVolumeToBottom(nv.volumes.length - 1)
       }
     })
   }
