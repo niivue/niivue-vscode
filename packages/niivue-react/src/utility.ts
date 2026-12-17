@@ -221,6 +221,8 @@ export function ensureMhaTransform(bytes: ArrayBuffer): ArrayBuffer {
 }
 
 export function isImageType(item: string) {
+  // Exports from microscopes and scanners often use upper-case extensions (.TIF).
+  const name = item.toLowerCase()
   return [
     '.nii',
     '.nii.gz',
@@ -238,11 +240,17 @@ export function isImageType(item: string) {
     '.vmr',
     '.mnc',
     '.mnc.gz',
-  ].find((fileType) => item.endsWith(fileType))
+    '.mif',
+    '.mif.gz',
+    '.mih',
+    '.tif',
+    '.tiff',
+    '.lsm',
+  ].find((fileType) => name.endsWith(fileType))
 }
 
 const EXPORT_NAME_EXTENSION =
-  /\.(nii\.gz|nii|mnc\.gz|mnc|mif\.gz|mif|mih|gz|mgz|mgh|mz3|gii|dcm|mhd|mha|nrrd|nhdr|npy|npz|v16|vmr|v|graphml|nvd\.json|nvd)$/i
+  /\.(nii\.gz|nii|mnc\.gz|mnc|mif\.gz|mif|mih|gz|mgz|mgh|mz3|gii|dcm|mhd|mha|nrrd|nhdr|npy|npz|v16|vmr|v|tiff|tif|lsm|graphml|nvd\.json|nvd)$/i
 
 /**
  * Base name for files exported from a volume or mesh: the (URL-decoded) file

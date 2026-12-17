@@ -425,6 +425,11 @@ async function loadVolume(nv: ExtendedNiivue, item: any, settings: NiiVueSetting
     }
   }
 
+  // The DICOM checks below compare the lower-case extension.
+  if (/\.dcm$/i.test(item.uri)) {
+    item.uri = `${item.uri.slice(0, -4)}.dcm`
+  }
+
   if (isImageType(item.uri) && !item.data && !item.uri.endsWith('.dcm')) {
     // If the item is an image type but has no data, load it from the URL.
     // Pass urlImageData so NiiVue can fetch the paired raw file for detached

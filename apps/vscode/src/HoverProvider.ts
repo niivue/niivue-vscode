@@ -23,6 +23,9 @@ export class LinkHoverProvider implements vscode.HoverProvider {
       '.v',
       '.v16',
       '.vmr',
+      '.tif',
+      '.tiff',
+      '.lsm',
       '.head',
     ]
 
