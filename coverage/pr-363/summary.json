@@ -1,0 +1,191 @@
+{
+  "shared-core": {
+    "label": "Shared core (`packages/niivue-react`)",
+    "stats": {
+      "statements": 66.7,
+      "branches": 58.6,
+      "functions": 62.2,
+      "lines": 67.4
+    },
+    "counts": {
+      "statements": {
+        "covered": 2798,
+        "total": 4195
+      },
+      "branches": {
+        "covered": 1869,
+        "total": 3189
+      },
+      "functions": {
+        "covered": 710,
+        "total": 1142
+      },
+      "lines": {
+        "covered": 2628,
+        "total": 3899
+      }
+    }
+  },
+  "pwa-glue": {
+    "label": "`apps/pwa`",
+    "stats": {
+      "statements": 29.8,
+      "branches": 30,
+      "functions": 52.9,
+      "lines": 31.1
+    },
+    "counts": {
+      "statements": {
+        "covered": 14,
+        "total": 47
+      },
+      "branches": {
+        "covered": 9,
+        "total": 30
+      },
+      "functions": {
+        "covered": 9,
+        "total": 17
+      },
+      "lines": {
+        "covered": 14,
+        "total": 45
+      }
+    }
+  },
+  "jupyter-glue": {
+    "label": "`apps/jupyter`",
+    "stats": {
+      "statements": 20.1,
+      "branches": 22.5,
+      "functions": 17.1,
+      "lines": 20.3
+    },
+    "counts": {
+      "statements": {
+        "covered": 58,
+        "total": 288
+      },
+      "branches": {
+        "covered": 41,
+        "total": 182
+      },
+      "functions": {
+        "covered": 12,
+        "total": 70
+      },
+      "lines": {
+        "covered": 58,
+        "total": 286
+      }
+    }
+  },
+  "streamlit-glue": {
+    "label": "`apps/streamlit`",
+    "stats": {
+      "statements": null,
+      "branches": null,
+      "functions": null,
+      "lines": null
+    },
+    "counts": {
+      "statements": {
+        "covered": 0,
+        "total": 0
+      },
+      "branches": {
+        "covered": 0,
+        "total": 0
+      },
+      "functions": {
+        "covered": 0,
+        "total": 0
+      },
+      "lines": {
+        "covered": 0,
+        "total": 0
+      }
+    }
+  },
+  "vscode-glue": {
+    "label": "`apps/vscode`",
+    "stats": {
+      "statements": 64.1,
+      "branches": 59.6,
+      "functions": 67,
+      "lines": 63.6
+    },
+    "counts": {
+      "statements": {
+        "covered": 234,
+        "total": 365
+      },
+      "branches": {
+        "covered": 115,
+        "total": 193
+      },
+      "functions": {
+        "covered": 61,
+        "total": 91
+      },
+      "lines": {
+        "covered": 224,
+        "total": 352
+      }
+    }
+  },
+  "desktop-glue": {
+    "label": "`apps/desktop-tauri`",
+    "stats": {
+      "statements": 80.6,
+      "branches": 59.1,
+      "functions": 81,
+      "lines": 82.8
+    },
+    "counts": {
+      "statements": {
+        "covered": 50,
+        "total": 62
+      },
+      "branches": {
+        "covered": 13,
+        "total": 22
+      },
+      "functions": {
+        "covered": 17,
+        "total": 21
+      },
+      "lines": {
+        "covered": 48,
+        "total": 58
+      }
+    }
+  },
+  "_overall": {
+    "label": "Overall",
+    "stats": {
+      "statements": 63.6,
+      "branches": 56.6,
+      "functions": 60.3,
+      "lines": 64.1
+    },
+    "counts": {
+      "statements": {
+        "covered": 3154,
+        "total": 4957
+      },
+      "branches": {
+        "covered": 2047,
+        "total": 3616
+      },
+      "functions": {
+        "covered": 809,
+        "total": 1341
+      },
+      "lines": {
+        "covered": 2972,
+        "total": 4640
+      }
+    }
+  }
+}
