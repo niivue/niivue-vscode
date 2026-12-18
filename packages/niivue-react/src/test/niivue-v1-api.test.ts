@@ -166,6 +166,49 @@ describe('(b) overlay loader wraps in-memory buffers in a File', () => {
   })
 })
 
+describe('(b2) surface data added as an overlay becomes a mesh layer', () => {
+  it('.annot overlay on a mesh -> nv.addMeshLayer, not nv.addMesh', async () => {
+    const nv = makeMeshNv()
+    const data = new Uint8Array([1, 2, 3]).buffer
+    await handleMessage(
+      { type: 'overlay', body: { index: 0, uri: 'lh.aparc.annot', data } },
+      makeAppProps(nv),
+    )
+
+    expect(nv.addMesh).not.toHaveBeenCalled()
+    expect(nv.addMeshLayer).toHaveBeenCalledTimes(1)
+    const [meshIndex, opts] = nv.addMeshLayer.mock.calls[0]
+    expect(meshIndex).toBe(0)
+    expect(opts.name).toBe('lh.aparc.annot')
+    expect(opts.url).toBeInstanceOf(File)
+  })
+
+  it('repacks a number[] buffer and drops the query from the layer file name', async () => {
+    const nv = makeMeshNv()
+    await handleMessage(
+      { type: 'overlay', body: { index: 0, uri: 'https://example.test/lh.aparc.annot?v=2', data: [1, 2, 3] } },
+      makeAppProps(nv),
+    )
+
+    const file = nv.addMeshLayer.mock.calls[0][1].url as File
+    expect(file.name).toBe('https://example.test/lh.aparc.annot')
+    expect(file.size).toBe(3)
+  })
+
+  it('surface data without a mesh to draw on still goes to nv.addMesh', async () => {
+    const nv = makeMeshNv()
+    nv.meshes = []
+    const data = new Uint8Array([1, 2, 3]).buffer
+    await handleMessage(
+      { type: 'overlay', body: { index: 0, uri: 'lh.thickness', data } },
+      makeAppProps(nv),
+    )
+
+    expect(nv.addMeshLayer).not.toHaveBeenCalled()
+    expect(nv.addMesh).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('(c) ExtendedNiivue v1 constructor options + no mouseMoveListener', () => {
   it('passes primaryDragMode / isDragDropEnabled and omits the removed hotkey/resize options', async () => {
     // initCanvas -> growNvArrayBy -> new ExtendedNiivue({...})

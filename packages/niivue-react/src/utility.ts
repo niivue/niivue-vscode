@@ -249,6 +249,14 @@ export function isImageType(item: string) {
   ].find((fileType) => name.endsWith(fileType))
 }
 
+/** Per-vertex data drawn on a surface, e.g. lh.aparc.annot or lh.thickness. */
+export function isMeshLayerType(item: string) {
+  const name = item.split(/[?#]/)[0].toLowerCase()
+  return ['.annot', '.curv', '.crv', '.thickness', '.area', '.sulc', '.smp', '.stc'].some((ext) =>
+    name.endsWith(ext),
+  )
+}
+
 const EXPORT_NAME_EXTENSION =
   /\.(nii\.gz|nii|mnc\.gz|mnc|mif\.gz|mif|mih|gz|mgz|mgh|mz3|gii|dcm|mhd|mha|nrrd|nhdr|npy|npz|v16|vmr|v|tiff|tif|lsm|graphml|nvd\.json|nvd)$/i
 

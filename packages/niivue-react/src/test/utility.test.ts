@@ -10,9 +10,23 @@ import {
   imageBaseName,
   isDicomData,
   isImageType,
+  isMeshLayerType,
   isMhaName,
   rawHeaderMHA,
 } from '../utility'
+
+describe('isMeshLayerType', () => {
+  it.each(['lh.aparc.annot', 'lh.curv', 'rh.thickness', 'lh.sulc', 'lh.area', 'LH.APARC.ANNOT', 'motor.stc', 'https://example.test/lh.aparc.annot?token=abc'])(
+    'recognises %s as surface data',
+    (name) => {
+      expect(isMeshLayerType(name)).toBe(true)
+    },
+  )
+
+  it.each(['lh.pial', 'brain.gii', 'brain.mz3', 'aseg.mgz'])('does not treat %s as surface data', (name) => {
+    expect(isMeshLayerType(name)).toBe(false)
+  })
+})
 
 describe('isImageType', () => {
   // The function returns the matched extension string when supported, or

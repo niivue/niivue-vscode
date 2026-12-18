@@ -4,7 +4,7 @@ import { AppProps } from './components/AppProps'
 import { DocumentSource, isNvdFile, isWebUrl } from './document'
 import { readyStateManager } from './readyState'
 import { NiiVueSettings } from './settings'
-import { buildImageMessageBodies, isImageType, isMhaName } from './utility'
+import { buildImageMessageBodies, isImageType, isMeshLayerType, isMhaName } from './utility'
 import { loadableSource, mhaWithTransform } from './webviewResource'
 
 /**
@@ -265,7 +265,8 @@ async function addMeshOverlay(nv: NiiVue, item: any, type: string, settings: Nii
   // Set before addMeshLayer so its internal refresh picks up the flag.
   nv.isColorbarVisible = true
   await nv.addMeshLayer(0, {
-    url: new File([item.data], item.uri),
+    // A query or fragment in the name would hide the extension NiiVue picks the reader by.
+    url: new File([toBlobPart(item.data)], item.uri.split(/[?#]/)[0]),
     name: item.uri,
     opacity: a.opacity,
     colormap: a.colormap,
@@ -322,6 +323,9 @@ async function addOverlay(nv: NiiVue, item: any, settings: NiiVueSettings) {
       colormap: overlayColormap,
       opacity: overlayOpacity,
     })
+  } else if (isMeshLayerType(item.uri) && nv.meshes.length > 0) {
+    // Surface data (.annot, .curv, ...) is a layer of the shown surface, not a mesh.
+    await addMeshOverlay(nv, item, 'addMeshOverlay', settings)
   } else {
     const url = item.data
       ? new File([toBlobPart(item.data)], item.uri)
