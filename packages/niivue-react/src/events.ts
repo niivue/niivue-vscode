@@ -4,7 +4,7 @@ import { AppProps } from './components/AppProps'
 import { DocumentSource, isNvdFile, isWebUrl } from './document'
 import { readyStateManager } from './readyState'
 import { NiiVueSettings } from './settings'
-import { buildImageMessageBodies, isImageType, isMhaName } from './utility'
+import { buildImageMessageBodies, isImageType, isMeshLayerType, isMhaName } from './utility'
 import { loadableSource, mhaWithTransform } from './webviewResource'
 
 /**
@@ -322,6 +322,9 @@ async function addOverlay(nv: NiiVue, item: any, settings: NiiVueSettings) {
       colormap: overlayColormap,
       opacity: overlayOpacity,
     })
+  } else if (isMeshLayerType(item.uri) && nv.meshes.length > 0) {
+    // Surface data (.annot, .curv, ...) is a layer of the shown surface, not a mesh.
+    await addMeshOverlay(nv, item, 'addMeshOverlay', settings)
   } else {
     const url = item.data
       ? new File([toBlobPart(item.data)], item.uri)
