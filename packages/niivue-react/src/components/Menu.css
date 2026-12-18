@@ -79,7 +79,6 @@
 .nv-brand-trigger.is-active { background: var(--bg-3); }
 /* Keeps the trigger within the compact VS Code bar height. */
 .nv-form-vscode .nv-brand-trigger { padding-top: 2px; padding-bottom: 2px; }
-.nv-brand-caret { color: var(--fg-3); margin-left: 2px; flex-shrink: 0; }
 
 .nv-btn {
   display: inline-flex; align-items: center; gap: 6px;
@@ -107,10 +106,15 @@
 .nv-topbtn:hover { background: var(--bg-3); color: var(--fg-0); }
 .nv-topbtn.is-active { background: var(--bg-3); color: var(--fg-0); }
 
-/* A label immediately followed by its dropdown caret: hug the caret on the
-   inside (short gap before the chevron) while keeping normal spacing after it. */
-.nv-topbtn-label { padding-right: 2px; }
-.nv-topbtn-caret { padding-left: 2px; }
+/* Split button (a mode toggle plus its options): the two halves join into one
+   pill, and a divider sets off the caret as a full-height target of its own. */
+.nv-topbtn-split { display: inline-flex; align-items: stretch; }
+.nv-topbtn-split .nv-topbtn-label { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.nv-topbtn-split .nv-topbtn-caret {
+  padding: 6px 7px;
+  border-top-left-radius: 0; border-bottom-left-radius: 0;
+  box-shadow: inset 1px 0 0 var(--line-2);
+}
 
 .nv-iconbtn {
   width: 30px; height: 30px;

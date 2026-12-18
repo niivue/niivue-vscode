@@ -551,11 +551,13 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
       type: 'menu',
       label: 'Add Image',
       visible: !!settings.value.menuItems?.addImage,
-      onClick: addImagesEvent,
-      shortcut: formatShortcut(UI_SHORTCUTS.ADD_IMAGE),
       children: (
         <>
-          <MenuEntry label="File(s)" onClick={addImagesEvent} />
+          <MenuEntry
+            label="File(s)"
+            onClick={addImagesEvent}
+            shortcut={formatShortcut(UI_SHORTCUTS.ADD_IMAGE)}
+          />
           <MenuEntry label="DICOM Folder" onClick={addDcmFolderEvent} />
           <MenuEntry
             label="Example Image"
@@ -567,15 +569,14 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
       ),
     },
     {
-      // NVDocument (.nvd) scene file. The label is the default action (Save);
-      // the chevron opens Save / Load. Load is also reachable by dropping a
-      // `.nvd` or opening one like an image, but the explicit entry pairs
-      // naturally with Save here. Webview hosts save and pick files themselves.
+      // NVDocument (.nvd) scene file: Save / Load. Load is also reachable by
+      // dropping a `.nvd` or opening one like an image, but the explicit entry
+      // pairs naturally with Save here. Webview hosts save and pick files
+      // themselves.
       key: 'saveScene',
       type: 'menu',
       label: 'NVDocument',
       visible: !!settings.value.menuItems?.saveScene && isVolumeOrMesh.value,
-      onClick: saveScene,
       children: (
         <>
           <MenuEntry label="Save" onClick={saveScene} />
@@ -585,13 +586,12 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
       ),
     },
     {
-      // Figure export. The label captures every tile; the chevron can narrow
-      // it to the selected tile once there is more than one.
+      // Figure export of every tile, or of the selected tile once there is
+      // more than one.
       key: 'screenshot',
       type: 'menu',
       label: 'Screenshot',
       visible: !!settings.value.menuItems?.screenshot && isVolumeOrMesh.value,
-      onClick: () => saveScreenshot('all'),
       children: (
         <>
           <MenuEntry label="All tiles" onClick={() => saveScreenshot('all')} />
@@ -608,8 +608,6 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
       type: 'menu',
       label: 'View',
       visible: !!settings.value.menuItems?.view,
-      onClick: resetZoom,
-      shortcut: formatShortcut(UI_SHORTCUTS.RESET_VIEW),
       children: (
         <>
           <MenuEntry
@@ -720,13 +718,24 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
       type: 'menu',
       label: 'ColorScale',
       visible: !!settings.value.menuItems?.colorScale && isVolumeOrMesh.value,
-      onClick: openColorScaleLastOverlay,
-      shortcut: formatShortcut(UI_SHORTCUTS.COLORSCALE),
       children: (
         <>
-          <MenuEntry label="Volume" onClick={openColorScale(0)} visible={isVolume} />
+          {/* The colorscale shortcut opens the last layer; its hint sits there. */}
+          <MenuEntry
+            label="Volume"
+            onClick={openColorScale(0)}
+            visible={isVolume}
+            shortcut={nOverlays.value === 0 ? formatShortcut(UI_SHORTCUTS.COLORSCALE) : undefined}
+          />
           {Array.from({ length: nOverlays.value }, (_, i) => (
-            <MenuEntry key={i} label={`Overlay ${i + 1}`} onClick={openColorScale(i + 1)} />
+            <MenuEntry
+              key={i}
+              label={`Overlay ${i + 1}`}
+              onClick={openColorScale(i + 1)}
+              shortcut={
+                i === nOverlays.value - 1 ? formatShortcut(UI_SHORTCUTS.COLORSCALE) : undefined
+              }
+            />
           ))}
         </>
       ),
@@ -736,15 +745,30 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
       type: 'menu',
       label: 'Overlay',
       visible: !!settings.value.menuItems?.overlay && isVolumeOrMesh.value,
-      onClick: overlayButtonOnClick,
-      shortcut: formatShortcut(UI_SHORTCUTS.ADD_OVERLAY),
+      // The overlay shortcut adds the first overlay, then replaces the last one
+      // (meshes: adds a mesh overlay); its hint sits on that entry.
       children: (
         <>
-          <MenuEntry label="Add" onClick={addOverlay} visible={isVolume} />
-          <MenuEntry label="MeshOverlay" onClick={addMeshOverlay} visible={isMesh} />
+          <MenuEntry
+            label="Add"
+            onClick={addOverlay}
+            visible={isVolume}
+            shortcut={isOverlay.value ? undefined : formatShortcut(UI_SHORTCUTS.ADD_OVERLAY)}
+          />
+          <MenuEntry
+            label="MeshOverlay"
+            onClick={addMeshOverlay}
+            visible={isMesh}
+            shortcut={isVolume.value ? undefined : formatShortcut(UI_SHORTCUTS.ADD_OVERLAY)}
+          />
           <MenuEntry label="Curvature" onClick={addCurvature} visible={isMesh} />
           <MenuEntry label="ImageOverlay" onClick={addOverlay} visible={isMesh} />
-          <MenuEntry label="Replace" onClick={replaceLastVolume} visible={isOverlay} />
+          <MenuEntry
+            label="Replace"
+            onClick={replaceLastVolume}
+            visible={isOverlay}
+            shortcut={formatShortcut(UI_SHORTCUTS.ADD_OVERLAY)}
+          />
           <MenuEntry label="Remove" onClick={removeLastVolume} visible={isOverlay} />
         </>
       ),
@@ -754,8 +778,6 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
       type: 'menu',
       label: 'Header',
       visible: !!settings.value.menuItems?.header && isVolume.value,
-      onClick: toggle(headerDialog),
-      shortcut: formatShortcut(UI_SHORTCUTS.SHOW_HEADER),
       children: (
         <>
           <MenuEntry
@@ -912,7 +934,6 @@ const BrandMenu = ({
         data-testid="menu-brand"
       >
         {inner}
-        <BrandCaret />
       </button>
       {open.value && (
         <div className="nv-menu-panel absolute left-0 z-50 min-w-[180px]">
@@ -924,24 +945,6 @@ const BrandMenu = ({
     </div>
   )
 }
-
-const BrandCaret = () => (
-  <svg
-    className="nv-brand-caret w-2.5 h-2.5"
-    xmlns="http://www.w3.org/2000/svg"
-    fill="none"
-    viewBox="0 0 10 6"
-    aria-hidden="true"
-  >
-    <path
-      stroke="currentColor"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      strokeWidth="2"
-      d="m1 1 4 4 4-4"
-    />
-  </svg>
-)
 
 function applySelectionModeChange(
   selectionMode: Signal<SelectionMode>,

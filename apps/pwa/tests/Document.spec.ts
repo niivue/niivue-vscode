@@ -13,13 +13,14 @@ import { BASE_URL, loadTestImage, waitForImageLoad } from './utils'
  * round-trip rather than the old `encodedImageBlobs` JSON shape.
  */
 
-// Load one image, export the active canvas via the NVDocument button (its label
-// click saves by default), and return the downloaded `.nvd` file's bytes.
+// Load one image, export the active canvas via NVDocument > Save, and return the
+// downloaded `.nvd` file's bytes.
 async function exportScene(page: Page): Promise<number[]> {
   await page.goto(BASE_URL)
   await loadTestImage(page)
   const downloadPromise = page.waitForEvent('download')
   await page.getByRole('button', { name: 'NVDocument' }).click()
+  await page.getByText('Save', { exact: true }).click()
   const download = await downloadPromise
   expect(download.suggestedFilename()).toMatch(/\.nvd$/)
   const path = await download.path()
@@ -71,10 +72,11 @@ test.describe('NVDocument (.nvd) import/export', () => {
     })
     expect(facadeBytes).toBeGreaterThan(0)
 
-    // Export via the UI (NVDocument label click = Save) downloads the same CBOR
-    // bytes - binary, not JSON.
+    // Export via the UI (NVDocument > Save) downloads the same CBOR bytes -
+    // binary, not JSON.
     const downloadPromise = page.waitForEvent('download')
     await page.getByRole('button', { name: 'NVDocument' }).click()
+    await page.getByText('Save', { exact: true }).click()
     const download = await downloadPromise
     expect(download.suggestedFilename()).toMatch(/\.nvd$/)
     const bytes = await readFile((await download.path()) as string)

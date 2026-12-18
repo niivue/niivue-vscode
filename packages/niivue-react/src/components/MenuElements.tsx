@@ -35,7 +35,10 @@ export const MenuEntry = ({ label, onClick, isOpen, visible, shortcut, keepOpen 
   )
 }
 
-export const MenuItem = ({ label, onClick, children, visible, shortcut }: any) => {
+// A top-level menu: the whole button, label and chevron, opens the dropdown.
+// What used to be the label's default action is an entry in the dropdown and
+// keeps its keyboard shortcut.
+export const MenuItem = ({ label, children, visible }: any) => {
   if (visible && !visible.value) return null
   const isOpen = computed(() => activeMenu.value === label)
   setChildren(children, isOpen)
@@ -43,23 +46,16 @@ export const MenuItem = ({ label, onClick, children, visible, shortcut }: any) =
   return (
     <div className="relative group">
       <button
-        className="nv-topbtn nv-topbtn-label"
-        onClick={() => {
-          activeMenu.value = null
-          if (onClick) onClick()
-        }}
-        title={shortcut ? `Keyboard shortcut: ${shortcut}` : undefined}
-      >
-        {label}
-      </button>
-      <button
-        className="nv-topbtn nv-topbtn-caret"
+        className={`nv-topbtn${isOpen.value ? ' is-active' : ''}`}
         onClick={(e) => {
           e.stopPropagation()
-          activeMenu.value = activeMenu.value === label ? null : label
+          activeMenu.value = isOpen.value ? null : label
         }}
+        aria-haspopup="true"
+        aria-expanded={isOpen.value}
         data-testid={`menu-item-dropdown-${label}`}
       >
+        {label}
         <DownArrow />
       </button>
       {isOpen.value && (
@@ -203,34 +199,44 @@ export const HeaderDialog = ({ nvArraySelected, isOpen }: any) => {
   )
 }
 
+// A mode toggle with its own options: the label switches the mode on and off,
+// the chevron (a separate, full-height target) opens the options and switches
+// the mode on.
 export const ImageSelect = ({ label, state, children, visible }: any) => {
   if (visible && !visible.value) return null
   const isOpen = computed(() => activeMenu.value === label)
   setChildren(children, isOpen)
 
   return (
-    <div className="relative group">
+    <div className="relative group nv-topbtn-split">
       <button
         className={`nv-topbtn nv-topbtn-label${state.value ? ' is-active' : ''}`}
         onClick={() => {
           activeMenu.value = null
           state.value = !state.value
         }}
+        aria-pressed={!!state.value}
+        title={`${state.value ? 'Turn off' : 'Turn on'} ${label.toLowerCase()} mode`}
       >
         {label}
       </button>
       <button
-        className="nv-topbtn nv-topbtn-caret"
+        className={`nv-topbtn nv-topbtn-caret${isOpen.value ? ' is-active' : ''}`}
         onClick={(e) => {
           e.stopPropagation()
           activeMenu.value = activeMenu.value === label ? null : label
           state.value = true
         }}
+        aria-haspopup="true"
+        aria-expanded={isOpen.value}
+        aria-label={`${label} options`}
+        title={`${label} options`}
+        data-testid={`menu-item-dropdown-${label}`}
       >
         <DownArrow />
       </button>
       {isOpen.value && (
-        <div className="nv-menu-panel absolute left-0 z-50">{children}</div>
+        <div className="nv-menu-panel absolute right-0 top-full z-50 min-w-[140px]">{children}</div>
       )}
     </div>
   )
@@ -239,6 +245,7 @@ export const ImageSelect = ({ label, state, children, visible }: any) => {
 const DownArrow = () => (
   <svg
     className="w-2.5 h-2.5"
+    aria-hidden="true"
     xmlns="http://www.w3.org/2000/svg"
     fill="none"
     viewBox="0 0 10 6"

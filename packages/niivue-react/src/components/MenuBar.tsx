@@ -11,6 +11,7 @@ export type BarItem = {
   type: 'button' | 'menu' | 'toggle'
   label: string
   visible: boolean
+  // Plain buttons only; a menu opens its dropdown and has no action of its own.
   onClick?: () => void
   shortcut?: string
   state?: Signal<boolean>
@@ -120,24 +121,18 @@ const BarForm = ({ item }: { item: BarItem }) => {
   if (item.type === 'toggle') {
     return <MenuToggle label={item.label} state={item.state} shortcut={item.shortcut} />
   }
-  return (
-    <MenuItem label={item.label} onClick={item.onClick} shortcut={item.shortcut}>
-      {item.children}
-    </MenuItem>
-  )
+  return <MenuItem label={item.label}>{item.children}</MenuItem>
 }
 
 // Zero-behaviour clone used only for width measurement. Mirrors the footprint of
-// BarForm (a menu is a label button + caret button; others a single button)
-// without flyouts, handlers or testids.
+// BarForm (a menu is one button holding label and caret) without flyouts,
+// handlers or testids.
 const ProxyForm = ({ item }: { item: BarItem }) => {
   if (item.type === 'menu') {
     return (
       <div className="relative" data-proxy>
-        <button className="nv-topbtn nv-topbtn-label" tabIndex={-1}>
+        <button className="nv-topbtn" tabIndex={-1}>
           {item.label}
-        </button>
-        <button className="nv-topbtn nv-topbtn-caret" tabIndex={-1}>
           <svg className="w-2.5 h-2.5" aria-hidden="true" />
         </button>
       </div>

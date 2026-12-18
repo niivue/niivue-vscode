@@ -106,6 +106,12 @@ function makeProps(nvs: unknown[], menuItems: Record<string, boolean> = { screen
 
 const screenshotButton = () => screen.queryByRole('button', { name: 'Screenshot' })
 
+// The Screenshot button opens its menu; "All tiles" saves the figure.
+const saveAllTiles = async () => {
+  fireEvent.click(screenshotButton()!)
+  fireEvent.click(await screen.findByText('All tiles'))
+}
+
 describe('Screenshot menu visibility', () => {
   it('is hidden until a volume or mesh is loaded', () => {
     render(<Menu {...makeProps([{ volumes: [], meshes: [], opts: {}, drawScene: vi.fn() }])} />)
@@ -139,12 +145,12 @@ describe('Screenshot menu visibility', () => {
 })
 
 describe('Screenshot in a standalone host (web, desktop, Streamlit)', () => {
-  it('clicking the label captures the tiles and downloads a PNG named after the image', async () => {
+  it('captures the tiles and downloads a PNG named after the image', async () => {
     const background = [0.2, 0.2, 0.2, 1]
     const nv = makeNv('data/sub-01_T1w.nii.gz', { backgroundColor: background })
     render(<Menu {...makeProps([nv])} />)
 
-    fireEvent.click(screenshotButton()!)
+    await saveAllTiles()
 
     await waitFor(() => expect(downloads).toHaveLength(1))
     expect(captureScreenshot).toHaveBeenCalledWith([nv], background)
@@ -188,7 +194,7 @@ describe('Screenshot in a standalone host (web, desktop, Streamlit)', () => {
   it('falls back to niivue_screenshot.png when the image has no usable name', async () => {
     render(<Menu {...makeProps([makeNv('.nii.gz')])} />)
 
-    fireEvent.click(screenshotButton()!)
+    await saveAllTiles()
 
     await waitFor(() => expect(downloads).toHaveLength(1))
     expect(downloads[0].name).toBe('niivue_screenshot.png')
@@ -198,7 +204,7 @@ describe('Screenshot in a standalone host (web, desktop, Streamlit)', () => {
     captureScreenshot.mockResolvedValue(null)
     render(<Menu {...makeProps([makeNv('brain.nii.gz')])} />)
 
-    fireEvent.click(screenshotButton()!)
+    await saveAllTiles()
 
     await waitFor(() => expect(captureScreenshot).toHaveBeenCalled())
     // Let the resolved capture reach the save step before checking.
@@ -211,7 +217,7 @@ describe('Screenshot in a standalone host (web, desktop, Streamlit)', () => {
     captureScreenshot.mockRejectedValue(new Error('encoder failed'))
     render(<Menu {...makeProps([makeNv('brain.nii.gz')])} />)
 
-    fireEvent.click(screenshotButton()!)
+    await saveAllTiles()
 
     await waitFor(() => expect(error).toHaveBeenCalledWith('Screenshot failed:', expect.any(Error)))
     expect(downloads).toHaveLength(0)
@@ -236,7 +242,7 @@ describe('Screenshot in a webview host (VS Code, JupyterLab)', () => {
   it('sends the PNG to the host as a base64 saveFile message instead of downloading', async () => {
     render(<Menu {...makeProps([makeNv('brain.nii.gz')])} />)
 
-    fireEvent.click(screenshotButton()!)
+    await saveAllTiles()
 
     await waitFor(() => expect(postMessage).toHaveBeenCalledTimes(1))
     expect(postMessage).toHaveBeenCalledWith({
@@ -263,7 +269,7 @@ describe('Hint after saving a screenshot', () => {
   it('names the downloaded file and the paper to cite', async () => {
     render(<Menu {...makeProps([makeNv('brain.nii.gz')])} />)
 
-    fireEvent.click(screenshotButton()!)
+    await saveAllTiles()
 
     const hint = await screen.findByTestId('save-hint')
     expect(hint.textContent).toContain('Saved brain_screenshot.png.')
@@ -278,7 +284,7 @@ describe('Hint after saving a screenshot', () => {
     setFileSaver(saver)
     render(<Menu {...makeProps([makeNv('brain.nii.gz')])} />)
 
-    fireEvent.click(screenshotButton()!)
+    await saveAllTiles()
 
     expect((await screen.findByTestId('save-hint')).textContent).toContain(
       'Saved /home/user/figures/brain_screenshot.png.',
@@ -288,7 +294,7 @@ describe('Hint after saving a screenshot', () => {
     expect(screen.queryByTestId('save-hint')).toBeNull()
 
     saver.mockResolvedValueOnce(null as unknown as string)
-    fireEvent.click(screenshotButton()!)
+    await saveAllTiles()
     await waitFor(() => expect(saver).toHaveBeenCalledTimes(2))
     expect(screen.queryByTestId('save-hint')).toBeNull()
   })
@@ -297,7 +303,7 @@ describe('Hint after saving a screenshot', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     render(<Menu {...makeProps([makeNv('brain.nii.gz')])} />)
 
-    fireEvent.click(screenshotButton()!)
+    await saveAllTiles()
     await screen.findByTestId('save-hint')
     await vi.advanceTimersByTimeAsync(SAVE_HINT_MS + 100)
 
@@ -309,6 +315,7 @@ describe('Hint after saving a screenshot', () => {
     render(<Menu {...makeProps([nv], { saveScene: true, screenshot: true })} />)
 
     fireEvent.click(screen.getByRole('button', { name: 'NVDocument' }))
+    fireEvent.click(await screen.findByText('Save'))
 
     await waitFor(() => expect(downloads.map((d) => d.name)).toEqual(['brain.nvd']))
     expect(screen.queryByTestId('save-hint')).toBeNull()

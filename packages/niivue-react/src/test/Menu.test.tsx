@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/preact'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AppProps, SelectionMode } from '../components/AppProps'
 import { Menu } from '../components/Menu'
+import { activeMenu } from '../components/MenuElements'
 
 // Mock canvas and NiiVue to avoid webgl context issues in jsdom.
 // v1 surface: the package's default export is the NiiVueGPU class (events.ts does
@@ -76,8 +77,7 @@ describe('Menu', () => {
     
     render(<Menu {...mockProps as unknown as AppProps} />)
     
-    // Click the dropdown arrow button to open the View menu
-    // (the label button calls resetZoom and closes any open dropdown)
+    // Open the View menu
     const viewDropdown = screen.getByTestId('menu-item-dropdown-View')
     fireEvent.click(viewDropdown)
     
@@ -94,7 +94,11 @@ describe('Menu', () => {
 // the right handler; this proves <Menu>'s handlers map those keys to the correct
 // concrete sliceType / hideUI VALUES (incl. the cycle math) - the value mapping
 // the old keyboard e2e asserted, now covered here with no WebGL load.
-afterEach(() => cleanup())
+afterEach(() => {
+  cleanup()
+  // The open menu is a module-level signal; don't leak it into the next test.
+  activeMenu.value = null
+})
 
 function makeKbNv() {
   return {
@@ -216,5 +220,51 @@ describe('Header menu', () => {
 
     expect(showModal).toHaveBeenCalled()
     expect(await screen.findByText(/sizeof_hdr: 348/)).toBeTruthy()
+  })
+})
+
+describe('Top menu buttons', () => {
+  it('View opens its menu instead of resetting the view; Reset View is an entry', async () => {
+    const nv = { ...makeKbNv(), pan2Dxyzmm: [1, 1, 1, 1] }
+    render(<Menu {...(makeKbProps({ nvArray: signal([nv]) }) as unknown as AppProps)} />)
+    const view = screen.getByRole('button', { name: 'View' })
+
+    fireEvent.click(view)
+
+    expect(view.getAttribute('aria-expanded')).toBe('true')
+    expect(await screen.findByText('Axial')).toBeTruthy()
+    expect(nv.pan2Dxyzmm).toEqual([1, 1, 1, 1])
+
+    fireEvent.click(screen.getByText('Reset View'))
+    expect(nv.pan2Dxyzmm).toEqual([0, 0, 0, 1])
+    expect(screen.queryByText('Axial')).toBeNull()
+  })
+
+  it('a second click on the button closes its menu', async () => {
+    render(<Menu {...(makeKbProps() as unknown as AppProps)} />)
+    const view = screen.getByRole('button', { name: 'View' })
+
+    fireEvent.click(view)
+    await screen.findByText('Axial')
+    fireEvent.click(view)
+
+    expect(screen.queryByText('Axial')).toBeNull()
+    expect(view.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('Select toggles selection mode with its label and opens options with its caret', async () => {
+    const props = makeKbProps({ nvArray: signal([makeKbNv(), makeKbNv()]) })
+    render(<Menu {...(props as unknown as AppProps)} />)
+    const select = screen.getByRole('button', { name: 'Select' })
+
+    fireEvent.click(select)
+    expect(select.getAttribute('aria-pressed')).toBe('true')
+    expect(screen.queryByText('Select All')).toBeNull()
+    fireEvent.click(select)
+    expect(select.getAttribute('aria-pressed')).toBe('false')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Select options' }))
+    expect(await screen.findByText('Select All')).toBeTruthy()
+    expect(select.getAttribute('aria-pressed')).toBe('true')
   })
 })
