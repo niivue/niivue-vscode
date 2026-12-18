@@ -3,26 +3,26 @@
     "label": "Shared core (`packages/niivue-react`)",
     "stats": {
       "statements": 66.7,
-      "branches": 59,
-      "functions": 62.4,
-      "lines": 67.5
+      "branches": 58.7,
+      "functions": 62.2,
+      "lines": 67.4
     },
     "counts": {
       "statements": {
-        "covered": 2668,
-        "total": 4000
+        "covered": 2806,
+        "total": 4204
       },
       "branches": {
-        "covered": 1797,
-        "total": 3045
+        "covered": 1875,
+        "total": 3195
       },
       "functions": {
-        "covered": 681,
-        "total": 1091
+        "covered": 713,
+        "total": 1146
       },
       "lines": {
-        "covered": 2520,
-        "total": 3735
+        "covered": 2635,
+        "total": 3907
       }
     }
   },
@@ -56,27 +56,27 @@
   "jupyter-glue": {
     "label": "`apps/jupyter`",
     "stats": {
-      "statements": 20.6,
-      "branches": 23.7,
-      "functions": 17.9,
-      "lines": 20.7
+      "statements": 20.1,
+      "branches": 22.5,
+      "functions": 17.1,
+      "lines": 20.3
     },
     "counts": {
       "statements": {
         "covered": 58,
-        "total": 282
+        "total": 288
       },
       "branches": {
         "covered": 41,
-        "total": 173
+        "total": 182
       },
       "functions": {
         "covered": 12,
-        "total": 67
+        "total": 70
       },
       "lines": {
         "covered": 58,
-        "total": 280
+        "total": 286
       }
     }
   },
@@ -164,27 +164,27 @@
   "_overall": {
     "label": "Overall",
     "stats": {
-      "statements": 64.7,
-      "branches": 58.1,
-      "functions": 61.4,
+      "statements": 64.8,
+      "branches": 57.7,
+      "functions": 61.1,
       "lines": 65.2
     },
     "counts": {
       "statements": {
-        "covered": 3245,
-        "total": 5014
+        "covered": 3383,
+        "total": 5224
       },
       "branches": {
-        "covered": 2118,
-        "total": 3646
+        "covered": 2196,
+        "total": 3805
       },
       "functions": {
-        "covered": 819,
-        "total": 1334
+        "covered": 851,
+        "total": 1392
       },
       "lines": {
-        "covered": 3074,
-        "total": 4715
+        "covered": 3189,
+        "total": 4893
       }
     }
   }
