@@ -1,5 +1,24 @@
 # @niivue/pwa
 
+## 0.2.0
+
+### New features
+
+- Open TIFF and Zeiss LSM image stacks (`.tif`, `.tiff`, `.lsm`) as volumes, one slice per page; multi-channel stacks show their first channel. JupyterLab offers TIFF files under **Open With**. ([#359](https://github.com/niivue/niivue-vscode/pull/359))
+- Set the display range from the shown frame with **Auto** in **ColorScale**, choose how many percent of the voxels to leave out at each end, and let the range follow every frame change of a 4D image, so complex and spectroscopy images no longer open black on most frames. ([#360](https://github.com/niivue/niivue-vscode/pull/360))
+- Show the spectrum of the crosshair voxel for NIfTI-MRS spectroscopy images in **Multiplanar + Timeseries**. ([#356](https://github.com/niivue/niivue-vscode/pull/356))
+
+### Fixes and improvements
+
+- Surface data such as FreeSurfer `.annot`, `.curv` and `.thickness` files added as an overlay (Shift+drop onto a surface, or the overlay dialog) is drawn on the shown surface instead of failing to load as a new mesh. ([#362](https://github.com/niivue/niivue-vscode/pull/362))
+- Open FreeSurfer surfaces (`lh.pial`, `lh.white`, `lh.inflated`, `lh.sphere`, `lh.smoothwm`, `lh.qsphere`) directly: VS Code opens them in NiiVue on double-click, JupyterLab lists them and opens them, the desktop app's open dialog and the installed web app offer them. In JupyterLab, the overlay dialog also offers FreeSurfer surface data (`.annot`, `.curv`, `.thickness`, `.sulc`, `.area`) and `.smp`/`.stc` files. ([#363](https://github.com/niivue/niivue-vscode/pull/363))
+- Fix MRtrix `.mif` images that failed to open. The installed PWA and the desktop app's open dialog now also list `.mif` and MINC `.mnc` files. ([#359](https://github.com/niivue/niivue-vscode/pull/359))
+- Open complex-valued NIfTI images again; they show their real part. ([#356](https://github.com/niivue/niivue-vscode/pull/356))
+- Fix **Next Volume** and **Previous Volume** on a tile of overlaid images: they cycle through the images as the background. ([#356](https://github.com/niivue/niivue-vscode/pull/356))
+- Clicking a menu in the menu bar (Add Image, NVDocument, Screenshot, View, ColorScale, Overlay, Header) now opens it instead of running a hidden default action such as resetting the view. That action is an entry in the menu, and its keyboard shortcut still works. **Select** still switches selection mode on and off with its label; its arrow is now a larger target of its own. The NiiVue logo menu drops its small arrow to save space. ([#358](https://github.com/niivue/niivue-vscode/pull/358))
+- **Multiplanar + Timeseries** shows the time-course graph in the fourth tile of the multiplanar view again, with the slices at full size. A spectrum or physiological trace, which shows as a column right of the slices, gets its own room instead of squeezing the slices. ([#354](https://github.com/niivue/niivue-vscode/pull/354))
+- Open images whose file extension is written in capitals, such as `Stack.TIF` or `scan.NII.GZ`. ([#359](https://github.com/niivue/niivue-vscode/pull/359))
+
 ## 0.1.1
 
 ### New features
