@@ -82,7 +82,23 @@ jobs:
           NODE_ENV: production
         run: pnpm turbo build --filter=@niivue/pwa
 
+      # The preview and coverage workflows push to gh-pages in another concurrency
+      # group, so the push can be rejected ("fetch first") when one of them pushed
+      # after this step cloned the branch. The retry clones it again.
       - name: Deploy to GitHub Pages
+        id: deploy
+        continue-on-error: true
+        uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./apps/pwa/build
+          keep_files: true
+          user_name: 'github-actions[bot]'
+          user_email: 'github-actions[bot]@users.noreply.github.com'
+          commit_message: 'Deploy PWA to GitHub Pages'
+
+      - name: Deploy to GitHub Pages (retry)
+        if: steps.deploy.outcome == 'failure'
         uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
