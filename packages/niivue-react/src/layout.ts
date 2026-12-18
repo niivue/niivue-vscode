@@ -23,6 +23,10 @@ export type Layout = {
 export const TILE_MARGIN = 4
 export const TILE_BORDER = 2
 
+// NiiVue v1 draws a visible graph as a strip down the right quarter of the
+// canvas and lays the slices out in the rest.
+export const GRAPH_WIDTH_FRACTION = 0.25
+
 export function getAspectRatio(meta: any, sliceType: number) {
   if (!meta.nx) {
     return 1
@@ -55,8 +59,29 @@ export function getCanvasSize(
   sliceType: number,
   windowSize: Size,
   gap: number,
+  isGraphShown = false,
 ): Layout {
-  let aspectRatio = getAspectRatio(meta, sliceType)
+  if (!isGraphShown) {
+    return packTiles(nCanvas, getAspectRatio(meta, sliceType), windowSize, gap)
+  }
+  // Widen the canvas by the graph strip so the slices keep their size. In
+  // multiplanar, NiiVue also lays the planes out in a row when that draws them
+  // larger, which leaves the graph a less narrow strip; size for whichever wins.
+  const spatialFraction = 1 - GRAPH_WIDTH_FRACTION
+  const candidates = [{ aspectRatio: getAspectRatio(meta, sliceType), heightMM: 1 }]
+  if (sliceType === SLICE_TYPE.MULTIPLANAR && meta.nx) {
+    const [x, y, z] = [meta.nx * meta.dx, meta.ny * meta.dy, meta.nz * meta.dz]
+    candidates[0].heightMM = y + z
+    candidates.push({ aspectRatio: (2 * x + y) / Math.max(y, z), heightMM: Math.max(y, z) })
+  }
+  const layouts = candidates.map(({ aspectRatio, heightMM }) => {
+    const layout = packTiles(nCanvas, aspectRatio / spatialFraction, windowSize, gap)
+    return { layout, zoom: layout.height / heightMM }
+  })
+  return layouts.reduce((a, b) => (b.zoom > a.zoom ? b : a)).layout
+}
+
+function packTiles(nCanvas: number, aspectRatio: number, windowSize: Size, gap: number): Layout {
   // A zero/negative/NaN aspect ratio (e.g. a volume with a zero voxel spacing)
   // would make every derived tile size NaN; fall back to square so the packing
   // loop stays well-defined.

@@ -49,6 +49,7 @@ export const Container = (props: AppProps) => {
       props.sliceType.value,
       windowInnerSize.value,
       props.settings.value.tileSpacing ?? DEFAULT_TILE_SPACING,
+      nvArray.value.some(isGraphShown),
     ),
   )
 
@@ -104,6 +105,13 @@ export const Container = (props: AppProps) => {
       </div>
     </div>
   )
+}
+
+// Mirrors when NiiVue draws its graph as a strip right of the slices: a 4D time
+// course goes into the multiplanar render tile, a loaded signal (a spectrum or a
+// physiological trace) always gets the strip.
+function isGraphShown(nv: ExtendedNiivue) {
+  return nv.isGraphVisible && nv.signals.length > 0
 }
 
 function remove(props: AppProps, i: number) {

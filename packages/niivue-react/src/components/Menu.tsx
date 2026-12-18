@@ -220,21 +220,23 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
       nv.isGraphVisible = false
       nv.drawScene()
     })
+    nvArray.value = [...nvArray.value] // resize the canvases for the graph
   }
 
   const setTimeSeries = () => {
     crosshair.value = true
     sliceType.value = SLICE_TYPE.MULTIPLANAR
     nvArraySelected.value.forEach((nv) => {
-      // v1: "Multiplanar + Timeseries" surfaces the 4D graph. The old
-      // graph.autoSizeMultiplanar / opts.multiplanarForceRender layout knobs are
-      // gone; the graph is driven by isGraphVisible + graph* accessors. Exact
-      // auto-size layout parity needs PWA confirmation (see migration report).
+      // v1: "Multiplanar + Timeseries" surfaces the 4D graph in the render tile
+      // of the multiplanar view. NiiVue draws a signal graph as a strip right
+      // of the slices instead, which Container sizes the canvas for.
       nv.isGraphVisible = true
+      nv.graphPosition = 'multiplanar'
       nv.graphNormalizeValues = false
       nv.graphLineAlpha = 1.0
       nv.drawScene()
     })
+    nvArray.value = [...nvArray.value] // resize the canvases for the graph
   }
 
   const openColorScale = (overlayNumber: number) => () => {
