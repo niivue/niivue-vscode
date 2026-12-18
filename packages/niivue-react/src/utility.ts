@@ -251,7 +251,7 @@ export function isImageType(item: string) {
 
 /** Per-vertex data drawn on a surface, e.g. lh.aparc.annot or lh.thickness. */
 export function isMeshLayerType(item: string) {
-  const name = item.toLowerCase()
+  const name = item.split(/[?#]/)[0].toLowerCase()
   return ['.annot', '.curv', '.crv', '.thickness', '.area', '.sulc', '.smp', '.stc'].some((ext) =>
     name.endsWith(ext),
   )

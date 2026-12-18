@@ -265,7 +265,8 @@ async function addMeshOverlay(nv: NiiVue, item: any, type: string, settings: Nii
   // Set before addMeshLayer so its internal refresh picks up the flag.
   nv.isColorbarVisible = true
   await nv.addMeshLayer(0, {
-    url: new File([item.data], item.uri),
+    // A query or fragment in the name would hide the extension NiiVue picks the reader by.
+    url: new File([toBlobPart(item.data)], item.uri.split(/[?#]/)[0]),
     name: item.uri,
     opacity: a.opacity,
     colormap: a.colormap,

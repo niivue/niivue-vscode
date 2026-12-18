@@ -16,7 +16,7 @@ import {
 } from '../utility'
 
 describe('isMeshLayerType', () => {
-  it.each(['lh.aparc.annot', 'lh.curv', 'rh.thickness', 'lh.sulc', 'lh.area', 'LH.APARC.ANNOT', 'motor.stc'])(
+  it.each(['lh.aparc.annot', 'lh.curv', 'rh.thickness', 'lh.sulc', 'lh.area', 'LH.APARC.ANNOT', 'motor.stc', 'https://example.test/lh.aparc.annot?token=abc'])(
     'recognises %s as surface data',
     (name) => {
       expect(isMeshLayerType(name)).toBe(true)
