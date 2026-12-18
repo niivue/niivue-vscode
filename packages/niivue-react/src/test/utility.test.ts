@@ -36,6 +36,12 @@ describe('isImageType', () => {
     ['image.vmr', '.vmr'],
     ['image.mnc', '.mnc'],
     ['image.mnc.gz', '.mnc.gz'],
+    ['image.mif', '.mif'],
+    ['image.mif.gz', '.mif.gz'],
+    ['image.mih', '.mih'],
+    ['stack.tif', '.tif'],
+    ['stack.tiff', '.tiff'],
+    ['confocal.lsm', '.lsm'],
   ])('given %s, returns %s', (name, expected) => {
     expect(isImageType(name)).toBe(expected)
   })
@@ -46,9 +52,9 @@ describe('isImageType', () => {
     expect(isImageType('plain')).toBeUndefined()
   })
 
-  it('matches case-sensitively (matches src behavior — extensions are lowercase)', () => {
-    expect(isImageType('scan.NII.GZ')).toBeUndefined()
-    expect(isImageType('scan.nii.gz')).toBe('.nii.gz')
+  it('matches upper-case extensions, returning the lower-case one', () => {
+    expect(isImageType('scan.NII.GZ')).toBe('.nii.gz')
+    expect(isImageType('Stack.TIF')).toBe('.tif')
   })
 
   it('preserves preceding path components — only inspects the suffix', () => {

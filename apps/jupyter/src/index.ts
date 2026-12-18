@@ -44,16 +44,20 @@ const plugin: JupyterFrontEndPlugin<void> = {
       'mnc',
       'npy',
       'npz',
+      'lsm',
       'nvd',
       'nvd.json',
     ]
+    // JupyterLab's own TIFF type: NiiVue is offered under Open With, the
+    // image viewer stays the default for photos and figures.
+    const optionalFileTypes = ['tiff']
 
     const widgetFactory = new NiivueViewer.Factory(
       {
         // `name` stays as is: users' default-viewer settings refer to it.
         name: FACTORY_NAME,
         label: 'NiiVue Viewer',
-        fileTypes: fileTypes,
+        fileTypes: [...fileTypes, ...optionalFileTypes],
         defaultFor: fileTypes,
         modelName: 'base64',
       },
@@ -237,6 +241,12 @@ const plugin: JupyterFrontEndPlugin<void> = {
         name: 'npz',
         displayName: 'NumPy Compressed Archive',
         extensions: ['.npz'],
+        mimeTypes: ['application/octet-stream'],
+      },
+      {
+        name: 'lsm',
+        displayName: 'Zeiss LSM Image',
+        extensions: ['.lsm'],
         mimeTypes: ['application/octet-stream'],
       },
       {

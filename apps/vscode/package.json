@@ -336,6 +336,15 @@
             "filenamePattern": "*.npz"
           },
           {
+            "filenamePattern": "*.tif"
+          },
+          {
+            "filenamePattern": "*.tiff"
+          },
+          {
+            "filenamePattern": "*.lsm"
+          },
+          {
             "filenamePattern": "*.graphml"
           },
           {
@@ -381,6 +390,9 @@
           ".mnc.gz",
           ".npy",
           ".npz",
+          ".tif",
+          ".tiff",
+          ".lsm",
           ".graphml"
         ],
         "icon": {

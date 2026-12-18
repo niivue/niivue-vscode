@@ -1,0 +1,142 @@
+import type { Page } from '@playwright/test'
+import { expect, test } from './fixtures'
+import { BASE_URL, loadTestSurfImage, waitForImageLoad } from './utils'
+
+/** Post in-page built bytes as an image and wait for the load. */
+async function loadBytes(page: Page, name: string, build: string) {
+  await page.evaluate(
+    ({ name, build }) => {
+      const data = new Function(`return (${build})()`)() as ArrayBuffer
+      window.postMessage({ type: 'addImage', body: { data, uri: name } }, '*')
+    },
+    { name, build },
+  )
+  await waitForImageLoad(page)
+}
+
+/** Dims and voxel values of the first volume of the first canvas. */
+async function firstVolume(page: Page) {
+  return page.evaluate(() => {
+    const volume = (window as any).appProps.nvArray.value[0].volumes[0]
+    return { dims: Array.from(volume.hdr.dims).slice(0, 4), img: Array.from(volume.img as ArrayLike<number>) }
+  })
+}
+
+// Two uncompressed 8-bit 4x3 pages; voxel value = page * 100 + index + 1.
+const buildTiff = `() => {
+  const w = 4, h = 3, pages = 2
+  const ifdSize = 2 + 9 * 12 + 4
+  const buf = new ArrayBuffer(8 + pages * (ifdSize + w * h))
+  const dv = new DataView(buf)
+  dv.setUint16(0, 0x4949, true)
+  dv.setUint16(2, 42, true)
+  dv.setUint32(4, 8, true)
+  let off = 8
+  for (let p = 0; p < pages; p++) {
+    const dataOff = off + ifdSize
+    const tags = [[256, 3, w], [257, 3, h], [258, 3, 8], [259, 3, 1], [262, 3, 1],
+      [273, 4, dataOff], [277, 3, 1], [278, 3, h], [279, 4, w * h]]
+    dv.setUint16(off, tags.length, true)
+    tags.forEach(([tag, type, v], i) => {
+      const e = off + 2 + i * 12
+      dv.setUint16(e, tag, true)
+      dv.setUint16(e + 2, type, true)
+      dv.setUint32(e + 4, 1, true)
+      if (type === 3) dv.setUint16(e + 8, v, true)
+      else dv.setUint32(e + 8, v, true)
+    })
+    dv.setUint32(off + 2 + tags.length * 12, p < pages - 1 ? dataOff + w * h : 0, true)
+    for (let i = 0; i < w * h; i++) dv.setUint8(dataOff + i, p * 100 + i + 1)
+    off = dataOff + w * h
+  }
+  return buf
+}`
+
+// MRtrix 2x2x2 float32, voxel value = index + 1.
+const buildMif = `() => {
+  const head = 'mrtrix image\\ndim: 2,2,2\\nvox: 1,1,1\\nlayout: +0,+1,+2\\ndatatype: Float32LE\\nfile: . 256\\nEND\\n'
+  const buf = new ArrayBuffer(256 + 8 * 4)
+  new Uint8Array(buf).set(new TextEncoder().encode(head))
+  const values = new Float32Array(buf, 256)
+  for (let i = 0; i < 8; i++) values[i] = i + 1
+  return buf
+}`
+
+test.describe('Volume formats', () => {
+  test('loads a multi-page TIFF as a volume, one slice per page', async ({ page }) => {
+    await page.goto(BASE_URL)
+    await loadBytes(page, 'stack.tif', buildTiff)
+    const { dims, img } = await firstVolume(page)
+    expect(dims).toEqual([3, 4, 3, 2])
+    expect(img).toEqual([
+      ...Array.from({ length: 12 }, (_, i) => i + 1),
+      ...Array.from({ length: 12 }, (_, i) => i + 101),
+    ])
+  })
+
+  test('loads a TIFF with an upper-case extension', async ({ page }) => {
+    await page.goto(BASE_URL)
+    await loadBytes(page, 'STACK.TIF', buildTiff)
+    const { dims } = await firstVolume(page)
+    expect(dims).toEqual([3, 4, 3, 2])
+  })
+
+  test('loads an MRtrix .mif sent as bytes', async ({ page }) => {
+    await page.goto(BASE_URL)
+    await loadBytes(page, 'image.mif', buildMif)
+    const { dims, img } = await firstVolume(page)
+    expect(dims).toEqual([3, 2, 2, 2])
+    expect(img).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
+  })
+})
+
+test.describe('Mesh layer formats', () => {
+  test('adds a FreeSurfer .annot parcellation as a labelled mesh layer', async ({ page }) => {
+    await page.goto(BASE_URL)
+    await loadTestSurfImage(page)
+    const nVertices = await page.evaluate(() => {
+      const mesh = (window as any).appProps.nvArray.value[0].meshes[0]
+      return mesh.positions.length / 3
+    })
+    await page.evaluate((nVertices) => {
+      // Big-endian annot: per-vertex label = packed RGB, then a version -2 color table.
+      const names = ['unknown', 'front', 'back']
+      const colors = [[25, 5, 25], [220, 20, 10], [20, 30, 140]]
+      const bytes: number[] = []
+      const i32 = (x: number) => bytes.push((x >>> 24) & 255, (x >>> 16) & 255, (x >>> 8) & 255, x & 255)
+      const str = (s: string) => {
+        const b = new TextEncoder().encode(s + '\0')
+        i32(b.length)
+        bytes.push(...b)
+      }
+      i32(nVertices)
+      for (let i = 0; i < nVertices; i++) {
+        const [r, g, b] = colors[i < nVertices / 2 ? 1 : 2]
+        i32(i)
+        i32(r + g * 256 + b * 65536)
+      }
+      i32(1)
+      i32(-2)
+      i32(names.length)
+      str('test.ctab')
+      i32(names.length)
+      names.forEach((name, k) => {
+        i32(k)
+        str(name)
+        colors[k].forEach(i32)
+        i32(0)
+      })
+      const data = new Uint8Array(bytes).buffer
+      window.postMessage({ type: 'addMeshOverlay', body: { index: 0, data, uri: 'lh.test.annot' } }, '*')
+    }, nVertices)
+
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const layer = (window as any).appProps.nvArray.value[0].meshes[0].layers?.[0]
+          return layer?.colormapLabel?.labels ?? null
+        }),
+      )
+      .toEqual(['unknown', 'front', 'back'])
+  })
+})

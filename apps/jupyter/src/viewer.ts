@@ -342,6 +342,9 @@ export class NiivueWidget extends Widget {
               name.endsWith('.mnc') ||
               name.endsWith('.v') ||
               name.endsWith('.v16') ||
+              name.endsWith('.tif') ||
+              name.endsWith('.tiff') ||
+              name.endsWith('.lsm') ||
               name.endsWith('.mz3') ||
               name.endsWith('.gii') ||
               name.endsWith('.nvd') ||
@@ -431,6 +434,9 @@ export class NiivueWidget extends Widget {
               name.endsWith('.mnc') ||
               name.endsWith('.v') ||
               name.endsWith('.v16') ||
+              name.endsWith('.tif') ||
+              name.endsWith('.tiff') ||
+              name.endsWith('.lsm') ||
               name.endsWith('.mz3') ||
               name.endsWith('.gii')
             ) {

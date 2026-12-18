@@ -24,6 +24,13 @@ export const SUPPORTED_FILE_EXTENSIONS = [
   '.v',
   '.v16',
   '.vmr',
+  '.mif',
+  '.mif.gz',
+  '.mnc',
+  '.mnc.gz',
+  '.tif',
+  '.tiff',
+  '.lsm',
   '.gii',
   '.mz3',
 ] as const

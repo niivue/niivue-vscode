@@ -99,4 +99,11 @@ export const MEDICAL_IMAGE_EXTENSIONS = [
   '.v',
   '.v16',
   '.vmr',
+  '.mif',
+  '.mif.gz',
+  '.mnc',
+  '.mnc.gz',
+  '.tif',
+  '.tiff',
+  '.lsm',
 ]
