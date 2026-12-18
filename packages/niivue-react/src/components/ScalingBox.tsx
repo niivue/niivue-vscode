@@ -1,6 +1,8 @@
 import { computed, useSignal } from '@preact/signals'
 import { useEffect, useRef } from 'preact/hooks'
 import { ExtendedNiivue } from '../events'
+import { rangeKey } from '../frameRange'
+import { FrameRange, frameRangeKey } from './FrameRange'
 
 export interface ScalingOpts {
   isManual: boolean
@@ -72,7 +74,16 @@ export const ScalingBox = (props: any) => {
 
   return (
     <div className="absolute left-8 top-8 bg-gray-500 rounded-md z-50 space-y-1 space-x-1 p-1">
-      <Scaling setScaling={setScaling} init={selectedOverlay.value} />
+      <Scaling
+        key={rangeKey(selectedOverlay.value)}
+        setScaling={setScaling}
+        init={selectedOverlay.value}
+      />
+      <FrameRange
+        key={frameRangeKey(nvArraySelected.value, selectedOverlayNumber.value)}
+        nvArraySelected={nvArraySelected}
+        layer={selectedOverlayNumber.value}
+      />
       <select
         className="bg-gray-600 w-24 border-2 border-gray-600 rounded-md"
         onChange={changeColormap}
