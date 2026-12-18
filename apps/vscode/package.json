@@ -324,6 +324,24 @@
             "filenamePattern": "*.gii"
           },
           {
+            "filenamePattern": "*.pial"
+          },
+          {
+            "filenamePattern": "*.white"
+          },
+          {
+            "filenamePattern": "*.inflated"
+          },
+          {
+            "filenamePattern": "*.sphere"
+          },
+          {
+            "filenamePattern": "*.smoothwm"
+          },
+          {
+            "filenamePattern": "*.qsphere"
+          },
+          {
             "filenamePattern": "*.mnc"
           },
           {
@@ -386,6 +404,12 @@
           ".vmr",
           ".mz3",
           ".gii",
+          ".pial",
+          ".white",
+          ".inflated",
+          ".sphere",
+          ".smoothwm",
+          ".qsphere",
           ".mnc",
           ".mnc.gz",
           ".npy",

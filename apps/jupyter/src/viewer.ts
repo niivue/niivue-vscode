@@ -23,6 +23,20 @@ import {
   getMhdPairedRawPath,
 } from './url-utils'
 
+// FreeSurfer surfaces are named by hemisphere and kind, e.g. lh.pial.
+const SURFACE_EXTENSIONS = ['.pial', '.white', '.inflated', '.sphere', '.smoothwm', '.qsphere']
+// Per-vertex data drawn on a surface.
+const MESH_LAYER_EXTENSIONS = [
+  '.annot',
+  '.curv',
+  '.crv',
+  '.thickness',
+  '.area',
+  '.sulc',
+  '.smp',
+  '.stc',
+]
+
 export class NiivueWidget extends Widget {
   private _context: DocumentRegistry.IContext<DocumentRegistry.IModel>
   protected _iframe: HTMLIFrameElement
@@ -348,7 +362,8 @@ export class NiivueWidget extends Widget {
               name.endsWith('.mz3') ||
               name.endsWith('.gii') ||
               name.endsWith('.nvd') ||
-              name.endsWith('.nvd.json')
+              name.endsWith('.nvd.json') ||
+              SURFACE_EXTENSIONS.some((ext) => name.endsWith(ext))
             ) {
               return { score: 1 }
             }
@@ -438,7 +453,9 @@ export class NiivueWidget extends Widget {
               name.endsWith('.tiff') ||
               name.endsWith('.lsm') ||
               name.endsWith('.mz3') ||
-              name.endsWith('.gii')
+              name.endsWith('.gii') ||
+              SURFACE_EXTENSIONS.some((ext) => name.endsWith(ext)) ||
+              MESH_LAYER_EXTENSIONS.some((ext) => name.endsWith(ext))
             ) {
               return { score: 1 }
             }

@@ -120,5 +120,11 @@ describe('tauri-bridge', () => {
       expect(MEDICAL_IMAGE_EXTENSIONS).toContain('.gii')
       expect(MEDICAL_IMAGE_EXTENSIONS).toContain('.nrrd')
     })
+
+    it('contains FreeSurfer surfaces', () => {
+      expect(MEDICAL_IMAGE_EXTENSIONS).toContain('.pial')
+      expect(MEDICAL_IMAGE_EXTENSIONS).toContain('.white')
+      expect(MEDICAL_IMAGE_EXTENSIONS).toContain('.inflated')
+    })
   })
 })
