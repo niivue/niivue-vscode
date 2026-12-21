@@ -1,7 +1,7 @@
 {
   "name": "@niivue/jupyter",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "A JupyterLab extension for viewing NIfTI files with NiiVue",
   "keywords": [
     "jupyter",
