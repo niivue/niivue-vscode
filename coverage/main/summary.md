@@ -6,9 +6,9 @@
 
 | Package | Statements | Branches | Functions | Lines |
 | --- | --- | --- | --- | --- |
-| Shared core (`packages/niivue-react`) | 66.7% | 58.7% (+0.1) | 62.2% | 67.4% |
+| Shared core (`packages/niivue-react`) | 66.7% | 58.7% | 62.2% | 67.4% |
 | `apps/pwa` | 29.8% | 30% | 52.9% | 31.1% |
-| `apps/jupyter` | 20.5% | 22.9% | 17.9% | 20.6% |
+| `apps/jupyter` | 20.1% (−0.4) | 22.5% (−0.4) | 17.1% (−0.8) | 20.3% (−0.3) |
 | `apps/streamlit` | 85.7% | 78.1% | 83% | 85.7% |
 | `apps/vscode` | 64.1% | 59.6% | 67% | 63.6% |
 | `apps/desktop-tauri` | 80.6% | 59.1% | 81% | 82.8% |
