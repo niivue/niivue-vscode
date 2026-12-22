@@ -1,5 +1,16 @@
 # @niivue/pwa
 
+## 0.3.0
+
+### New features
+
+- Add FreeSurfer `.label` files to an open surface, with Overlay > MeshOverlay or Shift+drop. Several files chosen together become one layer with a color and a legend entry per label. ([#364](https://github.com/niivue/niivue-vscode/pull/364))
+- FreeSurfer segmentations (`aseg.mgz`, `aparc+aseg.mgz` and similar) show the FreeSurfer colors, also as an overlay. The value readout names the structure under the crosshair, and a legend lists the structures in the image. ([#364](https://github.com/niivue/niivue-vscode/pull/364))
+
+### Fixes and improvements
+
+- Update NiiVue to 1.0.0-rc.313: the spectrum of a NIfTI-MRS file shows right after loading, and a few extreme voxels no longer blow up the default display range. ([#364](https://github.com/niivue/niivue-vscode/pull/364))
+
 ## 0.2.0
 
 ### New features
