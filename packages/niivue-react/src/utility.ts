@@ -270,6 +270,14 @@ export function isLabelFileName(item: string) {
   return /\.label$/i.test(item.split(/[?#]/)[0])
 }
 
+/**
+ * The name to load `uri` under. VS Code writes the "+" of names like
+ * apas+head.mgz as %2B, which NiiVue does not recognize as a segmentation.
+ */
+export function volumeName(uri: string) {
+  return uri.replace(/%2B/gi, '+')
+}
+
 const NIFTI_INTENT_LABEL = 1002
 
 /**

@@ -11,6 +11,7 @@ import {
   isMeshLayerType,
   isMhaName,
   showLabelColors,
+  volumeName,
 } from './utility'
 import { fileNameOfUrl, loadableSource, mhaWithTransform } from './webviewResource'
 
@@ -54,7 +55,17 @@ export async function handleMessage(message: any, appProps: AppProps) {
     case 'replaceMeshOverlay':
       {
         const target = nvArray.value[body.index]
-        await forEachOverlay(body, (item) => addMeshOverlay(target, item, type, settings.value))
+        const replaced = type === 'replaceMeshOverlay' ? target.meshes[0]?.layers.pop() : undefined
+        let isAdded = false
+        try {
+          await forEachOverlay(body, async (item) => {
+            await addMeshOverlay(target, item, type, settings.value)
+            isAdded = true
+          })
+        } finally {
+          if (replaced && !isAdded) target.meshes[0]?.layers.push(replaced)
+          nvArray.value = [...nvArray.value] // also shows what loaded before a failure
+        }
       }
       break
     case 'overlay':
@@ -62,10 +73,14 @@ export async function handleMessage(message: any, appProps: AppProps) {
         const index = body.index >= 0 ? body.index : nvArray.value.length - 1
         if (index >= 0 && index < nvArray.value.length) {
           const target = nvArray.value[index]
-          await forEachOverlay(body, async (item) => {
-            await addOverlay(target, item, settings.value)
-            syncMrsiSignals(target)
-          })
+          try {
+            await forEachOverlay(body, async (item) => {
+              await addOverlay(target, item, settings.value)
+              syncMrsiSignals(target)
+            })
+          } finally {
+            nvArray.value = [...nvArray.value]
+          }
         }
       }
       break
@@ -285,10 +300,6 @@ async function addMeshOverlay(nv: NiiVue, item: any, type: string, settings: Nii
   }
 
   const a = getLayerDefaults(type, settings)
-  const mesh = nv.meshes[0]
-  if (type === 'replaceMeshOverlay') {
-    mesh.layers.pop()
-  }
   const url = Array.isArray(item.uri)
     ? await Promise.all(item.uri.map((uri: string, i: number) => layerFile(uri, item.data?.[i])))
     : await layerFile(item.uri, item.data)
@@ -351,7 +362,7 @@ function getLayerDefaults(type: string, settings: NiiVueSettings) {
 }
 
 async function addOverlay(nv: NiiVue, item: any, settings: NiiVueSettings) {
-  if (Array.isArray(item.uri)) {
+  if (Array.isArray(item.uri) || isLabelFileName(item.uri)) {
     if (nv.meshes.length === 0) {
       throw new Error('Open a surface before adding .label files')
     }
@@ -368,14 +379,15 @@ async function addOverlay(nv: NiiVue, item: any, settings: NiiVueSettings) {
         ? item.data
         : new File([toBlobPart(item.data)], item.uri)
     const url = isMhaName(item.uri) ? await mhaWithTransform(source) : source
+    const name = volumeName(item.uri)
     await nv.addVolume({
       url,
-      name: item.uri,
+      name,
       colormap: overlayColormap,
       opacity: overlayOpacity,
     })
     // By name: another overlay may have been added meanwhile.
-    const index = nv.volumes.map((v) => v.name).lastIndexOf(item.uri)
+    const index = nv.volumes.map((v) => v.name).lastIndexOf(name)
     if (!item.colormap) await showLabelColors(nv, index)
   } else if (isMeshLayerType(item.uri) && nv.meshes.length > 0) {
     // Surface data (.annot, .curv, ...) is a layer of the shown surface, not a mesh.

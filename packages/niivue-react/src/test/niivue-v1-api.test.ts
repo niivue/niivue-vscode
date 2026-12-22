@@ -255,24 +255,50 @@ describe('(b3) FreeSurfer .label files', () => {
     const nv = makeMeshNv()
     nv.addMeshLayer.mockRejectedValueOnce(new Error('bad curv'))
     const uri = ['lh.curv', 'lh.thickness']
+    const props = makeAppProps(nv)
+    const before = props.nvArray.value
+    await expect(
+      handleMessage({ type: 'overlay', body: { index: 0, uri, data: uri.map(bytes) } }, props),
+    ).rejects.toThrow('bad curv')
+    expect(nv.addMeshLayer).toHaveBeenCalledTimes(2)
+    expect(props.nvArray.value).not.toBe(before) // the menus see the layer that loaded
+  })
+
+  it('keeps the previous layer when its replacement fails', async () => {
+    const nv = makeMeshNv()
+    nv.meshes[0].layers = ['old']
+    nv.addMeshLayer.mockRejectedValueOnce(new Error('bad curv'))
     await expect(
       handleMessage(
-        { type: 'overlay', body: { index: 0, uri, data: uri.map(bytes) } },
+        { type: 'replaceMeshOverlay', body: { index: 0, uri: 'lh.curv', data: bytes() } },
         makeAppProps(nv),
       ),
     ).rejects.toThrow('bad curv')
-    expect(nv.addMeshLayer).toHaveBeenCalledTimes(2)
+    expect(nv.meshes[0].layers).toEqual(['old'])
   })
 
-  it('asks for a surface when there is none', async () => {
+  it('replaces only the previous last layer by several files', async () => {
+    const nv = makeMeshNv()
+    nv.meshes[0].layers = ['sulc', 'old']
+    nv.addMeshLayer.mockImplementation(async (_: number, { name }: { name: string }) => {
+      nv.meshes[0].layers.push(name)
+    })
+    const uri = ['lh.curv', 'lh.thickness']
+    await handleMessage(
+      { type: 'replaceMeshOverlay', body: { index: 0, uri, data: uri.map(bytes) } },
+      makeAppProps(nv),
+    )
+    expect(nv.meshes[0].layers).toEqual(['sulc', 'lh.curv', 'lh.thickness'])
+  })
+
+  it.each([
+    ['one file', { uri: 'lh.V1.label', data: bytes() }],
+    ['several files', { uri: ['lh.BA1.label', 'lh.V1.label'], data: [bytes(), bytes()] }],
+  ])('asks for a surface when there is none: %s', async (_, files) => {
     const nv = makeMeshNv()
     nv.meshes = []
-    const uri = ['lh.BA1.label', 'lh.V1.label']
     await expect(
-      handleMessage(
-        { type: 'overlay', body: { index: 0, uri, data: uri.map(bytes) } },
-        makeAppProps(nv),
-      ),
+      handleMessage({ type: 'overlay', body: { index: 0, ...files } }, makeAppProps(nv)),
     ).rejects.toThrow('Open a surface')
   })
 })
@@ -290,6 +316,14 @@ describe('(b4) segmentation overlays keep their label colors', () => {
   it('replaces the default overlay colormap by the label colors', async () => {
     const nv = makeVolumeNv({ intent_code: 1002, intent_name: 'freesurfer' })
     await handleMessage({ type: 'overlay', body: overlay }, makeAppProps(nv))
+    expect(nv.setVolume).toHaveBeenCalledWith(0, { colormap: 'freesurfer' })
+  })
+
+  it('decodes the plus sign NiiVue recognizes a segmentation by', async () => {
+    const nv = makeVolumeNv({ intent_code: 1002, intent_name: 'freesurfer' })
+    const uri = 'file:///my%20study/apas%2Bhead.mgz'
+    await handleMessage({ type: 'overlay', body: { ...overlay, uri } }, makeAppProps(nv))
+    expect(nv.addVolume.mock.calls[0][0].name).toBe('file:///my%20study/apas+head.mgz')
     expect(nv.setVolume).toHaveBeenCalledWith(0, { colormap: 'freesurfer' })
   })
 

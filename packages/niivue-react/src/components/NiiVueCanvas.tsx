@@ -18,6 +18,7 @@ import {
   isMhaName,
   rawHeaderMHA,
   showLabelColors,
+  volumeName,
 } from '../utility'
 import { loadableSource, mhaWithTransform } from '../webviewResource'
 import { AppProps } from './AppProps'
@@ -444,6 +445,8 @@ async function loadVolume(nv: ExtendedNiivue, item: any, settings: NiiVueSetting
     const source = await loadableSource(item.uri)
     const image = {
       url: isMhaName(item.uri) ? await mhaWithTransform(source) : source,
+      // A File is named by its decoded file name already.
+      ...(typeof source === 'string' ? { name: volumeName(item.uri) } : {}),
       colormap: settings.defaultVolumeColormap,
       ...(item.urlImgData ? { urlImageData: await loadableSource(item.urlImgData) } : {}),
     }
@@ -534,14 +537,14 @@ async function loadVolume(nv: ExtendedNiivue, item: any, settings: NiiVueSetting
           URL.revokeObjectURL(blobUrl)
         }
       } else {
-        await nv.addVolume({ url: new File([buffer], item.uri), name: item.uri })
+        await nv.addVolume({ url: new File([buffer], item.uri), name: volumeName(item.uri) })
       }
     } else if (isBuffer && !isImageType(item.uri)) {
       await nv.addMesh({ url: new File([ensureArrayBuffer(item.data)], item.uri), name: item.uri })
     } else if (typeof item.data === 'string') {
       await nv.addVolume({
         url: item.data,
-        name: item.uri,
+        name: volumeName(item.uri),
         colormap: settings.defaultVolumeColormap,
       })
     } else {
