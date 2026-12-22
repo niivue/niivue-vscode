@@ -2,6 +2,7 @@ import { computed, useSignal } from '@preact/signals'
 import { useEffect, useRef } from 'preact/hooks'
 import { ExtendedNiivue } from '../events'
 import { rangeKey } from '../frameRange'
+import { labelColormap } from '../utility'
 import { FrameRange, frameRangeKey } from './FrameRange'
 
 export interface ScalingOpts {
@@ -36,7 +37,9 @@ export const ScalingBox = (props: any) => {
   const colormaps = computed(() => {
     const isVolume = nvArraySelected.value[0]?.volumes?.length > 0
     if (isVolume) {
-      return ['symmetric', ...nvArraySelected.value[0].colormapNames('continuous')]
+      const names = ['symmetric', ...nvArraySelected.value[0].colormapNames('continuous')]
+      const labels = labelColormap(nvArraySelected.value[0].volumes[selectedOverlayNumber.value])
+      return labels ? [labels, ...names] : names
     } else {
       return ['ge_color', 'gray', 'hsv', 'symmetric', 'warm']
     }

@@ -71,7 +71,7 @@ Standalone desktop viewer for Linux, macOS and Windows, built with [Tauri](https
 
 - **Voxel-based**: NIfTI (.nii, .nii.gz), NRRD, MRtrix MIF, AFNI, MGH/MGZ, ITK MHD, ECAT7, MINC, BrainVoyager, DICOM, NumPy (.npy, .npz)
 - **Mesh-based**: GIfTI, FreeSurfer, MZ3, STL, OBJ, PLY, VTK, X3D, and many others
-- **Mesh Overlays**: GIfTI, CIfTI-2, MZ3, FreeSurfer (CURV, ANNOT), SMP, STC
+- **Mesh Overlays**: GIfTI, CIfTI-2, MZ3, FreeSurfer (CURV, ANNOT, LABEL), SMP, STC
 - **Tractography**: TCK, TRK, TRX, VTK, AFNI
 - **Graphs**: GraphML (.graphml) node/edge graphs, shown as a connectome
 

@@ -133,13 +133,20 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
             .showOpenDialog({
               canSelectFiles: true,
               canSelectFolders: false,
-              canSelectMany: false,
+              // Several .label files make one layer with a color per label.
+              canSelectMany: e.body.type === 'addMeshOverlay',
               openLabel: 'Open Overlay',
               // filters: fileTypes // doesn't work properly in remote
             })
             .then(async (uris) => {
               if (uris && uris.length > 0) {
-                const body = await NiiVueEditorProvider.uriToImageBody(uris[0], panel.webview)
+                const files = await Promise.all(
+                  uris.map((uri) => NiiVueEditorProvider.uriToImageBody(uri, panel.webview)),
+                )
+                const body =
+                  files.length === 1
+                    ? files[0]
+                    : { uri: files.map((f) => f.uri), data: files.map((f) => f.data) }
                 panel.webview.postMessage({
                   type: e.body.type,
                   body: { ...body, index: e.body.index },

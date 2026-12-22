@@ -191,7 +191,7 @@ describe('(b2) surface data added as an overlay becomes a mesh layer', () => {
     )
 
     const file = nv.addMeshLayer.mock.calls[0][1].url as File
-    expect(file.name).toBe('https://example.test/lh.aparc.annot')
+    expect(file.name).toBe('lh.aparc.annot')
     expect(file.size).toBe(3)
   })
 
@@ -206,6 +206,103 @@ describe('(b2) surface data added as an overlay becomes a mesh layer', () => {
 
     expect(nv.addMeshLayer).not.toHaveBeenCalled()
     expect(nv.addMesh).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('(b3) FreeSurfer .label files', () => {
+  const bytes = () => new Uint8Array([1]).buffer
+
+  it('binds the .label files of one message into one layer, above the other data', async () => {
+    const nv = makeMeshNv()
+    const uri = ['lh.BA1.label', 'lh.curv', 'lh.V1.label']
+    const data = uri.map(bytes)
+    await handleMessage({ type: 'addMeshOverlay', body: { index: 0, uri, data } }, makeAppProps(nv))
+
+    const layers = nv.addMeshLayer.mock.calls.map(([, opts]) => opts)
+    expect(layers).toHaveLength(2)
+    expect(layers[0].name).toBe('lh.curv')
+    expect(layers[1].url.map((f: File) => f.name)).toEqual(['lh.BA1.label', 'lh.V1.label'])
+  })
+
+  it('leaves the window and negative colormap of a single .label to its reader', async () => {
+    const nv = makeMeshNv()
+    await handleMessage(
+      { type: 'overlay', body: { index: 0, uri: 'lh.V1.label', data: bytes() } },
+      makeAppProps(nv),
+    )
+
+    const opts = nv.addMeshLayer.mock.calls[0][1]
+    expect(opts.url).toBeInstanceOf(File)
+    expect(opts.calMin).toBeUndefined()
+    expect(opts.colormapNegative).toBeUndefined()
+  })
+
+  it('names files fetched from URLs by their decoded file name', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array(1))))
+    const nv = makeMeshNv()
+    const uri = ['https://example.test/a%20b/lh.my%20area.label?v=1', 'https://example.test/lh.V1.label']
+    await handleMessage(
+      { type: 'addMeshOverlay', body: { index: 0, uri, data: [undefined, undefined] } },
+      makeAppProps(nv),
+    )
+    vi.unstubAllGlobals()
+
+    const files = nv.addMeshLayer.mock.calls[0][1].url as File[]
+    expect(files.map((f) => f.name)).toEqual(['lh.my area.label', 'lh.V1.label'])
+  })
+
+  it('adds the remaining files when one fails, and reports the failure', async () => {
+    const nv = makeMeshNv()
+    nv.addMeshLayer.mockRejectedValueOnce(new Error('bad curv'))
+    const uri = ['lh.curv', 'lh.thickness']
+    await expect(
+      handleMessage(
+        { type: 'overlay', body: { index: 0, uri, data: uri.map(bytes) } },
+        makeAppProps(nv),
+      ),
+    ).rejects.toThrow('bad curv')
+    expect(nv.addMeshLayer).toHaveBeenCalledTimes(2)
+  })
+
+  it('asks for a surface when there is none', async () => {
+    const nv = makeMeshNv()
+    nv.meshes = []
+    const uri = ['lh.BA1.label', 'lh.V1.label']
+    await expect(
+      handleMessage(
+        { type: 'overlay', body: { index: 0, uri, data: uri.map(bytes) } },
+        makeAppProps(nv),
+      ),
+    ).rejects.toThrow('Open a surface')
+  })
+})
+
+describe('(b4) segmentation overlays keep their label colors', () => {
+  function makeVolumeNv(hdr: object) {
+    const nv = { ...makeMeshNv(), meshes: [], setVolume: vi.fn().mockResolvedValue(undefined) }
+    nv.addVolume.mockImplementation(async ({ name }: { name: string }) => {
+      nv.volumes.push({ name, hdr, colormapLabel: null })
+    })
+    return nv
+  }
+  const overlay = { index: 0, uri: 'aseg.mgz', data: new Uint8Array([1]).buffer }
+
+  it('replaces the default overlay colormap by the label colors', async () => {
+    const nv = makeVolumeNv({ intent_code: 1002, intent_name: 'freesurfer' })
+    await handleMessage({ type: 'overlay', body: overlay }, makeAppProps(nv))
+    expect(nv.setVolume).toHaveBeenCalledWith(0, { colormap: 'freesurfer' })
+  })
+
+  it('keeps a colormap the host asked for', async () => {
+    const nv = makeVolumeNv({ intent_code: 1002, intent_name: 'freesurfer' })
+    await handleMessage({ type: 'overlay', body: { ...overlay, colormap: 'red' } }, makeAppProps(nv))
+    expect(nv.setVolume).not.toHaveBeenCalled()
+  })
+
+  it('leaves other volumes alone', async () => {
+    const nv = makeVolumeNv({ intent_code: 0, intent_name: '' })
+    await handleMessage({ type: 'overlay', body: overlay }, makeAppProps(nv))
+    expect(nv.setVolume).not.toHaveBeenCalled()
   })
 })
 

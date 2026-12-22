@@ -2,7 +2,7 @@ import '../styles/tokens.css'
 import './Volume.css'
 import { computed, Signal, useSignal } from '@preact/signals'
 import { useEffect, useRef } from 'preact/hooks'
-import { ExtendedNiivue } from '../events'
+import { ExtendedNiivue, postOverlays } from '../events'
 import { AppProps, SelectionMode } from './AppProps'
 import { Nav4D } from './Nav4D'
 import { NiiVueCanvas } from './NiiVueCanvas'
@@ -239,20 +239,7 @@ export const Volume = (props: AppProps & VolumeProps) => {
 
       if (e.shiftKey) {
         // shift+drop adds files as overlays to this canvas
-        const readOverlays = async () => {
-          for (const file of files) {
-            const buffer = await file.arrayBuffer()
-            window.postMessage({
-              type: 'overlay',
-              body: {
-                data: buffer,
-                uri: file.name,
-                index: volumeIndex,
-              },
-            })
-          }
-        }
-        readOverlays()
+        postOverlays(files, 'overlay', volumeIndex)
       } else {
         // normal drop creates new canvases
         window.postMessage({
@@ -476,7 +463,7 @@ function setIntensityAndLocation(
   vol4D: Signal<number>,
   nv: ExtendedNiivue,
 ) {
-  intensity.value = arrayToStringFlexible(data.values.map((item: { value: number }) => item.value))
+  intensity.value = data.values.map(formatLocationValue).join(', ')
   location_local.value = arrayToStringFixed(data.vox, 0)
   if (setGlobalLocation) {
     location.value = `${arrayToStringFixed(data.mm)} mm`
@@ -494,12 +481,10 @@ function arrayToStringFixed(array: number[], precision = 2) {
   return str.slice(0, -3)
 }
 
-function arrayToStringFlexible(array: number[]) {
-  let str = ''
-  for (const val of array) {
-    str += formatVoxelValue(val) + ', '
-  }
-  return str.slice(0, -2)
+// A label map's value is followed by the name of its structure, "17 Left-Hippocampus".
+function formatLocationValue({ value, label }: { value: number; label?: string }) {
+  const text = formatVoxelValue(value)
+  return label ? `${text} ${label}` : text
 }
 
 // Integers print verbatim (e.g. "1044"). Floats keep a fixed width by showing 5

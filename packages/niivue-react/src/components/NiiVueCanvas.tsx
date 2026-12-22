@@ -17,6 +17,7 @@ import {
   isImageType,
   isMhaName,
   rawHeaderMHA,
+  showLabelColors,
 } from '../utility'
 import { loadableSource, mhaWithTransform } from '../webviewResource'
 import { AppProps } from './AppProps'
@@ -77,6 +78,8 @@ export const NiiVueCanvas = ({
     const body = nv.body
     Promise.resolve(nv.attached)
       .then(() => (isClosed() ? undefined : loadVolume(nv, body, settings.value)))
+      // The default volume colormap would hide the colors of a segmentation.
+      .then(() => (isClosed() ? undefined : showLabelColors(nv, 0)))
       .then(async () => {
         if (isClosed()) return
         syncMrsiSignals(nv)

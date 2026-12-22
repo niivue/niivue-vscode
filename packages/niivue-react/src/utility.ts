@@ -252,9 +252,41 @@ export function isImageType(item: string) {
 /** Per-vertex data drawn on a surface, e.g. lh.aparc.annot or lh.thickness. */
 export function isMeshLayerType(item: string) {
   const name = item.split(/[?#]/)[0].toLowerCase()
-  return ['.annot', '.curv', '.crv', '.thickness', '.area', '.sulc', '.smp', '.stc'].some((ext) =>
-    name.endsWith(ext),
-  )
+  return [
+    '.annot',
+    '.label',
+    '.curv',
+    '.crv',
+    '.thickness',
+    '.area',
+    '.sulc',
+    '.smp',
+    '.stc',
+  ].some((ext) => name.endsWith(ext))
+}
+
+/** A FreeSurfer surface region, e.g. lh.BA1_exvivo.label. */
+export function isLabelFileName(item: string) {
+  return /\.label$/i.test(item.split(/[?#]/)[0])
+}
+
+const NIFTI_INTENT_LABEL = 1002
+
+/**
+ * The colormap NiiVue gives a label map loaded without one: FreeSurfer's named
+ * table for its segmentations (aseg.mgz), else random colors. Undefined for any
+ * other volume.
+ */
+export function labelColormap(vol?: NVImage): string | undefined {
+  if (vol?.hdr?.intent_code !== NIFTI_INTENT_LABEL) return undefined
+  return vol.hdr.intent_name === 'freesurfer' ? 'freesurfer' : 'Random'
+}
+
+/** Undo a default colormap that hid the label colors of a volume. */
+export async function showLabelColors(nv: NiiVue, index: number) {
+  const vol = nv.volumes[index]
+  const colormap = labelColormap(vol)
+  if (colormap && !vol.colormapLabel) await nv.setVolume(index, { colormap })
 }
 
 const EXPORT_NAME_EXTENSION =
