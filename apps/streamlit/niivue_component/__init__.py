@@ -66,7 +66,8 @@ def niivue_viewer(
         List of overlay images, each with:
         - data: bytes - overlay image data
         - name: str - overlay filename
-        - colormap: str, optional - colormap name (default: 'red')
+        - colormap: str, optional - colormap name (default: 'red', or the label
+              colors of a segmentation such as aseg.mgz)
         - opacity: float, optional - opacity 0-1 (default: 0.5)
     meshes : list of dict, optional
         List of mesh surfaces to display (e.g. FreeSurfer pial, white, inflated), each with:
@@ -151,7 +152,7 @@ def niivue_viewer(
             overlay_dict = {
                 "data": _encode_b64(overlay["data"]),
                 "name": overlay.get("name") or overlay.get("filename", "overlay"),
-                "colormap": overlay.get("colormap", "red"),
+                "colormap": overlay.get("colormap"),
                 "opacity": overlay.get("opacity", 0.5),
             }
             overlays_data.append(overlay_dict)

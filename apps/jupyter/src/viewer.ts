@@ -28,6 +28,7 @@ const SURFACE_EXTENSIONS = ['.pial', '.white', '.inflated', '.sphere', '.smoothw
 // Per-vertex data drawn on a surface.
 const MESH_LAYER_EXTENSIONS = [
   '.annot',
+  '.label',
   '.curv',
   '.crv',
   '.thickness',
@@ -423,6 +424,22 @@ export class NiivueWidget extends Widget {
     }
   }
 
+  /** Send overlay files to the viewer; several go in one message. */
+  private async _loadOverlaysAndSend(
+    paths: string[],
+    { type, index }: { type: string; index: number },
+  ): Promise<void> {
+    if (paths.length === 1) {
+      await this._loadFileAndSend(paths[0], type, { index })
+      return
+    }
+    const files = await Promise.all(paths.map((path) => this._buildImageBody(path)))
+    this._iframe.contentWindow?.postMessage(
+      { type, body: { uri: files.map((f) => f.uri), data: files.map((f) => f.data), index } },
+      '*',
+    )
+  }
+
   private async _handleAddOverlay(body: any): Promise<void> {
     // Use JupyterLab's FileDialog to select a file from workspace
     try {
@@ -465,8 +482,10 @@ export class NiivueWidget extends Widget {
       })
 
       if (result.button.accept && result.value && result.value.length > 0) {
-        const filePath = result.value[0].path
-        await this._loadFileAndSend(filePath, body.type, { index: body.index })
+        // Several .label files make one layer with a color per label.
+        const isMulti = body.type === 'addMeshOverlay'
+        const paths = result.value.slice(0, isMulti ? undefined : 1).map((item) => item.path)
+        await this._loadOverlaysAndSend(paths, body)
       }
     } catch (error) {
       console.error('Error opening file dialog:', error)

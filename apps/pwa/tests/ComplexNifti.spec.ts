@@ -85,5 +85,15 @@ test.describe('Complex NIfTI', () => {
     expect(signal.count).toBe(1)
     expect(signal.kind).toBe('spectroscopy')
     expect(signal.attachedToId).toBe(signal.volumeId)
+
+    // The graph is a strip right of the slices, then moves into the render tile.
+    const canvasWidth = () => page.evaluate(() => document.querySelector('canvas')!.width)
+    const withStrip = await canvasWidth()
+    await page.evaluate(() => {
+      const { nvArray } = (window as any).appProps
+      nvArray.value[0].graphPosition = 'multiplanar'
+      nvArray.value = [...nvArray.value]
+    })
+    await expect.poll(canvasWidth).toBeLessThan(withStrip)
   })
 })

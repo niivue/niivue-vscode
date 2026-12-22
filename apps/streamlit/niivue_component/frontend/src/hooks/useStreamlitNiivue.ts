@@ -220,7 +220,7 @@ export const useStreamlitNiivue = (args: StreamlitArgs) => {
           body: {
             data: base64ToArrayBuffer(overlay.data),
             uri: (overlay.name && isImageType(overlay.name)) ? overlay.name : `${overlay.name || 'overlay'}.nii.gz`,
-            colormap: overlay.colormap || 'red',
+            colormap: overlay.colormap,
             opacity: overlay.opacity ?? 0.5,
             index: 0,
           },

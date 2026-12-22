@@ -21,6 +21,7 @@ vi.mock('@niivue/niivue', () => {
     })
     addEventListener = vi.fn()
     loadVolumes = vi.fn(() => Promise.resolve(undefined))
+    setVolume = vi.fn(() => Promise.resolve(undefined))
     loadMeshes = vi.fn(() => Promise.resolve(undefined))
     addVolume = vi.fn(() => Promise.resolve(undefined))
     drawScene = vi.fn()
@@ -94,6 +95,18 @@ describe('NiiVueCanvas with webview resource URLs', () => {
     expect(await image.url.text()).toContain('TransformMatrix = 1 0 0 0 1 0 0 0 1')
     expect(image.urlImageData).toBeInstanceOf(File)
     expect(image.urlImageData.name).toBe('scan.raw')
+    expect(nv.loadError).toBe('')
+  })
+
+  it('shows the label colors of a segmentation instead of the default colormap', async () => {
+    const nv = mountWithBody({ uri: resource('aseg.mgz') })
+    nv.loadVolumes.mockImplementation(async () => {
+      nv.volumes = [
+        { hdr: { intent_code: 1002, intent_name: 'freesurfer' }, colormap: 'gray', colormapLabel: null },
+      ]
+    })
+
+    await waitFor(() => expect(nv.setVolume).toHaveBeenCalledWith(0, { colormap: 'freesurfer' }))
     expect(nv.loadError).toBe('')
   })
 

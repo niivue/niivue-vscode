@@ -62,7 +62,44 @@ const buildMif = `() => {
   return buf
 }`
 
+// FreeSurfer 4x4x4 uint8 segmentation: Left-Hippocampus (17) and Right-Hippocampus (53) halves.
+const buildAseg = `() => {
+  const n = 4
+  const buf = new ArrayBuffer(284 + n ** 3)
+  const dv = new DataView(buf)
+  ;[1, n, n, n, 1, 0].forEach((v, i) => dv.setInt32(4 * i, v))
+  dv.setInt16(28, 1)
+  ;[1, 1, 1, -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0].forEach((v, i) => dv.setFloat32(30 + 4 * i, v))
+  for (let i = 0; i < n ** 3; i++) dv.setUint8(284 + i, i % n < n / 2 ? 17 : 53)
+  return buf
+}`
+
 test.describe('Volume formats', () => {
+  test('shows FreeSurfer colors and structure names for aseg.mgz', async ({ page }) => {
+    await page.goto(BASE_URL)
+    await loadBytes(page, 'aseg.mgz', buildAseg)
+    await expect(page.getByTestId('intensity-0')).toHaveText(/^(17 Left|53 Right)-Hippocampus$/)
+    const volume = await page.evaluate(() => {
+      const [{ colormap }] = (window as any).appProps.nvArray.value[0].volumes
+      return colormap
+    })
+    expect(volume).toBe('freesurfer')
+  })
+
+  test('keeps the FreeSurfer colors of a segmentation added as an overlay', async ({ page }) => {
+    await page.goto(BASE_URL)
+    await loadBytes(page, 'stack.tif', buildTiff)
+    await page.evaluate((build) => {
+      const data = new Function(`return (${build})()`)() as ArrayBuffer
+      window.postMessage({ type: 'overlay', body: { data, uri: 'aseg.mgz', index: 0 } }, '*')
+    }, buildAseg)
+    await expect
+      .poll(() =>
+        page.evaluate(() => (window as any).appProps.nvArray.value[0].volumes[1]?.colormap),
+      )
+      .toBe('freesurfer')
+  })
+
   test('loads a multi-page TIFF as a volume, one slice per page', async ({ page }) => {
     await page.goto(BASE_URL)
     await loadBytes(page, 'stack.tif', buildTiff)
@@ -138,5 +175,31 @@ test.describe('Mesh layer formats', () => {
         }),
       )
       .toEqual(['unknown', 'front', 'back'])
+  })
+
+  test('adds several FreeSurfer .label files dropped on a surface as one layer', async ({ page }) => {
+    await page.goto(BASE_URL)
+    await loadTestSurfImage(page)
+    await page.evaluate(() => {
+      const label = (name: string, first: number) => {
+        const rows = Array.from({ length: 100 }, (_, i) => `${first + i} 0 0 0 0.5`)
+        return new File([['#!ascii label', rows.length, ...rows, ''].join('\n')], name)
+      }
+      const dataTransfer = new DataTransfer()
+      dataTransfer.items.add(label('lh.BA1.label', 0))
+      dataTransfer.items.add(label('lh.V1.label', 100))
+      document
+        .querySelector('canvas')!
+        .dispatchEvent(new DragEvent('drop', { bubbles: true, shiftKey: true, dataTransfer }))
+    })
+
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const { layers } = (window as any).appProps.nvArray.value[0].meshes[0]
+          return layers.map((layer: any) => layer.colormapLabel?.labels)
+        }),
+      )
+      .toEqual([['', 'BA1', 'V1']])
   })
 })

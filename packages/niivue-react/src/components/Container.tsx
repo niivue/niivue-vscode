@@ -1,3 +1,4 @@
+import { SLICE_TYPE } from '@niivue/niivue'
 import { computed, useSignal } from '@preact/signals'
 import { useEffect, useRef } from 'preact/hooks'
 import { ExtendedNiivue } from '../events'
@@ -49,7 +50,7 @@ export const Container = (props: AppProps) => {
       props.sliceType.value,
       windowInnerSize.value,
       props.settings.value.tileSpacing ?? DEFAULT_TILE_SPACING,
-      nvArray.value.some(isGraphShown),
+      nvArray.value.some((nv) => isGraphStripShown(nv, props.sliceType.value)),
     ),
   )
 
@@ -107,11 +108,13 @@ export const Container = (props: AppProps) => {
   )
 }
 
-// Mirrors when NiiVue draws its graph as a strip right of the slices: a 4D time
-// course goes into the multiplanar render tile, a loaded signal (a spectrum or a
-// physiological trace) always gets the strip.
-function isGraphShown(nv: ExtendedNiivue) {
-  return nv.isGraphVisible && nv.signals.length > 0
+// Mirrors when NiiVue draws the graph of a loaded signal (a spectrum or a
+// physiological trace) as a strip right of the slices; graphPosition
+// 'multiplanar' puts it into the multiplanar render tile instead.
+function isGraphStripShown(nv: ExtendedNiivue, sliceType: number) {
+  const isInRenderTile =
+    nv.graphPosition === 'multiplanar' && sliceType === SLICE_TYPE.MULTIPLANAR
+  return nv.isGraphVisible && nv.signals.length > 0 && !isInRenderTile
 }
 
 function remove(props: AppProps, i: number) {

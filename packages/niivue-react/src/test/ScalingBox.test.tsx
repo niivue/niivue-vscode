@@ -29,6 +29,33 @@ describe('ScalingBox colormap list', () => {
     expect(options).toEqual(['symmetric', 'gray', 'hot'])
   })
 
+  it('offers the label colors of a segmentation first', () => {
+    const nv = {
+      volumes: [
+        {
+          calMin: 0,
+          calMax: 1,
+          opacity: 1,
+          colormap: 'freesurfer',
+          hdr: { intent_code: 1002, intent_name: 'freesurfer' },
+        },
+      ],
+      meshes: [],
+      colormapNames: vi.fn(() => ['Gray']),
+    }
+    const { container } = render(
+      <ScalingBox
+        nvArraySelected={signal([nv])}
+        selectedOverlayNumber={signal(0)}
+        overlayMenu={signal(true)}
+      />,
+    )
+
+    const options = [...container.querySelectorAll('select option')].map((o) => o.textContent)
+    expect(options).toEqual(['freesurfer', 'symmetric', 'Gray'])
+    expect(container.querySelector('select')!.value).toBe('freesurfer')
+  })
+
   it("selects the overlay's colormap when NiiVue lists it capitalised", () => {
     const nv = {
       volumes: [

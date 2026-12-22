@@ -80,7 +80,7 @@ In the 3D render view, `H/L` and `J/K` rotate the camera instead. On macOS, `Cmd
 
 #### Surface/Mesh Formats
 - **GIfTI**: `.gii`
-- **FreeSurfer**: `.pial`, `.inflated`, `.white`, `.orig`, `.smoothwm`
+- **FreeSurfer**: `.pial`, `.inflated`, `.white`, `.orig`, `.smoothwm`; surface data (`.annot`, `.label`, `.curv`, `.thickness`, ...) as a mesh overlay
 - **MZ3**: `.mz3`
 - **Legacy Formats**: `.asc`, `.obj`, `.stl`, `.vtk`, `.ply`, `.off`, `.gii.gz`
 

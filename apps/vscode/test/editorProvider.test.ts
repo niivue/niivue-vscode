@@ -979,5 +979,30 @@ describe('NiiVueEditorProvider.saveFile', () => {
     await Promise.all(listeners.map((listener) => listener({ type: 'openDocument' })))
 
     expect(window.showOpenDialog).toHaveBeenCalledTimes(1)
+
+    // Several mesh overlays go in one message; volume overlays are picked one by one.
+    window.showOpenDialog.mockResolvedValue([
+      Uri.parse('file:///study/lh.BA1.label'),
+      Uri.parse('file:///study/lh.V1.label'),
+    ])
+    workspace.fs.readFile.mockResolvedValue(new Uint8Array(1))
+    for (const type of ['addMeshOverlay', 'overlay']) {
+      const message = { type: 'addOverlay', body: { type, index: 1 } }
+      await Promise.all(listeners.map((listener) => listener(message)))
+    }
+    expect(window.showOpenDialog.mock.calls.slice(1).map(([options]) => options.canSelectMany)).toEqual([
+      true,
+      false,
+    ])
+    await vi.waitFor(() =>
+      expect(panel.webview.postMessage).toHaveBeenCalledWith({
+        type: 'addMeshOverlay',
+        body: {
+          uri: ['file:///study/lh.BA1.label', 'file:///study/lh.V1.label'],
+          data: [new ArrayBuffer(1), new ArrayBuffer(1)],
+          index: 1,
+        },
+      }),
+    )
   })
 })

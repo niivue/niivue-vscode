@@ -4,8 +4,16 @@ import { AppProps } from './components/AppProps'
 import { DocumentSource, isNvdFile, isWebUrl } from './document'
 import { readyStateManager } from './readyState'
 import { NiiVueSettings } from './settings'
-import { buildImageMessageBodies, isImageType, isMeshLayerType, isMhaName } from './utility'
-import { loadableSource, mhaWithTransform } from './webviewResource'
+import {
+  buildImageMessageBodies,
+  isImageType,
+  isLabelFileName,
+  isMeshLayerType,
+  isMhaName,
+  showLabelColors,
+  volumeName,
+} from './utility'
+import { fileNameOfUrl, loadableSource, mhaWithTransform } from './webviewResource'
 
 /**
  * Increments a global counter used by E2E tests to know when an image or
@@ -46,8 +54,18 @@ export async function handleMessage(message: any, appProps: AppProps) {
     case 'addMeshCurvature':
     case 'replaceMeshOverlay':
       {
-        await addMeshOverlay(nvArray.value[body.index], body, type, settings.value)
-        notifyImageLoaded()
+        const target = nvArray.value[body.index]
+        const replaced = type === 'replaceMeshOverlay' ? target.meshes[0]?.layers.pop() : undefined
+        let isAdded = false
+        try {
+          await forEachOverlay(body, async (item) => {
+            await addMeshOverlay(target, item, type, settings.value)
+            isAdded = true
+          })
+        } finally {
+          if (replaced && !isAdded) target.meshes[0]?.layers.push(replaced)
+          nvArray.value = [...nvArray.value] // also shows what loaded before a failure
+        }
       }
       break
     case 'overlay':
@@ -55,9 +73,14 @@ export async function handleMessage(message: any, appProps: AppProps) {
         const index = body.index >= 0 ? body.index : nvArray.value.length - 1
         if (index >= 0 && index < nvArray.value.length) {
           const target = nvArray.value[index]
-          await addOverlay(target, body, settings.value)
-          syncMrsiSignals(target)
-          notifyImageLoaded()
+          try {
+            await forEachOverlay(body, async (item) => {
+              await addOverlay(target, item, settings.value)
+              syncMrsiSignals(target)
+            })
+          } finally {
+            nvArray.value = [...nvArray.value]
+          }
         }
       }
       break
@@ -233,10 +256,40 @@ export function addImageFromURLParams() {
   })
 }
 
+/**
+ * Split an overlay message with several files (`uri` and `data` arrays) into one
+ * item per file. Several .label files stay one item, so they share one layer
+ * with a color per label; it comes last and is drawn on top.
+ */
+function overlayItems(body: any): any[] {
+  if (!Array.isArray(body.uri)) return [body]
+  const files = body.uri.map((uri: string, i: number) => ({ ...body, uri, data: body.data?.[i] }))
+  const labels = files.filter((file: any) => isLabelFileName(file.uri))
+  if (labels.length < 2) return files
+  return [
+    ...files.filter((file: any) => !isLabelFileName(file.uri)),
+    { ...body, uri: labels.map((l: any) => l.uri), data: labels.map((l: any) => l.data) },
+  ]
+}
+
+/** Add the message's overlays in order. One that fails does not stop the others. */
+async function forEachOverlay(body: any, add: (item: any) => Promise<void>) {
+  const errors: unknown[] = []
+  for (const item of overlayItems(body)) {
+    try {
+      await add(item)
+      notifyImageLoaded()
+    } catch (error) {
+      errors.push(error)
+    }
+  }
+  errors.slice(1).forEach((error) => console.error('Failed to add overlay:', error))
+  if (errors.length > 0) throw errors[0]
+}
+
 interface LayerOptions {
   opacity?: number
   colormap?: string
-  colormapNegative?: string
   calMin?: number
   calMax?: number
 }
@@ -247,30 +300,20 @@ async function addMeshOverlay(nv: NiiVue, item: any, type: string, settings: Nii
   }
 
   const a = getLayerDefaults(type, settings)
-  const mesh = nv.meshes[0]
-  if (type === 'replaceMeshOverlay') {
-    mesh.layers.pop()
-  }
-  if (!item.data) {
-    const response = await fetch(item.uri)
-    if (!response.ok) {
-      throw new Error(`Load mesh overlay error! status: ${response.status}`)
-    }
-    item.data = await response.arrayBuffer()
-  }
+  const url = Array.isArray(item.uri)
+    ? await Promise.all(item.uri.map((uri: string, i: number) => layerFile(uri, item.data?.[i])))
+    : await layerFile(item.uri, item.data)
   // v1: load the layer through the controller (meshIndex 0 here - uses nv.meshes[0]).
   // addMeshLayer parses the buffer, appends the layer, and updates the mesh
-  // internally, so the manual readLayer/push/updateMesh dance is gone. The old
-  // `useNegativeCmap` flag is expressed by a non-empty `colormapNegative`.
+  // internally, so the manual readLayer/push/updateMesh dance is gone. Without a
+  // `colormapNegative` the reader picks it, e.g. for a .label with negative values.
   // Set before addMeshLayer so its internal refresh picks up the flag.
   nv.isColorbarVisible = true
   await nv.addMeshLayer(0, {
-    // A query or fragment in the name would hide the extension NiiVue picks the reader by.
-    url: new File([toBlobPart(item.data)], item.uri.split(/[?#]/)[0]),
-    name: item.uri,
+    url,
+    name: Array.isArray(item.uri) ? undefined : item.uri,
     opacity: a.opacity,
     colormap: a.colormap,
-    colormapNegative: a.colormapNegative,
     calMin: a.calMin,
     calMax: a.calMax,
   })
@@ -279,6 +322,21 @@ async function addMeshOverlay(nv: NiiVue, item: any, type: string, settings: Nii
   if (type === 'addMeshCurvature') {
     await nv.setMeshLayerProperty(0, layerNumber, { isColorbarVisible: false })
   }
+}
+
+/** Surface data as a File, from its bytes or else its URL. */
+async function layerFile(uri: string, data: any): Promise<File> {
+  if (!data) {
+    const response = await fetch(uri)
+    if (!response.ok) {
+      throw new Error(`Load mesh overlay error! status: ${response.status}`)
+    }
+    data = await response.arrayBuffer()
+  }
+  // NiiVue picks the reader by the extension, which a query would hide, and shows
+  // the name of a .label in the legend.
+  const name = /^[a-z][\w+.-]*:\/\//i.test(uri) ? fileNameOfUrl(uri) : uri.split(/[?#]/)[0]
+  return new File([toBlobPart(data)], name)
 }
 
 function getLayerDefaults(type: string, settings: NiiVueSettings) {
@@ -297,7 +355,6 @@ function getLayerDefaults(type: string, settings: NiiVueSettings) {
       {
         a.opacity = 0.7
         a.colormap = settings?.defaultMeshOverlayColormap || 'hsv'
-        a.colormapNegative = ''
       }
       break
   }
@@ -305,7 +362,12 @@ function getLayerDefaults(type: string, settings: NiiVueSettings) {
 }
 
 async function addOverlay(nv: NiiVue, item: any, settings: NiiVueSettings) {
-  if (isImageType(item.uri)) {
+  if (Array.isArray(item.uri) || isLabelFileName(item.uri)) {
+    if (nv.meshes.length === 0) {
+      throw new Error('Open a surface before adding .label files')
+    }
+    await addMeshOverlay(nv, item, 'addMeshOverlay', settings)
+  } else if (isImageType(item.uri)) {
     const overlayColormap = item.colormap || settings?.defaultOverlayColormap || 'redyell'
     const overlayOpacity = item.opacity ?? settings?.defaultOverlayOpacity ?? 0.5
     // v1: addVolume takes the load options directly. `url` is string | File.
@@ -317,12 +379,16 @@ async function addOverlay(nv: NiiVue, item: any, settings: NiiVueSettings) {
         ? item.data
         : new File([toBlobPart(item.data)], item.uri)
     const url = isMhaName(item.uri) ? await mhaWithTransform(source) : source
+    const name = volumeName(item.uri)
     await nv.addVolume({
       url,
-      name: item.uri,
+      name,
       colormap: overlayColormap,
       opacity: overlayOpacity,
     })
+    // By name: another overlay may have been added meanwhile.
+    const index = nv.volumes.map((v) => v.name).lastIndexOf(name)
+    if (!item.colormap) await showLabelColors(nv, index)
   } else if (isMeshLayerType(item.uri) && nv.meshes.length > 0) {
     // Surface data (.annot, .curv, ...) is a layer of the shown surface, not a mesh.
     await addMeshOverlay(nv, item, 'addMeshOverlay', settings)
@@ -342,6 +408,14 @@ function toBlobPart(data: ArrayBuffer | ArrayBufferView | number[]): BlobPart {
   return data as BlobPart
 }
 
+/** Read files and post them as overlays of a canvas, in one message. */
+export async function postOverlays(files: File[], type: string, index: number) {
+  const data = await Promise.all(files.map((file) => file.arrayBuffer()))
+  const uri = files.map((file) => file.name)
+  const body = files.length === 1 ? { data: data[0], uri: uri[0], index } : { data, uri, index }
+  window.postMessage({ type, body })
+}
+
 export function addOverlayEvent(imageIndex: number, type: string) {
   if (typeof vscode === 'object') {
     vscode.postMessage({
@@ -351,21 +425,12 @@ export function addOverlayEvent(imageIndex: number, type: string) {
   } else {
     const input = document.createElement('input')
     input.type = 'file'
+    // Several .label files make one layer with a color per label.
+    input.multiple = type === 'addMeshOverlay'
 
     input.onchange = async (e) => {
-      const file = (e.target as HTMLInputElement)?.files?.[0]
-      if (file) {
-        file.arrayBuffer().then((data) => {
-          window.postMessage({
-            type,
-            body: {
-              data,
-              uri: file.name,
-              index: imageIndex,
-            },
-          })
-        })
-      }
+      const files = Array.from((e.target as HTMLInputElement)?.files ?? [])
+      if (files.length > 0) await postOverlays(files, type, imageIndex)
     }
     input.click()
   }

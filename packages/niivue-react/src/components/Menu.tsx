@@ -228,8 +228,7 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
     sliceType.value = SLICE_TYPE.MULTIPLANAR
     nvArraySelected.value.forEach((nv) => {
       // v1: "Multiplanar + Timeseries" surfaces the 4D graph in the render tile
-      // of the multiplanar view. NiiVue draws a signal graph as a strip right
-      // of the slices instead, which Container sizes the canvas for.
+      // of the multiplanar view.
       nv.isGraphVisible = true
       nv.graphPosition = 'multiplanar'
       nv.graphNormalizeValues = false

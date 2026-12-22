@@ -1,7 +1,7 @@
 import { useSignal } from '@preact/signals'
 import { ComponentChildren } from 'preact'
 import { isNvdFile } from '../document'
-import { postDocument } from '../events'
+import { postDocument, postOverlays } from '../events'
 import { buildImageMessageBodies } from '../utility'
 
 export const ImageDrop = ({ children }: { children: ComponentChildren }) => {
@@ -39,20 +39,7 @@ export const ImageDrop = ({ children }: { children: ComponentChildren }) => {
 
     if (e.shiftKey) {
       // shift+drop adds files as overlays to the last loaded canvas
-      const readOverlays = async () => {
-        for (const file of otherFiles) {
-          const buffer = await file.arrayBuffer()
-          window.postMessage({
-            type: 'overlay',
-            body: {
-              data: buffer,
-              uri: file.name,
-              index: -1,
-            },
-          })
-        }
-      }
-      readOverlays()
+      postOverlays(otherFiles, 'overlay', -1)
     } else {
       const readimages = async () => {
         const bodies = await buildImageMessageBodies(otherFiles)
