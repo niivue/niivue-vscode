@@ -1,6 +1,6 @@
 {
   "name": "@niivue/tauri",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "NiiVue Tauri - standalone medical image viewer built with Tauri",
