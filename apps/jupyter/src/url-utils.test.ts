@@ -171,6 +171,10 @@ describe('getMhdPairedRawBasename', () => {
     expect(getMhdPairedRawBasename(enc('ElementDataFile = scan.raw\n'))).toBe('scan.raw')
   })
 
+  it('returns the basename for an NRRD data file entry', () => {
+    expect(getMhdPairedRawBasename(enc('NRRD0004\ndata file: scan.raw\n'))).toBe('scan.raw')
+  })
+
   it('returns null when ElementDataFile is missing', () => {
     expect(getMhdPairedRawBasename(enc('NDims = 3\nDimSize = 256 256 128\n'))).toBeNull()
   })

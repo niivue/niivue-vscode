@@ -653,6 +653,19 @@ describe('NiiVueEditorProvider.sendInitialImage', () => {
     expect(message.body.loadError).toBeUndefined()
   })
 
+  it('fetches the paired data file of a web NHDR', async () => {
+    stubFetch({
+      'https://example.org/data/sphere.nhdr': new TextEncoder().encode('NRRD0004\ndata file: ./sphere.raw\n'),
+      'https://example.org/data/sphere.raw': new Uint8Array([7, 8]),
+    })
+    const webview = makeWebviewWithPost()
+
+    await NiiVueEditorProvider.sendInitialImage(Uri.parse('https://example.org/data/sphere.nhdr'), webview as any)
+
+    const message = webview.postMessage.mock.calls[0][0]
+    expect(new Uint8Array(message.body.pairedData)).toEqual(new Uint8Array([7, 8]))
+  })
+
   it('shows a failed download in the viewer', async () => {
     stubFetch({})
     const webview = makeWebviewWithPost()

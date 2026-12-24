@@ -67,12 +67,12 @@ export async function fetchArrayBuffer(
 }
 
 /**
- * Parse an MHD header and return the basename of the paired raw data file,
+ * Parse an MHD or NRRD (.nhdr) header and return the basename of the paired raw data file,
  * or null if the data is LOCAL (embedded) or the field is absent.
  */
 export function getMhdPairedRawBasename(mhdBuffer: ArrayBuffer): string | null {
   const text = new TextDecoder().decode(mhdBuffer)
-  const match = text.match(/^ElementDataFile\s*=\s*(.+)$/im)
+  const match = text.match(/^(?:ElementDataFile\s*=|data ?file:)\s*(.+)$/im)
   if (!match) {
     return null
   }
@@ -85,8 +85,8 @@ export function getMhdPairedRawBasename(mhdBuffer: ArrayBuffer): string | null {
 }
 
 /**
- * Given the JupyterLab path of an .mhd file, returns the sibling path of the
- * paired raw file referenced by ElementDataFile.
+ * Given the JupyterLab path of an .mhd or .nhdr file, returns the sibling path of the
+ * paired raw file its header names.
  */
 export function getMhdPairedRawPath(mhdPath: string, rawBasename: string): string {
   const slashIndex = mhdPath.lastIndexOf('/')

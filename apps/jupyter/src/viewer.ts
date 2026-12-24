@@ -179,8 +179,8 @@ export class NiivueWidget extends Widget {
   }
 
   /**
-   * Fetch a file's bytes for an addImage/overlay message. For .mhd files,
-   * also resolve and fetch the paired raw file referenced by ElementDataFile
+   * Fetch a file's bytes for an addImage/overlay message. For .mhd and
+   * .nhdr files, also resolve and fetch the paired raw file named in the header
    * and include its bytes as `pairedData`.
    */
   protected async _buildImageBody(filePath: string): Promise<Record<string, unknown>> {
@@ -188,7 +188,7 @@ export class NiivueWidget extends Widget {
     const buffer = await fetchArrayBuffer(fileUrl, this._serverSettings)
     const body: Record<string, unknown> = { data: buffer, uri: filePath }
 
-    if (filePath.toLowerCase().endsWith('.mhd')) {
+    if (/\.(mhd|nhdr)$/i.test(filePath)) {
       const rawBasename = getMhdPairedRawBasename(buffer)
       if (rawBasename) {
         const rawPath = getMhdPairedRawPath(filePath, rawBasename)
@@ -198,10 +198,10 @@ export class NiivueWidget extends Widget {
             this._serverSettings,
           )
         } catch (err) {
-          console.warn(`Failed to fetch paired MHD raw file ${rawPath}:`, err)
+          console.warn(`Failed to fetch paired raw file ${rawPath}:`, err)
           body.loadError =
             `Missing paired data file "${rawBasename}" at ${rawPath}. ` +
-            'MHD is a detached format and requires its referenced voxel file.'
+            'This is a detached format and requires its referenced voxel file.'
         }
       }
     }
