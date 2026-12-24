@@ -1,5 +1,11 @@
 # @niivue/jupyter
 
+## 0.5.1
+
+### Fixes and improvements
+
+- Show file names as plain text on the error page. ([#371](https://github.com/niivue/niivue-vscode/pull/371))
+
 ## 0.5.0
 
 ### New features
