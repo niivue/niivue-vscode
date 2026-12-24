@@ -654,7 +654,11 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
     if (uri.scheme !== 'file') {
       return true
     }
-    const [target, ...realRoots] = await NiiVueEditorProvider.resolveLinks([uri, ...roots])
+    const resolved = await NiiVueEditorProvider.resolveLinks([uri, ...roots])
+    if (!resolved) {
+      return true
+    }
+    const [target, ...realRoots] = resolved
     return !!target && realRoots.some((root) => root && NiiVueEditorProvider.isInside(target, root))
   }
 
@@ -666,10 +670,19 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
     )
   }
 
-  /** The real location of each file or folder, undefined unless it is local and can be resolved. */
-  private static async resolveLinks(uris: vscode.Uri[]): Promise<(vscode.Uri | undefined)[]> {
-    // Imported here because the extension also runs in the browser, which has no fs.
-    const { realpath } = await import('fs/promises')
+  /**
+   * The real location of each file or folder, undefined unless it is local and can be resolved.
+   * Null in the browser (vscode.dev), which has no fs module and no links to resolve.
+   */
+  private static async resolveLinks(
+    uris: vscode.Uri[],
+  ): Promise<(vscode.Uri | undefined)[] | null> {
+    let realpath: (path: string) => Promise<string>
+    try {
+      ;({ realpath } = await import('fs/promises'))
+    } catch {
+      return null
+    }
     return Promise.all(
       uris.map((uri) =>
         uri.scheme === 'file'

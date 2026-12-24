@@ -4,6 +4,7 @@ import { __resetMock, FileType, Uri, window, workspace } from './vscode-mock'
 
 /** Symbolic links by path; undefined for one that cannot be resolved. */
 const links = vi.hoisted(() => new Map<string, string | undefined>())
+const host = vi.hoisted(() => ({ hasFs: true }))
 
 vi.mock('fs/promises', () => {
   const realpath = async (path: string) => {
@@ -14,7 +15,13 @@ vi.mock('fs/promises', () => {
     }
     return path
   }
-  return { realpath, default: { realpath } }
+  const module = {
+    get realpath() {
+      if (!host.hasFs) throw new Error('no fs module')
+      return realpath
+    },
+  }
+  return Object.defineProperty(module, 'default', { value: module, enumerable: true })
 })
 
 /** 140-byte buffer with the DICOM Part 10 magic ("DICM" at offset 128). */
@@ -58,6 +65,7 @@ function makeWebview(): {
 beforeEach(() => {
   __resetMock()
   links.clear()
+  host.hasFs = true
 })
 
 afterEach(() => {
@@ -169,6 +177,11 @@ describe('NiiVueEditorProvider.isUriAccessible', () => {
 
     it('returns true in a workspace folder that is itself a link', async () => {
       links.set('/home/user/proj', '/mnt/proj')
+      expect(await accessible('/home/user/proj/brain.nii.gz')).toBe(true)
+    })
+
+    it('returns true in a browser, which has no fs module', async () => {
+      host.hasFs = false
       expect(await accessible('/home/user/proj/brain.nii.gz')).toBe(true)
     })
 
