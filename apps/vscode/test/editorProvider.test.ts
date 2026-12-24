@@ -2,6 +2,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NiiVueEditorProvider } from '../src/editorProvider'
 import { __resetMock, FileType, Uri, window, workspace } from './vscode-mock'
 
+/** Symbolic links by path; undefined for one that cannot be resolved. */
+const links = vi.hoisted(() => new Map<string, string | undefined>())
+
+vi.mock('fs/promises', () => {
+  const realpath = async (path: string) => {
+    for (const [link, target] of links) {
+      if (path !== link && !path.startsWith(`${link}/`)) continue
+      if (target === undefined) throw new Error(`ENOENT: ${path}`)
+      return target + path.slice(link.length)
+    }
+    return path
+  }
+  return { realpath, default: { realpath } }
+})
+
 /** 140-byte buffer with the DICOM Part 10 magic ("DICM" at offset 128). */
 function dicomBytes(): Uint8Array {
   const bytes = new Uint8Array(140)
@@ -42,6 +57,7 @@ function makeWebview(): {
 
 beforeEach(() => {
   __resetMock()
+  links.clear()
 })
 
 afterEach(() => {
@@ -50,59 +66,59 @@ afterEach(() => {
 })
 
 describe('NiiVueEditorProvider.isUriAccessible', () => {
-  it('returns false when no workspace folder is open', () => {
+  it('returns false when no workspace folder is open', async () => {
     workspace.workspaceFolders = undefined
     const uri = Uri.parse('file:///home/user/data.nii.gz')
-    expect(NiiVueEditorProvider.isUriAccessible(uri, makeWebview() as any)).toBe(false)
+    expect(await NiiVueEditorProvider.isUriAccessible(uri, makeWebview() as any)).toBe(false)
   })
 
-  it('returns true for a local file inside the workspace', () => {
+  it('returns true for a local file inside the workspace', async () => {
     const workspaceUri = Uri.parse('file:///home/user/proj')
     workspace.workspaceFolders = [{ uri: workspaceUri }]
     const uri = Uri.parse('file:///home/user/proj/data.nii.gz')
-    expect(NiiVueEditorProvider.isUriAccessible(uri, makeWebview() as any)).toBe(true)
+    expect(await NiiVueEditorProvider.isUriAccessible(uri, makeWebview() as any)).toBe(true)
   })
 
-  it('returns true for a remote file inside a matching remote workspace', () => {
+  it('returns true for a remote file inside a matching remote workspace', async () => {
     const workspaceUri = Uri.parse('vscode-remote://ssh-remote%2Bmyhost/home/user/proj')
     workspace.workspaceFolders = [{ uri: workspaceUri }]
     const uri = Uri.parse('vscode-remote://ssh-remote%2Bmyhost/home/user/proj/atlas.nii.gz')
-    expect(NiiVueEditorProvider.isUriAccessible(uri, makeWebview() as any)).toBe(true)
+    expect(await NiiVueEditorProvider.isUriAccessible(uri, makeWebview() as any)).toBe(true)
   })
 
-  it('returns false when authorities differ (remote uri, local workspace)', () => {
+  it('returns false when authorities differ (remote uri, local workspace)', async () => {
     workspace.workspaceFolders = [{ uri: Uri.parse('file:///home/user/proj') }]
     const remoteUri = Uri.parse('vscode-remote://ssh-remote%2Bmyhost/home/user/proj/data.nii.gz')
-    expect(NiiVueEditorProvider.isUriAccessible(remoteUri, makeWebview() as any)).toBe(false)
+    expect(await NiiVueEditorProvider.isUriAccessible(remoteUri, makeWebview() as any)).toBe(false)
   })
 
-  it('returns false when schemes differ', () => {
+  it('returns false when schemes differ', async () => {
     workspace.workspaceFolders = [{ uri: Uri.parse('vscode-remote://ssh-remote%2Bmyhost/home') }]
     const fileUri = Uri.parse('file:///home/data.nii.gz')
-    expect(NiiVueEditorProvider.isUriAccessible(fileUri, makeWebview() as any)).toBe(false)
+    expect(await NiiVueEditorProvider.isUriAccessible(fileUri, makeWebview() as any)).toBe(false)
   })
 
-  it('returns false for a sibling directory outside the workspace folder', () => {
+  it('returns false for a sibling directory outside the workspace folder', async () => {
     workspace.workspaceFolders = [{ uri: Uri.parse('file:///home/user/proj') }]
     const outsideUri = Uri.parse('file:///home/user/other-proj/data.nii.gz')
-    expect(NiiVueEditorProvider.isUriAccessible(outsideUri, makeWebview() as any)).toBe(false)
+    expect(await NiiVueEditorProvider.isUriAccessible(outsideUri, makeWebview() as any)).toBe(false)
   })
 
-  it('returns false for a sibling directory whose name starts with the workspace folder name', () => {
+  it('returns false for a sibling directory whose name starts with the workspace folder name', async () => {
     workspace.workspaceFolders = [{ uri: Uri.parse('file:///home/user/proj') }]
     const outsideUri = Uri.parse('file:///home/user/proj2/data.nii.gz')
-    expect(NiiVueEditorProvider.isUriAccessible(outsideUri, makeWebview() as any)).toBe(false)
+    expect(await NiiVueEditorProvider.isUriAccessible(outsideUri, makeWebview() as any)).toBe(false)
   })
 
-  it('returns false for a workspace folder added after the panel opened', () => {
+  it('returns false for a workspace folder added after the panel opened', async () => {
     workspace.workspaceFolders = [{ uri: Uri.parse('file:///home/user/code') }]
     const webview = makeWebview()
     workspace.workspaceFolders = [...workspace.workspaceFolders, { uri: Uri.parse('file:///data/study') }]
     const uri = Uri.parse('file:///data/study/brain.nii.gz')
-    expect(NiiVueEditorProvider.isUriAccessible(uri, webview as any)).toBe(false)
+    expect(await NiiVueEditorProvider.isUriAccessible(uri, webview as any)).toBe(false)
   })
 
-  it('returns false once the panel is closed', () => {
+  it('returns false once the panel is closed', async () => {
     workspace.workspaceFolders = [{ uri: Uri.parse('file:///home/user/proj') }]
     const webview = {
       get options(): never {
@@ -110,16 +126,56 @@ describe('NiiVueEditorProvider.isUriAccessible', () => {
       },
     }
     const uri = Uri.parse('file:///home/user/proj/data.nii.gz')
-    expect(NiiVueEditorProvider.isUriAccessible(uri, webview as any)).toBe(false)
+    expect(await NiiVueEditorProvider.isUriAccessible(uri, webview as any)).toBe(false)
   })
 
-  it('returns true for a file in the second folder of a multi-root workspace', () => {
+  it('returns true for a file in the second folder of a multi-root workspace', async () => {
     workspace.workspaceFolders = [
       { uri: Uri.parse('file:///home/user/code') },
       { uri: Uri.parse('file:///data/study') },
     ]
     const uri = Uri.parse('file:///data/study/sub-01/brain.nii.gz')
-    expect(NiiVueEditorProvider.isUriAccessible(uri, makeWebview() as any)).toBe(true)
+    expect(await NiiVueEditorProvider.isUriAccessible(uri, makeWebview() as any)).toBe(true)
+  })
+
+  describe('with symbolic links', () => {
+    const accessible = (path: string) =>
+      NiiVueEditorProvider.isUriAccessible(Uri.file(path), makeWebview() as any)
+
+    beforeEach(() => {
+      workspace.workspaceFolders = [{ uri: Uri.file('/home/user/proj') }]
+    })
+
+    it('returns false for a link that leaves the workspace', async () => {
+      links.set('/home/user/proj/brain.nii.gz', '/mnt/data/brain.nii.gz')
+      expect(await accessible('/home/user/proj/brain.nii.gz')).toBe(false)
+    })
+
+    it('returns false for a file in a linked folder that leaves the workspace', async () => {
+      links.set('/home/user/proj/data', '/mnt/data')
+      expect(await accessible('/home/user/proj/data/sub-01/brain.nii.gz')).toBe(false)
+    })
+
+    it('returns true for a link that stays in the workspace', async () => {
+      links.set('/home/user/proj/latest', '/home/user/proj/run-02')
+      expect(await accessible('/home/user/proj/latest/brain.nii.gz')).toBe(true)
+    })
+
+    it('returns true for a link into another workspace folder', async () => {
+      workspace.workspaceFolders!.push({ uri: Uri.file('/mnt/data') })
+      links.set('/home/user/proj/data', '/mnt/data')
+      expect(await accessible('/home/user/proj/data/brain.nii.gz')).toBe(true)
+    })
+
+    it('returns true in a workspace folder that is itself a link', async () => {
+      links.set('/home/user/proj', '/mnt/proj')
+      expect(await accessible('/home/user/proj/brain.nii.gz')).toBe(true)
+    })
+
+    it('returns false for a link it cannot resolve', async () => {
+      links.set('/home/user/proj/brain.nii.gz', undefined)
+      expect(await accessible('/home/user/proj/brain.nii.gz')).toBe(false)
+    })
   })
 })
 
@@ -651,6 +707,37 @@ describe('NiiVueEditorProvider.sendInitialImage', () => {
     expect(message.body.uri).toBe('https://example.org/data/sphere.mhd')
     expect(new Uint8Array(message.body.pairedData)).toEqual(new Uint8Array([7, 8]))
     expect(message.body.loadError).toBeUndefined()
+  })
+
+  it.each(['sphere.mhd', 'sphere.raw'])('sends the bytes of an MHD pair whose %s links out of the workspace', async (name) => {
+    workspace.workspaceFolders = [{ uri: Uri.file('/proj') }]
+    links.set(`/proj/${name}`, `/mnt/data/${name}`)
+    workspace.fs.readFile.mockImplementation(async (uri) =>
+      uri.path.endsWith('.mhd')
+        ? new TextEncoder().encode('ElementDataFile = sphere.raw')
+        : new Uint8Array([7, 8]),
+    )
+    const webview = makeWebviewWithPost()
+
+    await NiiVueEditorProvider.sendInitialImage(Uri.file('/proj/sphere.mhd'), webview as any)
+
+    const { body } = webview.postMessage.mock.calls[0][0]
+    expect(body.uri).toBe('file:///proj/sphere.mhd')
+    expect(new Uint8Array(body.pairedData)).toEqual(new Uint8Array([7, 8]))
+    expect(body.urlImgData).toBeUndefined()
+  })
+
+  it('sends URLs for an MHD pair inside the workspace', async () => {
+    workspace.workspaceFolders = [{ uri: Uri.file('/proj') }]
+    workspace.fs.readFile.mockResolvedValue(new TextEncoder().encode('ElementDataFile = sphere.raw'))
+    const webview = makeWebviewWithPost()
+
+    await NiiVueEditorProvider.sendInitialImage(Uri.file('/proj/sphere.mhd'), webview as any)
+
+    const { body } = webview.postMessage.mock.calls[0][0]
+    expect(body.uri).toContain('/proj/sphere.mhd')
+    expect(body.urlImgData).toContain('/proj/sphere.raw')
+    expect(body.data).toBeUndefined()
   })
 
   it('shows a failed download in the viewer', async () => {
