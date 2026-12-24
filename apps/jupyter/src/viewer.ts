@@ -214,9 +214,11 @@ export class NiivueWidget extends Widget {
     errorDiv.innerHTML = `
       <div style="padding: 20px; text-align: center; color: #d32f2f;">
         <h3>Error Loading NIfTI File</h3>
-        <p>${message}</p>
+        <p></p>
       </div>
     `
+    // File names and server messages must not be read as HTML.
+    errorDiv.querySelector('p')!.textContent = message
     this.node.innerHTML = ''
     this.node.appendChild(errorDiv)
   }
