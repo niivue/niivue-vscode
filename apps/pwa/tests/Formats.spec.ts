@@ -74,6 +74,40 @@ const buildAseg = `() => {
   return buf
 }`
 
+// The same volume, followed by its own color table (tag 1, version 2) naming ID 17.
+const buildOwnTable = `() => {
+  const volume = new Uint8Array((${buildAseg})())
+  const name = 'My-Region'
+  const tail = new DataView(new ArrayBuffer(20 + 4 * 6 + 1 + 4 * 6 + name.length + 1))
+  let at = 20
+  const int = (v) => { tail.setInt32(at, v); at += 4 }
+  const text = (t) => { int(t.length + 1); for (const c of t + '\\0') tail.setUint8(at++, c.charCodeAt(0)) }
+  int(1); int(-2); int(18); text(''); int(1)
+  int(17); text(name); [200, 100, 50, 0].forEach(int)
+  const out = new Uint8Array(volume.length + at)
+  out.set(volume)
+  out.set(new Uint8Array(tail.buffer, 0, at), volume.length)
+  return out.buffer
+}`
+
+const addOverlay = (page: Page, uri: string, build: string) =>
+  page.evaluate(
+    ({ uri, build }) => {
+      const data = new Function(`return (${build})()`)() as ArrayBuffer
+      window.postMessage({ type: 'overlay', body: { data, uri, index: 0 } }, '*')
+    },
+    { uri, build },
+  )
+
+/** The colormap of each volume and the name its label table gives ID 17. */
+const labelTables = (page: Page) =>
+  page.evaluate(() =>
+    (window as any).appProps.nvArray.value[0].volumes.map((v: any) => ({
+      colormap: v.colormap,
+      name: v.colormapLabel?.labels?.[17 - (v.colormapLabel.min ?? 0)] || undefined,
+    })),
+  )
+
 test.describe('Volume formats', () => {
   test('shows FreeSurfer colors and structure names for aseg.mgz', async ({ page }) => {
     await page.goto(BASE_URL)
@@ -102,12 +136,26 @@ test.describe('Volume formats', () => {
 
   test('gives no FreeSurfer names to a segmentation with IDs outside its table', async ({ page }) => {
     await page.goto(BASE_URL)
-    await loadBytes(page, 'aseg.mgz', buildAseg.replace('? 17 :', '? 90 :'))
+    const build = buildAseg.replace('? 17 :', '? 90 :')
+    await loadBytes(page, 'aseg.mgz', build)
     await expect(page.getByTestId('intensity-0')).toHaveText(/^(90|53)$/)
-    const colormap = await page.evaluate(
-      () => (window as any).appProps.nvArray.value[0].volumes[0].colormap,
-    )
-    expect(colormap).toBe('Random')
+    await addOverlay(page, 'aseg.mgz', build)
+    await expect.poll(() => labelTables(page)).toEqual([
+      { colormap: 'Random', name: undefined },
+      { colormap: 'Random', name: undefined },
+    ])
+    await page.keyboard.press('s')
+    await expect(page.locator('select').filter({ hasText: 'symmetric' }).first()).toHaveValue('Random')
+  })
+
+  test('shows the color table an MGZ carries, also as an overlay', async ({ page }) => {
+    await page.goto(BASE_URL)
+    await loadBytes(page, 'parcels.mgz', buildOwnTable)
+    await addOverlay(page, 'parcels.mgz', buildOwnTable)
+    await expect.poll(() => labelTables(page)).toEqual([
+      { colormap: 'Random', name: 'My-Region' },
+      { colormap: 'Random', name: 'My-Region' },
+    ])
   })
 
   test('loads a multi-page TIFF as a volume, one slice per page', async ({ page }) => {

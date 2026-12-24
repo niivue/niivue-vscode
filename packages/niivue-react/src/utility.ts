@@ -289,10 +289,11 @@ const pickedLabelColormaps = new WeakMap<NVImage, string>()
  */
 export function labelColormap(vol?: NVImage): string | undefined {
   if (vol?.hdr?.intent_code !== NIFTI_INTENT_LABEL) return undefined
-  return (
-    pickedLabelColormaps.get(vol) ??
-    (vol.hdr.intent_name === 'freesurfer' ? 'freesurfer' : 'Random')
-  )
+  const picked = pickedLabelColormaps.get(vol) ?? (vol.colormapLabel && vol.colormap)
+  if (!picked) return vol.hdr.intent_name === 'freesurfer' ? 'freesurfer' : 'Random'
+  // Kept for when the volume is switched to a continuous colormap.
+  pickedLabelColormaps.set(vol, picked)
+  return picked
 }
 
 /** Undo a default colormap that hid the label colors of a volume. */
@@ -301,9 +302,10 @@ export async function showLabelColors(nv: NiiVue, index: number) {
   if (!labelColormap(vol) || vol.colormapLabel) return
   // NiiVue picks by the voxels too: an ID that FreeSurfer's table lacks rules it out.
   const { colormap } = await nv.prepareVolume({ ...vol, colormap: undefined })
-  if (!colormap) return
+  const current = nv.volumes.indexOf(vol)
+  if (!colormap || current < 0) return
   pickedLabelColormaps.set(vol, colormap)
-  await nv.setVolume(nv.volumes.indexOf(vol), { colormap })
+  await nv.setVolume(current, { colormap })
 }
 
 const EXPORT_NAME_EXTENSION =
