@@ -25,6 +25,7 @@ import {
 
 // FreeSurfer surfaces are named by hemisphere and kind, e.g. lh.pial.
 const SURFACE_EXTENSIONS = ['.pial', '.white', '.inflated', '.sphere', '.smoothwm', '.qsphere']
+const TRACT_EXTENSIONS = ['.trk', '.tck', '.trx', '.tt.gz']
 // Per-vertex data drawn on a surface.
 const MESH_LAYER_EXTENSIONS = [
   '.annot',
@@ -366,7 +367,8 @@ export class NiivueWidget extends Widget {
               name.endsWith('.gii') ||
               name.endsWith('.nvd') ||
               name.endsWith('.nvd.json') ||
-              SURFACE_EXTENSIONS.some((ext) => name.endsWith(ext))
+              SURFACE_EXTENSIONS.some((ext) => name.endsWith(ext)) ||
+              TRACT_EXTENSIONS.some((ext) => name.endsWith(ext))
             ) {
               return { score: 1 }
             }
@@ -474,6 +476,7 @@ export class NiivueWidget extends Widget {
               name.endsWith('.mz3') ||
               name.endsWith('.gii') ||
               SURFACE_EXTENSIONS.some((ext) => name.endsWith(ext)) ||
+              TRACT_EXTENSIONS.some((ext) => name.endsWith(ext)) ||
               MESH_LAYER_EXTENSIONS.some((ext) => name.endsWith(ext))
             ) {
               return { score: 1 }
