@@ -30,6 +30,25 @@
 }
 .nv-pane-label-text { font-weight: 600; color: var(--fg-0); }
 
+.nv-pane-error {
+  position: absolute; top: 44px; left: 12px; right: 12px;
+  display: flex; align-items: flex-start; gap: 6px;
+  padding: 6px 6px 6px 10px;
+  background: rgba(10, 14, 20, 0.9);
+  border: 1px solid #ef4444;
+  border-radius: 6px;
+  color: var(--fg-0);
+  font-size: 12px;
+  cursor: default;
+  z-index: 3;
+}
+.nv-pane-error-text {
+  flex: 1; min-width: 0; max-height: 96px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
 .nv-readout {
   /* Anchored bottom-left so it never collides with the 4D navigator (bottom-
      right) or the timeseries graph NiiVue draws in the bottom-right quadrant. */

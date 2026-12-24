@@ -153,8 +153,7 @@ export const Volume = (props: AppProps & VolumeProps) => {
     resetDragSignals()
   }
 
-  const isReorderDrag = (e: DragEvent) =>
-    e.dataTransfer?.types.includes(REORDER_MIME) ?? false
+  const isReorderDrag = (e: DragEvent) => e.dataTransfer?.types.includes(REORDER_MIME) ?? false
 
   // Helpers for the three drop zones. Each zone sets a highlight signal on
   // dragover and performs the matching operation on drop. dragleave clears
@@ -271,6 +270,12 @@ export const Volume = (props: AppProps & VolumeProps) => {
     }
   }, [canvasRef.current, volumeIndex])
 
+  const dismissOverlayErrors = (e: Event) => {
+    e.stopPropagation() // the tile under it would be selected
+    nv.overlayErrors = []
+    props.nvArray.value = [...props.nvArray.value]
+  }
+
   const isSource = draggingIndex.value === volumeIndex
   const isDragInProgress = draggingIndex.value !== null
   const isSwapTarget = dropSwapIndex.value === volumeIndex
@@ -354,6 +359,22 @@ export const Volume = (props: AppProps & VolumeProps) => {
             </span>
           </div>
         </>
+      )}
+      {!nv.loadError && nv.overlayErrors?.length > 0 && (
+        <div className="nv-pane-error" role="alert">
+          <div className="nv-pane-error-text">
+            {nv.overlayErrors.map((error) => (
+              <div>{error}</div>
+            ))}
+          </div>
+          <button
+            className="nv-iconbtn nv-iconbtn-ghost"
+            onClick={dismissOverlayErrors}
+            aria-label="Dismiss message"
+          >
+            ×
+          </button>
+        </div>
       )}
       {hideUI.value > 2 && (
         <>

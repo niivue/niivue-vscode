@@ -66,7 +66,7 @@ function makeAppProps(nv: any) {
 // A mock nv instance with one loaded mesh, matching the overlay code's
 // expectations (nv.meshes[0].layers, addMeshLayer, updateGLVolume, ...).
 function makeMeshNv() {
-  return {
+  const nv = {
     isNew: false,
     meshes: [{ layers: [] as unknown[] }],
     volumes: [] as unknown[],
@@ -75,9 +75,13 @@ function makeMeshNv() {
     addMeshLayer: vi.fn().mockResolvedValue(undefined),
     setMeshLayerProperty: vi.fn().mockResolvedValue(undefined),
     updateGLVolume: vi.fn().mockResolvedValue(undefined),
+    overlayErrors: [] as string[],
     addVolume: vi.fn().mockResolvedValue(undefined),
-    addMesh: vi.fn().mockResolvedValue(undefined),
+    addMesh: vi.fn(async (_: { url: File; name: string }) => {
+      nv.meshes.push({ layers: [] })
+    }),
   }
+  return nv
 }
 
 afterEach(() => {
@@ -264,6 +268,22 @@ describe('(b3) FreeSurfer .label files', () => {
     ).rejects.toThrow('bad curv')
     expect(nv.addMeshLayer).toHaveBeenCalledTimes(2)
     expect(props.nvArray.value).not.toBe(before) // the menus see the layer that loaded
+    expect(nv.overlayErrors).toEqual(['Could not add lh.curv: bad curv'])
+
+    await handleMessage({ type: 'overlay', body: { index: 0, uri: 'lh.curv', data: bytes() } }, props)
+    expect(nv.overlayErrors).toEqual([])
+  })
+
+  it('reports a surface that NiiVue did not add', async () => {
+    const nv = makeMeshNv()
+    nv.addMesh.mockResolvedValueOnce(undefined)
+    await expect(
+      handleMessage(
+        { type: 'overlay', body: { index: 0, uri: 'https://example.test/a%20b/broken.gii?v=1', data: bytes() } },
+        makeAppProps(nv),
+      ),
+    ).rejects.toThrow('could not be read')
+    expect(nv.overlayErrors[0]).toMatch(/^Could not add broken\.gii: /)
   })
 
   it('keeps the previous layer when its replacement fails', async () => {
