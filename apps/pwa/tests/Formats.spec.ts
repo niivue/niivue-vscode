@@ -100,6 +100,16 @@ test.describe('Volume formats', () => {
       .toBe('freesurfer')
   })
 
+  test('gives no FreeSurfer names to a segmentation with IDs outside its table', async ({ page }) => {
+    await page.goto(BASE_URL)
+    await loadBytes(page, 'aseg.mgz', buildAseg.replace('? 17 :', '? 90 :'))
+    await expect(page.getByTestId('intensity-0')).toHaveText(/^(90|53)$/)
+    const colormap = await page.evaluate(
+      () => (window as any).appProps.nvArray.value[0].volumes[0].colormap,
+    )
+    expect(colormap).toBe('Random')
+  })
+
   test('loads a multi-page TIFF as a volume, one slice per page', async ({ page }) => {
     await page.goto(BASE_URL)
     await loadBytes(page, 'stack.tif', buildTiff)

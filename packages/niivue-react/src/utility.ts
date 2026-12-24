@@ -280,21 +280,30 @@ export function volumeName(uri: string) {
 
 const NIFTI_INTENT_LABEL = 1002
 
+const pickedLabelColormaps = new WeakMap<NVImage, string>()
+
 /**
  * The colormap NiiVue gives a label map loaded without one: FreeSurfer's named
- * table for its segmentations (aseg.mgz), else random colors. Undefined for any
- * other volume.
+ * table for its segmentations (aseg.mgz), else 'Random', which also stands for a
+ * table the file carries. Undefined for any other volume.
  */
 export function labelColormap(vol?: NVImage): string | undefined {
   if (vol?.hdr?.intent_code !== NIFTI_INTENT_LABEL) return undefined
-  return vol.hdr.intent_name === 'freesurfer' ? 'freesurfer' : 'Random'
+  return (
+    pickedLabelColormaps.get(vol) ??
+    (vol.hdr.intent_name === 'freesurfer' ? 'freesurfer' : 'Random')
+  )
 }
 
 /** Undo a default colormap that hid the label colors of a volume. */
 export async function showLabelColors(nv: NiiVue, index: number) {
   const vol = nv.volumes[index]
-  const colormap = labelColormap(vol)
-  if (colormap && !vol.colormapLabel) await nv.setVolume(index, { colormap })
+  if (!labelColormap(vol) || vol.colormapLabel) return
+  // NiiVue picks by the voxels too: an ID that FreeSurfer's table lacks rules it out.
+  const { colormap } = await nv.prepareVolume({ ...vol, colormap: undefined })
+  if (!colormap) return
+  pickedLabelColormaps.set(vol, colormap)
+  await nv.setVolume(nv.volumes.indexOf(vol), { colormap })
 }
 
 const EXPORT_NAME_EXTENSION =
