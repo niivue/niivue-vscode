@@ -23,7 +23,6 @@ jobs:
   changes:
     runs-on: ubuntu-latest
     outputs:
-      packages: ${{ steps.filter.outputs.packages }}
       pwa: ${{ steps.filter.outputs.pwa }}
       jupyter: ${{ steps.filter.outputs.jupyter }}
       vscode: ${{ steps.filter.outputs.vscode }}
@@ -35,32 +34,35 @@ jobs:
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
         id: filter
         with:
-          # pnpm-lock.yaml gates every app: a dependency bump touches only the
-          # lockfile, and without it here the whole test matrix is skipped.
+          # The shared list gates every app: packages, the lockfile (all that a
+          # dependency bump touches) and what builds and tests all of them. Lint,
+          # type-check, build and the script unit tests always run.
           filters: |
-            packages:
+            shared: &shared
               - 'packages/**'
               - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - 'package.json'
+              - 'turbo.json'
+              - 'tsconfig*.json'
+              - 'scripts/coverage/**'
+              - 'scripts/generate-icons.mjs'
+              - '.github/workflows/ci.yml'
             pwa:
+              - *shared
               - 'apps/pwa/**'
-              - 'packages/**'
-              - 'pnpm-lock.yaml'
             jupyter:
+              - *shared
               - 'apps/jupyter/**'
-              - 'packages/**'
-              - 'pnpm-lock.yaml'
             vscode:
+              - *shared
               - 'apps/vscode/**'
-              - 'packages/**'
-              - 'pnpm-lock.yaml'
             streamlit:
+              - *shared
               - 'apps/streamlit/**'
-              - 'packages/**'
-              - 'pnpm-lock.yaml'
             desktop:
+              - *shared
               - 'apps/desktop-tauri/**'
-              - 'packages/**'
-              - 'pnpm-lock.yaml'
             desktop-rust:
               - 'apps/desktop-tauri/src-tauri/**'
               - 'apps/desktop-tauri/package.json'

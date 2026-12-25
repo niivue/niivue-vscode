@@ -1,6 +1,14 @@
 {
   "$schema": "https://turbo.build/schema.json",
-  "globalDependencies": ["**/.env.*local"],
+  "globalDependencies": [
+    "**/.env.*local",
+    ".prettierrc.json",
+    "branding/niivue-icon.png",
+    "eslint.config.js",
+    "scripts/generate-icons.mjs",
+    "tsconfig.base.json",
+    "tsconfig.json"
+  ],
   "globalEnv": ["NODE_ENV", "PR_NUMBER"],
   "tasks": {
     "build": {

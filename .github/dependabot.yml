@@ -7,9 +7,12 @@
 version: 2
 
 updates:
-  # GitHub Actions used by the workflows in .github/workflows
+  # GitHub Actions used by the workflows ('/') and our composite actions. The
+  # group below spans both, so this stays one PR.
   - package-ecosystem: 'github-actions'
-    directory: '/'
+    directories:
+      - '/'
+      - '/.github/actions/*'
     schedule:
       interval: 'monthly'
     open-pull-requests-limit: 5
