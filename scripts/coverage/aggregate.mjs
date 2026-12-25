@@ -121,39 +121,107 @@ const BUCKETS = [
 // 3. Merge Istanbul coverage-final.json files
 // ---------------------------------------------------------------------------
 
-function mergeCoverageFinal(files) {
-  const merged = {}
+function readReports(files) {
+  const reports = []
   for (const file of files) {
     if (!existsSync(file)) continue
-    let data
     try {
-      data = JSON.parse(readFileSync(file, 'utf8'))
+      reports.push(JSON.parse(readFileSync(file, 'utf8')))
     } catch {
       console.warn(`Warning: could not parse ${file}`)
-      continue
     }
-    for (const [key, value] of Object.entries(data)) {
-      if (!merged[key]) {
-        merged[key] = value
-      } else {
-        // Merge statement/branch/function/line counts
-        for (const [sid, count] of Object.entries(value.s)) {
-          merged[key].s[sid] = (merged[key].s[sid] ?? 0) + count
-        }
-        for (const [bid, counts] of Object.entries(value.b)) {
-          if (!merged[key].b[bid]) {
-            merged[key].b[bid] = counts
-          } else {
-            merged[key].b[bid] = merged[key].b[bid].map((c, i) => c + (counts[i] ?? 0))
-          }
-        }
-        for (const [fid, count] of Object.entries(value.f)) {
-          merged[key].f[fid] = (merged[key].f[fid] ?? 0) + count
-        }
-      }
+  }
+  return reports
+}
+
+/**
+ * Repo-relative path with forward slashes. Vitest keys files by absolute path,
+ * the e2e report by repo-relative path.
+ */
+function repoPath(file, root = repoRoot) {
+  const posix = file.replaceAll('\\', '/')
+  const prefix = `${root.replaceAll('\\', '/')}/`
+  return posix.startsWith(prefix) ? posix.slice(prefix.length) : posix
+}
+
+function mergeReports(reports, root = repoRoot) {
+  const merged = {}
+  for (const report of reports) {
+    for (const [file, cov] of Object.entries(report)) {
+      const key = repoPath(file, root)
+      // The e2e report also lists built assets, which are no source files.
+      if (!/^(apps|packages)\//.test(key)) continue
+      merged[key] = merged[key] ? mergeFile(merged[key], cov) : structuredClone(cov)
     }
   }
   return merged
+}
+
+function mergeFile(a, b) {
+  const sameIds =
+    JSON.stringify([a.statementMap, a.fnMap, a.branchMap]) ===
+    JSON.stringify([b.statementMap, b.fnMap, b.branchMap])
+  if (sameIds) {
+    addCounts(a, (kind, id, arm) => (arm === undefined ? b[kind][id] : b[kind][id][arm]))
+    return a
+  }
+  // The e2e report is measured on the minified bundle: fewer statements, other
+  // ids. The finer report keeps its entries and gets the other's counts by
+  // source position.
+  const aIsFiner = Object.keys(a.s).length >= Object.keys(b.s).length
+  const fine = aIsFiner ? a : structuredClone(b)
+  addCounts(fine, countsByPosition(aIsFiner ? b : a, fine))
+  return fine
+}
+
+/** Add `lookup(kind, id, arm)` to every statement, function and branch arm. */
+function addCounts(cov, lookup) {
+  for (const id of Object.keys(cov.s)) cov.s[id] += lookup('s', id) ?? 0
+  for (const id of Object.keys(cov.f)) cov.f[id] += lookup('f', id) ?? 0
+  for (const id of Object.keys(cov.b)) {
+    cov.b[id] = cov.b[id].map((count, arm) => count + (lookup('b', id, arm) ?? 0))
+  }
+}
+
+/**
+ * Lookup of the counts in `other` for the entries of `target`. A function takes
+ * the count of the function declared on the same line. A statement or branch
+ * arm takes the count of the smallest range of `other` around its start.
+ */
+function countsByPosition(other, target) {
+  const functions = Object.entries(other.f).map(([id, count]) => ({
+    ...other.fnMap[id].decl.start,
+    count,
+  }))
+  const ranges = [
+    ...Object.entries(other.s).map(([id, count]) => ({ ...other.statementMap[id], count })),
+    ...Object.entries(other.f).map(([id, count]) => ({ ...other.fnMap[id].loc, count })),
+    ...Object.entries(other.b).flatMap(([id, counts]) =>
+      counts.map((count, arm) => ({ ...other.branchMap[id].locations[arm], count })),
+    ),
+  ]
+    .filter((r) => r.start?.line && r.end?.line)
+    .map((r) => ({ from: offset(r.start), to: offset(r.end), count: r.count }))
+    .sort((x, y) => x.to - x.from - (y.to - y.from))
+
+  return (kind, id, arm) => {
+    if (kind === 'f') {
+      const { line, column } = target.fnMap[id].decl.start
+      return functions
+        .filter((fn) => fn.line === line)
+        .sort((x, y) => Math.abs(x.column - column) - Math.abs(y.column - column))[0]?.count
+    }
+    const loc = kind === 's' ? target.statementMap[id] : target.branchMap[id].locations[arm]
+    // An `if` without `else` has an arm without a location.
+    if (!loc?.start?.line) return 0
+    const pos = offset(loc.start)
+    return ranges.find((r) => r.from <= pos && pos <= r.to)?.count
+  }
+}
+
+/** Sortable position. Istanbul writes the end of a line as column null. */
+function offset({ line, column }) {
+  return line * 1e6 + (column ?? 1e6 - 1)
 }
 
 // ---------------------------------------------------------------------------
@@ -545,8 +613,7 @@ function buildHtmlReport(mergedData, summary, baseline) {
       const stmtTotal = Object.keys(cov.s).length
       const stmtCovered = Object.values(cov.s).filter((c) => c > 0).length
       const pct = stmtTotal === 0 ? 'N/A' : `${Math.round((stmtCovered / stmtTotal) * 100)}%`
-      const relPath = file.replace(repoRoot, '').replace(/^[\\/]/, '')
-      return `<tr><td>${escapeHtml(relPath)}</td><td>${pct} (${stmtCovered}/${stmtTotal})</td></tr>`
+      return `<tr><td>${escapeHtml(file)}</td><td>${pct} (${stmtCovered}/${stmtTotal})</td></tr>`
     })
     .join('\n')
 
@@ -614,7 +681,7 @@ async function main() {
 
   // Only merge Istanbul coverage-final.json files
   const finalFiles = coverageFiles.filter((f) => f.endsWith('coverage-final.json'))
-  const mergedData = mergeCoverageFinal(finalFiles)
+  const mergedData = mergeReports(readReports(finalFiles))
   const fileCount = Object.keys(mergedData).length
 
   if (fileCount === 0) {
@@ -671,4 +738,4 @@ if (invokedDirectly) {
 }
 
 // Exported for unit tests in aggregate.test.mjs.
-export { synthesiseOverall, resolveOverall, buildBadgeJson, buildMarkdownTable, computeStats, BUCKETS }
+export { mergeReports, synthesiseOverall, resolveOverall, buildBadgeJson, buildMarkdownTable, computeStats, BUCKETS }
