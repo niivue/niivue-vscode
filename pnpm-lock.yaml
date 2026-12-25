@@ -99,8 +99,8 @@ importers:
   apps/desktop-tauri:
     dependencies:
       '@niivue/niivue':
-        specifier: 1.0.0-rc.313
-        version: 1.0.0-rc.313(@webgpu/types@0.1.74)
+        specifier: 1.0.0-rc.335
+        version: 1.0.0-rc.335(@webgpu/types@0.1.74)
       '@niivue/react':
         specifier: workspace:*
         version: link:../../packages/niivue-react
@@ -205,8 +205,8 @@ importers:
         specifier: ^2.7.5
         version: 2.10.0
       '@niivue/niivue':
-        specifier: 1.0.0-rc.313
-        version: 1.0.0-rc.313(@webgpu/types@0.1.74)
+        specifier: 1.0.0-rc.335
+        version: 1.0.0-rc.335(@webgpu/types@0.1.74)
       '@niivue/react':
         specifier: workspace:*
         version: link:../../packages/niivue-react
@@ -278,8 +278,8 @@ importers:
   apps/pwa:
     dependencies:
       '@niivue/niivue':
-        specifier: 1.0.0-rc.313
-        version: 1.0.0-rc.313(@webgpu/types@0.1.74)
+        specifier: 1.0.0-rc.335
+        version: 1.0.0-rc.335(@webgpu/types@0.1.74)
       '@niivue/react':
         specifier: workspace:*
         version: link:../../packages/niivue-react
@@ -396,8 +396,8 @@ importers:
   apps/streamlit/niivue_component/frontend:
     dependencies:
       '@niivue/niivue':
-        specifier: 1.0.0-rc.313
-        version: 1.0.0-rc.313(@webgpu/types@0.1.74)
+        specifier: 1.0.0-rc.335
+        version: 1.0.0-rc.335(@webgpu/types@0.1.74)
       '@niivue/react':
         specifier: workspace:*
         version: link:../../../../packages/niivue-react
@@ -527,8 +527,8 @@ importers:
         specifier: ^1.0.0
         version: 1.0.0
       '@niivue/niivue':
-        specifier: 1.0.0-rc.313
-        version: 1.0.0-rc.313(@webgpu/types@0.1.74)
+        specifier: 1.0.0-rc.335
+        version: 1.0.0-rc.335(@webgpu/types@0.1.74)
       '@niivue/viewer-protocol':
         specifier: workspace:*
         version: link:../viewer-protocol
@@ -2762,13 +2762,13 @@ packages:
   '@niivue/minc-loader@1.0.0':
     resolution: {integrity: sha512-wcrFHr+7F5aGg7cdxFoOYolJH6EHlW5xZNkh0+lAkDPnOneLAWlS8+RzPw383jcqIx5+xf+dgK4TVgU/OZ8KUQ==}
 
-  '@niivue/niivue@1.0.0-rc.313':
-    resolution: {integrity: sha512-N4IeyWd/uYLdSl0Hcp4BTKmYqDPCmbJOH2zxZPPyb8g80DUNPOXhU4G17A+GbmMA87iSFMl9LKs/0GDEnu/bIA==}
+  '@niivue/niivue@1.0.0-rc.335':
+    resolution: {integrity: sha512-DJYuVq3OW9pEIfzOHZozR5K4/vs3cA6RnACQ7xTTSkaZbzowqDg3mcCZkWqHqzXhnU96dZBEWGlYZrRZbTpvgA==}
     peerDependencies:
       '@webgpu/types': '>=0.1.69'
 
-  '@niivue/uikit@1.0.0-rc.259':
-    resolution: {integrity: sha512-3D3DbvCyVtZfdGhJzx4gb12wn2V6jDNxI+Ufi9APvixeLGpXXkDL41f6jr7YNkeJb54DTtqnlkABQYJoMAMzSg==}
+  '@niivue/uikit@1.0.0-rc.264':
+    resolution: {integrity: sha512-SYKmcpWG+kSVA6a8V2qHjuRQMS0lKfDz3inXSzVQBWM9o7xrV2dEohB9Bcyo19oixQlvc/ld0qMuNeuPrHe7Ag==}
     peerDependencies:
       '@webgpu/types': '>=0.1.69'
 
@@ -11111,9 +11111,9 @@ snapshots:
     dependencies:
       nifti-reader-js: 0.7.1
 
-  '@niivue/niivue@1.0.0-rc.313(@webgpu/types@0.1.74)':
+  '@niivue/niivue@1.0.0-rc.335(@webgpu/types@0.1.74)':
     dependencies:
-      '@niivue/uikit': 1.0.0-rc.259(@webgpu/types@0.1.74)
+      '@niivue/uikit': 1.0.0-rc.264(@webgpu/types@0.1.74)
       '@webgpu/types': 0.1.74
       cbor-x: 1.6.4
       clipper2-ts: 2.0.1-17
@@ -11121,7 +11121,7 @@ snapshots:
       gl-matrix: 3.4.4
       nifti-reader-js: 0.8.1
 
-  '@niivue/uikit@1.0.0-rc.259(@webgpu/types@0.1.74)':
+  '@niivue/uikit@1.0.0-rc.264(@webgpu/types@0.1.74)':
     dependencies:
       '@webgpu/types': 0.1.74
 

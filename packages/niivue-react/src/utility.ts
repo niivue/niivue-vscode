@@ -280,21 +280,32 @@ export function volumeName(uri: string) {
 
 const NIFTI_INTENT_LABEL = 1002
 
+const pickedLabelColormaps = new WeakMap<NVImage, string>()
+
 /**
  * The colormap NiiVue gives a label map loaded without one: FreeSurfer's named
- * table for its segmentations (aseg.mgz), else random colors. Undefined for any
- * other volume.
+ * table for its segmentations (aseg.mgz), else 'Random', which also stands for a
+ * table the file carries. Undefined for any other volume.
  */
 export function labelColormap(vol?: NVImage): string | undefined {
   if (vol?.hdr?.intent_code !== NIFTI_INTENT_LABEL) return undefined
-  return vol.hdr.intent_name === 'freesurfer' ? 'freesurfer' : 'Random'
+  const picked = pickedLabelColormaps.get(vol) ?? (vol.colormapLabel && vol.colormap)
+  if (!picked) return vol.hdr.intent_name === 'freesurfer' ? 'freesurfer' : 'Random'
+  // Kept for when the volume is switched to a continuous colormap.
+  pickedLabelColormaps.set(vol, picked)
+  return picked
 }
 
 /** Undo a default colormap that hid the label colors of a volume. */
 export async function showLabelColors(nv: NiiVue, index: number) {
   const vol = nv.volumes[index]
-  const colormap = labelColormap(vol)
-  if (colormap && !vol.colormapLabel) await nv.setVolume(index, { colormap })
+  if (!labelColormap(vol) || vol.colormapLabel) return
+  // NiiVue picks by the voxels too: an ID that FreeSurfer's table lacks rules it out.
+  const { colormap } = await nv.prepareVolume({ ...vol, colormap: undefined })
+  const current = nv.volumes.indexOf(vol)
+  if (!colormap || current < 0) return
+  pickedLabelColormaps.set(vol, colormap)
+  await nv.setVolume(current, { colormap })
 }
 
 const EXPORT_NAME_EXTENSION =
@@ -471,8 +482,8 @@ export function graphmlToConnectome(text: string): GraphmlConnectome {
 
 /**
  * Given a list of dropped/picked Files, returns one `addImage` message body
- * per logical image. For MHD files, finds the paired `.raw` file in the
- * same list (by basename from the `ElementDataFile` header field) and
+ * per logical image. For .mhd and .nhdr files, finds the paired `.raw` file in the
+ * same list (by basename from the `ElementDataFile` or `data file` header field) and
  * attaches its bytes as `pairedData`. The paired `.raw` file is removed
  * from the result so it is not loaded as a separate image.
  */
@@ -492,7 +503,7 @@ export async function buildImageMessageBodies(
     byName.set(f.name.toLowerCase(), f)
   }
 
-  // First pass: pre-read every .mhd header so we know which .raw files are
+  // First pass: pre-read every .mhd and .nhdr header so we know which .raw files are
   // claimed as paired data, regardless of iteration order. This makes the
   // result independent of which file the user grabbed when dragging.
   const pairedDataByMhd = new Map<string, ArrayBuffer>()
@@ -503,11 +514,11 @@ export async function buildImageMessageBodies(
   // don't double-read a potentially large file into memory.
   const rawBufferCache = new Map<string, ArrayBuffer>()
   for (const file of files) {
-    if (!file.name.toLowerCase().endsWith('.mhd')) continue
+    if (!/\.(mhd|nhdr)$/i.test(file.name)) continue
     const data = await file.arrayBuffer()
     mhdBuffers.set(file.name.toLowerCase(), data)
     const text = new TextDecoder().decode(data)
-    const match = text.match(/^ElementDataFile\s*=\s*(.+)$/im)
+    const match = text.match(/^(?:ElementDataFile\s*=|data ?file:)\s*(.+)$/im)
     const rawValue = match?.[1].trim().replace(/^["']|["']$/g, '') ?? ''
     if (!rawValue || rawValue.toUpperCase() === 'LOCAL') continue
     const basename = rawValue.replace(/\\/g, '/').split('/').pop() ?? ''
@@ -516,7 +527,7 @@ export async function buildImageMessageBodies(
     if (!pairedFile) {
       errorByMhd.set(
         file.name.toLowerCase(),
-        `Missing paired data file "${basename}". MHD is a detached format — please drop or select ${file.name} together with ${basename}.`,
+        `Missing paired data file "${basename}". This is a detached format — please drop or select ${file.name} together with ${basename}.`,
       )
       continue
     }

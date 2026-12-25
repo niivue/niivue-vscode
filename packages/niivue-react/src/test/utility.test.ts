@@ -482,6 +482,17 @@ describe('buildImageMessageBodies (MHD / .raw pairing)', () => {
     expect(bodies[0].loadError).toContain('sphere.raw')
   })
 
+  it('pairs an .nhdr with the file named in its `data file` field', async () => {
+    const header = new TextEncoder().encode('NRRD0004\ntype: uchar\ndata file: sphere.raw\n')
+    const bodies = await buildImageMessageBodies([
+      fakeFile('sphere.nhdr', header),
+      binFile('sphere.raw', [9, 8, 7, 6]),
+    ])
+    expect(bodies).toHaveLength(1)
+    expect(bodies[0].uri).toBe('sphere.nhdr')
+    expect(await bytesOf(bodies[0].pairedData)).toEqual([9, 8, 7, 6])
+  })
+
   it('deduplicates a .raw shared by two .mhd files', async () => {
     const bodies = await buildImageMessageBodies([
       mhdFile('a.mhd', 'shared.raw'),

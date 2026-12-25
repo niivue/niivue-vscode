@@ -170,8 +170,8 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
                   body: { n: uris.length },
                 })
                 for (const uri of uris) {
-                  if (uri.path.toLowerCase().endsWith('.mhd')) {
-                    // MHD needs paired .raw resolution; handled separately.
+                  if (/\.(mhd|nhdr)$/i.test(uri.path)) {
+                    // MHD and NHDR need paired .raw resolution; handled separately.
                     await NiiVueEditorProvider.sendMhdMessage(uri, panel.webview)
                   } else {
                     const body = await NiiVueEditorProvider.uriToImageBody(uri, panel.webview)
@@ -501,7 +501,7 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
   /**
    * Send the initial image(s) for a freshly opened panel.
    *
-   * - MHD resolves its detached `.raw` voxel file.
+   * - MHD and NHDR resolve their detached `.raw` voxel file.
    * - A DICOM file (recognized by extension or by sniffing the file's
    *   content) expands to every DICOM file in the same folder, so a single
    *   clicked slice loads its whole series. dcm2niix groups the slices and
@@ -511,7 +511,7 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
    */
   static async sendInitialImage(uri: vscode.Uri, webview: vscode.Webview): Promise<void> {
     try {
-      if (uri.path.toLowerCase().endsWith('.mhd')) {
+      if (/\.(mhd|nhdr)$/i.test(uri.path)) {
         await NiiVueEditorProvider.sendMhdMessage(uri, webview)
         return
       }
@@ -698,12 +698,12 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
   }
 
   /**
-   * Parse an MHD `ElementDataFile` header. Returns the raw reference string
+   * Parse an MHD `ElementDataFile` or NHDR `data file` header. Returns the raw reference string
    * (e.g. "sphere.raw") for detached MHDs, or null when the data is embedded
    * (`LOCAL` or the field is absent) — in which case the MHD loads on its own.
    */
   private static getMhdPairedRawRef(mhdText: string): string | null {
-    const match = mhdText.match(/^ElementDataFile\s*=\s*(.+)$/im)
+    const match = mhdText.match(/^(?:ElementDataFile\s*=|data ?file:)\s*(.+)$/im)
     if (!match) {
       return null
     }
@@ -716,18 +716,18 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
 
   /**
    * Resolve a `getMhdPairedRawRef()` value to a sibling file URI next to the
-   * MHD. Restricted to a single basename — rejects `.`/`..`, nested subdirs,
+   * MHD. Restricted to a single basename, with or without `./` — rejects `..`, nested subdirs,
    * and absolute paths so an untrusted MHD cannot reach outside its directory.
    * Returns null if the reference is unsafe; matches the basename-only
    * behaviour of the PWA/Jupyter/Streamlit apps.
    */
   private static resolveMhdPairedRawUri(mhdUri: vscode.Uri, ref: string): vscode.Uri | null {
-    const segments = ref.replace(/\\/g, '/').split('/').filter((s) => s.length > 0)
+    const segments = ref.replace(/\\/g, '/').split('/').filter((s) => s !== '' && s !== '.')
     if (segments.length !== 1) {
       return null
     }
     const basename = segments[0]
-    if (basename === '.' || basename === '..') {
+    if (basename === '..') {
       return null
     }
     const slashIndex = mhdUri.path.lastIndexOf('/')
@@ -777,7 +777,7 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
   }
 
   /**
-   * Read an MHD file, resolve its paired .raw file, and send an addImage
+   * Read an MHD or NHDR file, resolve its paired .raw file, and send an addImage
    * message to the webview with both parts.
    *
    * When both files are accessible via webview URI (local or SSH-remote workspace),
@@ -819,7 +819,7 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
             body.loadError =
               `Missing paired data file at ${rawUri.toString()}: ${
                 error instanceof Error ? error.message : String(error)
-              }. MHD is a detached format and requires its referenced voxel file.`
+              }. This is a detached format and requires its referenced voxel file.`
           }
         } else {
           body.loadError = NiiVueEditorProvider.unpairedMhdMessage(uri, rawRef)
@@ -833,7 +833,7 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
     const basename = rawRef.replace(/\\/g, '/').split('/').pop() ?? rawRef
     return (
       `Missing paired data file "${basename}" referenced by ${uri.path}. ` +
-      `MHD is a detached format and requires its referenced voxel file ` +
+      `This is a detached format and requires its referenced voxel file ` +
       `to be present next to the header.`
     )
   }

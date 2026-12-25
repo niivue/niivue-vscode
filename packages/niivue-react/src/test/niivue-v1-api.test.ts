@@ -47,6 +47,8 @@ vi.mock('@niivue/niivue', () => {
 // Import AFTER the mock is registered.
 import { ExtendedNiivue, handleMessage } from '../events'
 import { defaultSettings } from '../settings'
+import { labelColormap } from '../utility'
+import type { NVImage } from '@niivue/niivue'
 
 function makeAppProps(nv: any) {
   return {
@@ -305,7 +307,12 @@ describe('(b3) FreeSurfer .label files', () => {
 
 describe('(b4) segmentation overlays keep their label colors', () => {
   function makeVolumeNv(hdr: object) {
-    const nv = { ...makeMeshNv(), meshes: [], setVolume: vi.fn().mockResolvedValue(undefined) }
+    const nv = {
+      ...makeMeshNv(),
+      meshes: [],
+      setVolume: vi.fn().mockResolvedValue(undefined),
+      prepareVolume: vi.fn(async (vol: object) => ({ ...vol, colormap: 'freesurfer' })),
+    }
     nv.addVolume.mockImplementation(async ({ name }: { name: string }) => {
       nv.volumes.push({ name, hdr, colormapLabel: null })
     })
@@ -317,6 +324,15 @@ describe('(b4) segmentation overlays keep their label colors', () => {
     const nv = makeVolumeNv({ intent_code: 1002, intent_name: 'freesurfer' })
     await handleMessage({ type: 'overlay', body: overlay }, makeAppProps(nv))
     expect(nv.setVolume).toHaveBeenCalledWith(0, { colormap: 'freesurfer' })
+  })
+
+  it('offers and shows the random colors NiiVue picks for IDs outside the FreeSurfer table', async () => {
+    const nv = makeVolumeNv({ intent_code: 1002, intent_name: 'freesurfer' })
+    nv.prepareVolume.mockImplementation(async (vol) => ({ ...vol, colormap: 'Random' }))
+    await handleMessage({ type: 'overlay', body: overlay }, makeAppProps(nv))
+    expect(nv.prepareVolume.mock.calls[0][0]).toMatchObject({ colormap: undefined })
+    expect(nv.setVolume).toHaveBeenCalledWith(0, { colormap: 'Random' })
+    expect(labelColormap(nv.volumes[0] as NVImage)).toBe('Random')
   })
 
   it('decodes the plus sign NiiVue recognizes a segmentation by', async () => {
