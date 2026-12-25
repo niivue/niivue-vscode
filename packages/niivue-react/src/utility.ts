@@ -607,6 +607,46 @@ export function getImageMetadata(vol?: NVImage): ImageMetadata | Record<string, 
   }
 }
 
+/** The voxel size as shown: the lengths of the affine's columns. */
+export function voxelSize(affine: number[][]): number[] {
+  return [0, 1, 2].map((col) =>
+    Number(Math.hypot(affine[0][col], affine[1][col], affine[2][col]).toPrecision(6)),
+  )
+}
+
+/**
+ * Give the first of `volumes` this voxel size and origin, keeping its orientation.
+ * The others stay where they are relative to it.
+ */
+export async function setVoxelSizeAndOrigin(
+  nv: NiiVue,
+  size: number[],
+  origin: number[],
+  volumes = nv.volumes.map((_, i) => i),
+) {
+  if (volumes.length === 0) return
+  if (!size.every((s) => s > 0) || !origin.every(Number.isFinite)) return
+  const affines = volumes.map((i) => nv.getVolumeAffine(i))
+  const [a, b, c, start] = [0, 1, 2, 3].map((col) => affines[0].slice(0, 3).map((row) => row[col]))
+  const cross = (u: number[], v: number[]) =>
+    [0, 1, 2].map((i) => u[(i + 1) % 3] * v[(i + 2) % 3] - u[(i + 2) % 3] * v[(i + 1) % 3])
+  const dot = (u: number[], v: number[]) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2]
+  const inverse = [cross(b, c), cross(c, a), cross(a, b)]
+  const determinant = dot(a, inverse[0])
+  const axes = [a, b, c].map((axis, i) => axis.map((v) => (v * size[i]) / Math.hypot(...axis)))
+  // From the first volume's old axes to its new ones.
+  const move = (v: number[]) => {
+    const voxel = inverse.map((row) => dot(row, v) / determinant)
+    return [0, 1, 2].map((i) => dot(voxel, axes.map((axis) => axis[i])))
+  }
+  for (const [n, affine] of affines.entries()) {
+    const columns = [0, 1, 2].map((col) => move(affine.slice(0, 3).map((row) => row[col])))
+    columns.push(move(start.map((s, i) => affine[i][3] - s)).map((v, i) => v + origin[i]))
+    const rows = [0, 1, 2].map((row) => columns.map((column) => column[row]))
+    await nv.setVolumeAffine(volumes[n], [...rows, [0, 0, 0, 1]])
+  }
+}
+
 /** Two significant digits; whole numbers from 100 on, which toPrecision writes as 1.0e+2. */
 function formatSpacing(size: number): string {
   return size >= 99.5 ? size.toFixed(0) : size.toPrecision(2)

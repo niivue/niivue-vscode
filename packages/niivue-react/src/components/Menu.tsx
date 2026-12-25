@@ -19,7 +19,7 @@ import {
 import { useImmediateSignalEffect } from '../hooks/useImmediateSignalEffect'
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts'
 import { captureScreenshot } from '../screenshot'
-import { getImageMetadata, imageBaseName } from '../utility'
+import { getImageMetadata, imageBaseName, setVoxelSizeAndOrigin } from '../utility'
 import { AboutDialog } from './AboutDialog'
 import { CiteDialog } from './CiteDialog'
 import { AppInfo, AppProps, SelectionMode } from './AppProps'
@@ -141,18 +141,12 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
     location.reload()
   }
 
-  const setVoxelSize1AndOrigin0 = () => {
-    nvArraySelected.value.forEach((nv) => {
-      nv.volumes.forEach((vol: any) => {
-        vol.hdr.pixDims[1] = 1
-        vol.hdr.pixDims[2] = 1
-        vol.hdr.pixDims[3] = 1
-        vol.hdr.qoffset_x = 0
-        vol.hdr.qoffset_y = 0
-        vol.hdr.qoffset_z = 0
-        vol.calculateRAS()
-      })
-    })
+  const setVoxelSize1AndOrigin0 = async () => {
+    await Promise.all(
+      nvArraySelected.value.flatMap((nv) =>
+        nv.volumes.map((_, i) => setVoxelSizeAndOrigin(nv, [1, 1, 1], [0, 0, 0], [i])),
+      ),
+    )
     nvArray.value = [...nvArray.value]
   }
 
