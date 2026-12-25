@@ -40,6 +40,8 @@ const MESH_LAYER_EXTENSIONS = [
   '.stc',
 ]
 
+const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
 export class NiivueWidget extends Widget {
   private _context: DocumentRegistry.IContext<DocumentRegistry.IModel>
   protected _iframe: HTMLIFrameElement
@@ -123,7 +125,7 @@ export class NiivueWidget extends Widget {
           // Then send the image
           setTimeout(() => {
             console.log('Sending message with image: ', filePath)
-            this._sendAddImageMessage(filePath)
+            void this._loadFileAndSend(filePath, 'addImage')
           }, 500)
         }, 100)
       }
@@ -131,9 +133,7 @@ export class NiivueWidget extends Widget {
       console.log('NiiVue viewer initialized successfully')
     } catch (error) {
       console.error('Failed to initialize NiiVue viewer:', error)
-      this._showError(
-        `Failed to initialize viewer: ${error instanceof Error ? error.message : 'Unknown error'}`,
-      )
+      this._showError(`Failed to initialize viewer: ${errorText(error)}`)
     }
   }
 
@@ -197,29 +197,23 @@ export class NiivueWidget extends Widget {
     }
   }
 
-  private async _sendAddImageMessage(filePath: string): Promise<void> {
-    if (!this._iframe.contentWindow) {
-      return
-    }
-    try {
-      const body = await this._buildImageBody(filePath)
-      this._iframe.contentWindow.postMessage({ type: 'addImage', body }, '*')
-    } catch (error) {
-      console.error('Error reading file:', error)
-      this._showError(
-        `Could not load file: ${filePath}\n${error instanceof Error ? error.message : String(error)}`,
-      )
-    }
-  }
-
   /**
    * Fetch a file's bytes for an addImage/overlay message. For .mhd and
    * .nhdr files, also resolve and fetch the paired raw file named in the header
-   * and include its bytes as `pairedData`.
+   * and include its bytes as `pairedData`. A file that cannot be read gives a
+   * body with `loadError`, which the viewer shows in the tile.
    */
   protected async _buildImageBody(filePath: string): Promise<Record<string, unknown>> {
-    const fileUrl = getFileUrl(this._serverSettings.baseUrl, filePath)
-    const buffer = await fetchArrayBuffer(fileUrl, this._serverSettings)
+    let buffer: ArrayBuffer
+    try {
+      buffer = await fetchArrayBuffer(
+        getFileUrl(this._serverSettings.baseUrl, filePath),
+        this._serverSettings,
+      )
+    } catch (error) {
+      console.error('Error reading file:', error)
+      return { uri: filePath, loadError: errorText(error) }
+    }
     const body: Record<string, unknown> = { data: buffer, uri: filePath }
 
     if (/\.(mhd|nhdr)$/i.test(filePath)) {
@@ -451,24 +445,8 @@ export class NiivueWidget extends Widget {
     messageType: string,
     body?: any,
   ): Promise<void> {
-    if (!this._iframe.contentWindow) {
-      return
-    }
-    try {
-      const built = await this._buildImageBody(filePath)
-      this._iframe.contentWindow.postMessage(
-        {
-          type: messageType,
-          body: { ...built, ...body },
-        },
-        '*',
-      )
-    } catch (error) {
-      console.error('Error reading file:', error)
-      this._showError(
-        `Could not load file: ${filePath}\n${error instanceof Error ? error.message : String(error)}`,
-      )
-    }
+    const built = await this._buildImageBody(filePath)
+    this._iframe.contentWindow?.postMessage({ type: messageType, body: { ...built, ...body } }, '*')
   }
 
   /** Send overlay files to the viewer; several go in one message. */
@@ -480,11 +458,15 @@ export class NiivueWidget extends Widget {
       await this._loadFileAndSend(paths[0], type, { index })
       return
     }
-    const files = await Promise.all(paths.map((path) => this._buildImageBody(path)))
-    this._iframe.contentWindow?.postMessage(
-      { type, body: { uri: files.map((f) => f.uri), data: files.map((f) => f.data), index } },
-      '*',
-    )
+    const built = await Promise.all(paths.map((path) => this._buildImageBody(path)))
+    const files = built.filter((file) => !file.loadError)
+    const bodies: Record<string, unknown>[] = built.filter((file) => file.loadError)
+    if (files.length > 0) {
+      bodies.push({ uri: files.map((f) => f.uri), data: files.map((f) => f.data) })
+    }
+    for (const body of bodies) {
+      this._iframe.contentWindow?.postMessage({ type, body: { ...body, index } }, '*')
+    }
   }
 
   private async _handleAddOverlay(body: any): Promise<void> {
@@ -592,8 +574,12 @@ export class NiivueWidget extends Widget {
         }
       } catch (error) {
         console.error('Error reading DICOM folder:', error)
-        this._showError(
-          `Could not load DICOM folder: ${dirPath}\n${error instanceof Error ? error.message : String(error)}`,
+        this._iframe.contentWindow.postMessage(
+          {
+            type: 'addImage',
+            body: { uri: dirPath, loadError: `Could not load DICOM folder: ${errorText(error)}` },
+          },
+          '*',
         )
       }
     }
