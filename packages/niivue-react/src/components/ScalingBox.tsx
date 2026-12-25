@@ -200,12 +200,7 @@ function isVolumeOverlay(nv: ExtendedNiivue) {
 
 function handleOverlayInvert(nv: ExtendedNiivue, layerNumber: number, invert: boolean) {
   if (isVolumeOverlay(nv)) {
-    // isColormapInverted is not a VolumeUpdate field, so it needs a manual refresh.
-    const overlay = nv.volumes[layerNumber]
-    if (overlay) {
-      overlay.isColormapInverted = invert
-    }
-    nv.updateGLVolume()
+    nv.setVolume(layerNumber, { isColormapInverted: invert })
   } else {
     nv.setMeshLayerProperty(0, layerNumber, { isColormapInverted: invert })
   }
