@@ -22,6 +22,7 @@ vi.mock('@niivue/niivue', () => {
     addEventListener = vi.fn()
     loadVolumes = vi.fn(() => Promise.resolve(undefined))
     setVolume = vi.fn(() => Promise.resolve(undefined))
+    prepareVolume = vi.fn(async (vol: object) => ({ ...vol, colormap: 'freesurfer' }))
     loadMeshes = vi.fn(() => Promise.resolve(undefined))
     addVolume = vi.fn(() => Promise.resolve(undefined))
     drawScene = vi.fn()
