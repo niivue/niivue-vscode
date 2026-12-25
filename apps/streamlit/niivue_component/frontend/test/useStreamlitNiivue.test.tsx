@@ -30,6 +30,7 @@ interface FakeAppProps {
 const mocks = vi.hoisted(() => ({
   setComponentValue: vi.fn(),
   overlayLoads: [] as Array<(error?: Error) => void>,
+  clearOverlayErrors: vi.fn(),
   appProps: null as unknown as FakeAppProps,
 }))
 
@@ -40,6 +41,7 @@ vi.mock('streamlit-component-lib', () => ({
 vi.mock('@niivue/react', () => ({
   useAppState: () => mocks.appProps,
   isImageType: () => true,
+  clearOverlayErrors: mocks.clearOverlayErrors,
   initCanvas: (appProps: FakeAppProps, n: number) => {
     for (let i = 0; i < n; i++) {
       const listeners = new Set<unknown>()
@@ -115,6 +117,7 @@ const overlays = [
 beforeEach(() => {
   mocks.setComponentValue.mockReset()
   mocks.overlayLoads = []
+  mocks.clearOverlayErrors.mockReset()
   mocks.appProps = {
     nvArray: signal<FakeNv[]>([]),
     sliceType: signal(0),
@@ -291,6 +294,19 @@ describe('useStreamlitNiivue load events', () => {
     await act(() => mocks.overlayLoads.forEach((finish) => finish()))
 
     expect(loadEvents().map((e) => e.type)).toEqual(['base_loaded'])
+  })
+})
+
+describe('useStreamlitNiivue overlay errors', () => {
+  it('drops the errors of overlays that are no longer requested', async () => {
+    const args: StreamlitArgs = { nifti_data: base64, filename: 'brain.nii', overlays: [overlays[0]] }
+    const { rerender } = render(<Probe args={args} />)
+    await finishBaseLoad()
+
+    await act(() => rerender(<Probe args={{ ...args, overlays: [overlays[1]] }} />))
+
+    const nv = mocks.appProps.nvArray.value[0]
+    expect(mocks.clearOverlayErrors).toHaveBeenLastCalledWith(nv, ['one.nii.gz'])
   })
 })
 

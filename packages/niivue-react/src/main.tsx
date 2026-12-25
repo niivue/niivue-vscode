@@ -50,7 +50,7 @@ function processQueuedMessages() {
 
 // Handle app-specific messages (imported from events.ts logic)
 function handleAppMessage(message: any, appProps: any) {
-  return handleMessage(message, appProps)
+  handleMessage(message, appProps).catch((error) => console.error('Message failed:', error))
 }
 
 function AppWithSettings({ settings }: { settings: any }) {

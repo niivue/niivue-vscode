@@ -58,7 +58,7 @@ export async function handleMessage(message: any, appProps: AppProps) {
         const replaced = type === 'replaceMeshOverlay' ? target.meshes[0]?.layers.pop() : undefined
         let isAdded = false
         try {
-          await forEachOverlay(body, async (item) => {
+          await forEachOverlay(target, body, async (item) => {
             await addMeshOverlay(target, item, type, settings.value)
             isAdded = true
           })
@@ -74,7 +74,7 @@ export async function handleMessage(message: any, appProps: AppProps) {
         if (index >= 0 && index < nvArray.value.length) {
           const target = nvArray.value[index]
           try {
-            await forEachOverlay(body, async (item) => {
+            await forEachOverlay(target, body, async (item) => {
               await addOverlay(target, item, settings.value)
               syncMrsiSignals(target)
             })
@@ -139,7 +139,7 @@ export async function handleMessage(message: any, appProps: AppProps) {
 export function listenToMessages(appProps: AppProps) {
   const { nvArray, sliceType, settings } = appProps
   window.addEventListener('message', (e: any) => {
-    handleMessage(e.data, appProps)
+    handleMessage(e.data, appProps).catch((error) => console.error('Message failed:', error))
   })
   readyStateManager.setEventListenerReady()
   addImageFromURLParams()
@@ -272,15 +272,45 @@ function overlayItems(body: any): any[] {
   ]
 }
 
-/** Add the message's overlays in order. One that fails does not stop the others. */
-async function forEachOverlay(body: any, add: (item: any) => Promise<void>) {
+/** The file name in a path or URL, for messages. */
+function displayName(uri: string): string {
+  let path = uri.split(/[?#]/)[0]
+  try {
+    path = decodeURIComponent(path)
+  } catch {
+    // Not valid percent-encoding; keep the name as it is.
+  }
+  return path.split(/[/\\]/).pop() ?? ''
+}
+
+function overlayErrorPrefix(uri: string | string[]): string {
+  return `Could not add ${[uri].flat().map(String).map(displayName).join(', ')}: `
+}
+
+/** Remove the messages about these overlays from the tile. */
+export function clearOverlayErrors(nv: ExtendedNiivue, uris: (string | string[])[]) {
+  const prefixes = uris.map(overlayErrorPrefix)
+  nv.overlayErrors = nv.overlayErrors.filter(
+    (message) => !prefixes.some((prefix) => message.startsWith(prefix)),
+  )
+}
+
+/**
+ * Add the message's overlays in order. One that fails does not stop the others;
+ * the tile shows the reason until it is dismissed or the file is added again.
+ */
+async function forEachOverlay(nv: ExtendedNiivue, body: any, add: (item: any) => Promise<void>) {
   const errors: unknown[] = []
   for (const item of overlayItems(body)) {
+    clearOverlayErrors(nv, [item.uri])
     try {
       await add(item)
       notifyImageLoaded()
     } catch (error) {
       errors.push(error)
+      const reason = error instanceof Error ? error.message : String(error)
+      clearOverlayErrors(nv, [item.uri]) // the same file may have failed in the meantime
+      nv.overlayErrors = [...nv.overlayErrors, overlayErrorPrefix(item.uri) + reason]
     }
   }
   errors.slice(1).forEach((error) => console.error('Failed to add overlay:', error))
@@ -396,7 +426,12 @@ async function addOverlay(nv: NiiVue, item: any, settings: NiiVueSettings) {
     const url = item.data
       ? new File([toBlobPart(item.data)], item.uri)
       : await loadableSource(item.uri)
+    // NiiVue logs a mesh it cannot read and adds nothing.
+    const before = new Set(nv.meshes)
     await nv.addMesh({ url, name: item.uri })
+    if (!nv.meshes.some((mesh) => !before.has(mesh) && mesh.name === item.uri)) {
+      throw new Error('The file could not be read')
+    }
   }
 }
 
@@ -554,6 +589,7 @@ export class ExtendedNiivue extends NiiVue {
   isLoading = false // Prevent duplicate loadVolume calls during re-renders
   attached: Promise<void> | null = null // set by NiiVueCanvas; loads await it
   loadError = ''
+  overlayErrors: string[] = [] // overlays that failed; the image stays
   uri = ''
   key = NaN
   body = null

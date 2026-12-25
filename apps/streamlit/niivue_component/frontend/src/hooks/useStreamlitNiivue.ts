@@ -1,4 +1,5 @@
-import { handleMessage, initCanvas, isImageType, useAppState } from '@niivue/react'
+import { clearOverlayErrors, handleMessage, initCanvas, isImageType, useAppState } from '@niivue/react'
+import type { ExtendedNiivue } from '@niivue/react'
 import { useEffect, useRef } from 'preact/hooks'
 import { Streamlit } from 'streamlit-component-lib'
 import { LoadEventType, LoadTracker } from '../loadEvents'
@@ -22,6 +23,9 @@ const meshListId = (meshes: MeshData[] | undefined) =>
 
 const meshOverlayIds = (overlays: MeshOverlay[]) =>
   overlays.map(o => `${o.name}-${o.colormap}-${o.opacity}-${dataFingerprint(o.data)}`)
+
+const volumeOverlayUri = ({ name }: { name?: string }) =>
+  name && isImageType(name) ? name : `${name || 'overlay'}.nii.gz`
 
 const sameIds = (a: string[], b: string[]) => JSON.stringify(a) === JSON.stringify(b)
 
@@ -54,6 +58,13 @@ export const useStreamlitNiivue = (args: StreamlitArgs) => {
   const loadedOverlaysRef = useRef<string[]>([])
   const loadedMeshesRef = useRef<string | null>(null)
   const loadedMeshOverlaysRef = useRef<string[]>([])
+
+  // The files each argument asked for last, to drop their errors with them.
+  const requestedUrisRef = useRef<Record<string, string[]>>({})
+  const replaceRequested = (nv: ExtendedNiivue, argument: string, uris: string[]) => {
+    clearOverlayErrors(nv, requestedUrisRef.current[argument] ?? [])
+    requestedUrisRef.current[argument] = uris
+  }
 
   // Load events (load_events=True): report when the base image, and then every
   // overlay and mesh requested with it, has finished loading. Promise callbacks
@@ -105,7 +116,9 @@ export const useStreamlitNiivue = (args: StreamlitArgs) => {
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       if (event.source === window) {
-        handleMessage(event.data, appProps)
+        handleMessage(event.data, appProps).catch((error) =>
+          console.error('Message failed:', error),
+        )
       }
     }
     window.addEventListener('message', onMessage)
@@ -213,13 +226,15 @@ export const useStreamlitNiivue = (args: StreamlitArgs) => {
       }
       nv.updateGLVolume()
       
+      replaceRequested(nv, 'overlays', args.overlays.map(volumeOverlayUri))
+
       // Load all overlays sequentially
       for (const overlay of args.overlays) {
         tracker.track(handleMessage({
           type: 'overlay',
           body: {
             data: base64ToArrayBuffer(overlay.data),
-            uri: (overlay.name && isImageType(overlay.name)) ? overlay.name : `${overlay.name || 'overlay'}.nii.gz`,
+            uri: volumeOverlayUri(overlay),
             colormap: overlay.colormap,
             opacity: overlay.opacity ?? 0.5,
             index: 0,
@@ -253,6 +268,8 @@ export const useStreamlitNiivue = (args: StreamlitArgs) => {
     // In mesh-only mode, first mesh is already loaded as base
     const startIndex = args.nifti_data ? 0 : 1
 
+    replaceRequested(nv, 'meshes', args.meshes.slice(startIndex).map(m => m.name))
+    replaceRequested(nv, 'meshOverlays', [])
     for (let i = startIndex; i < args.meshes.length; i++) {
       const meshEntry = args.meshes[i]
       tracker.track(handleMessage({
@@ -299,6 +316,7 @@ export const useStreamlitNiivue = (args: StreamlitArgs) => {
         nv.removeMeshLayer(0, baseMesh.layers.length - 1)
       }
 
+      replaceRequested(nv, 'meshOverlays', meshOverlays.map(o => o.name))
       for (const overlay of meshOverlays) {
         tracker.track(handleMessage({
           type: 'addMeshOverlay',

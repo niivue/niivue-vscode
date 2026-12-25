@@ -73,6 +73,16 @@ describe('Container', () => {
     expect(second.destroy).not.toHaveBeenCalled()
   })
 
+  it('shows why an overlay failed over the open image until dismissed', () => {
+    const nv = { ...makeNv(1), overlayErrors: ['Could not add broken.annot: bad file'] }
+    render(<Container {...makeProps([nv])} />)
+    expect(screen.getByRole('alert').textContent).toContain('Could not add broken.annot: bad file')
+    expect(screen.queryByText('Failed to load image')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss message' }))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   it('destroys a tile closed during GPU init only once it is attached', async () => {
     let finishAttach!: () => void
     const nv = makeNv(1, new Promise<void>((resolve) => (finishAttach = resolve)))
