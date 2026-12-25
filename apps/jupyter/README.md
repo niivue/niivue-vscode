@@ -20,6 +20,14 @@ pip install jupyterlab-niivue
 2. **Right-click Menu**: Right-click on a file and select "Open With" → "NiiVue Viewer"
 3. **Compare Multiple Files**: Select multiple files (2 or more), right-click, and choose "Compare in NiiVue" to view them side-by-side in a multi-panel layout
 
+### Microscopy TIFFs
+
+Right-click a `.tif` or `.tiff` file and choose **Open With → NiiVue Viewer**. Your double-click default stays the same.
+
+For files of 64 MiB or more, or when Jupyter cannot report a size, NiiVue opens a 2D slide and fetches tiles as you navigate. Drag to pan, scroll to zoom and choose **Fit image** to return to the overview. Plane and channel controls appear when the source exposes them. Slides open in their own tabs and cannot be used as volume overlays. Smaller files keep the volume viewer, which loads the entire image. The size threshold uses the file on disk, so compressed images can use more memory.
+
+NiiVue first checks for an OME-Zarr v3 pyramid at `neuroglancer-tiff/<encoded file path>/-/` under the Jupyter server base URL. A server with this optional endpoint can provide overviews for flat TIFFs. On servers without the endpoint, NiiVue can read tiled TIFF pyramids directly if the server supports HTTP byte ranges. When reading a TIFF directly, NiiVue limits metadata and contrast sampling to 32 MiB during opening. If the preview exceeds this limit, add a coarser pyramid level or enable the tile service. If only the center fits in the tile cache, zoom in and pan to inspect the rest of the image. NiiVue will not retry a large TIFF as a full download.
+
 ### Saving Scenes and Figures
 
 **NVDocument** in the menu bar saves the selected tile as a NiiVue scene document (`.nvd`, or readable `.nvd.json` with **Save as JSON**): its images with their display settings and the view. **Screenshot** saves the visible tiles as a PNG. Both ask for a path in the workspace, starting in the opened file's folder. Double-click a `.nvd` in the file browser to open the scene again, or use **NVDocument > Load**.
@@ -59,8 +67,8 @@ pip install jupyterlab-niivue
 NiiVue can open several formats popular with brain imaging:
 
 - **Voxel-based**: [NIfTI](https://brainder.org/2012/09/23/the-nifti-file-format/) (.nii, .nii.gz), [NRRD](http://teem.sourceforge.net/nrrd/format.html) (.nrrd, .nhdr), [MRtrix MIF](https://mrtrix.readthedocs.io/en/latest/getting_started/image_data.html#mrtrix-image-formats) (.mif), [AFNI HEAD/BRIK](https://afni.nimh.nih.gov/pub/dist/doc/program_help/README.attributes.html), [MGH/MGZ](https://surfer.nmr.mgh.harvard.edu/fswiki/FsTutorial/MghFormat), [ITK MHD](https://itk.org/Wiki/ITK/MetaIO/Documentation) (.mhd, .mha), [ECAT7](https://github.com/openneuropet/PET2BIDS/tree/28aae3fab22309047d36d867c624cd629c921ca6/ecat_validation/ecat_info) (.v), [DICOM](https://dicom.nema.org/medical/dicom/current/output/chtml/part10/chapter_7.html) (.dcm), NumPy (.npy, .npz)
-- **Mesh-based**: [GIfTI](https://www.nitrc.org/projects/gifti/) (.gii), [FreeSurfer](http://www.grahamwideman.com/gw/brain/fs/surfacefileformats.htm) (pial, white, inflated), [MZ3](https://github.com/neurolabusc/surf-ice/tree/master/mz3) (.mz3), [STL](https://medium.com/3d-printing-stories/why-stl-format-is-bad-fea9ecf5e45) (.stl), [Wavefront OBJ](https://brainder.org/tag/obj/) (.obj), [PLY](<https://en.wikipedia.org/wiki/PLY_(file_format)>) (.ply), [BrainSuite DFS](http://brainsuite.org/formats/dfs/) (.dfs), [Legacy VTK](https://vtk.org/wp-content/uploads/2015/04/file-formats.pdf) (.vtk), [X3D](https://3dprint.nih.gov/) (.x3d), and others (ASC, BYU, GEO, ICO, TRI, OFF, SRF, NV)
-- **Mesh Overlays**: [GIfTI](https://www.nitrc.org/projects/gifti/) (.gii), [CIfTI-2](https://balsa.wustl.edu/about/fileTypes) (.nii), [MZ3](https://github.com/neurolabusc/surf-ice/tree/master/mz3) (.mz3), FreeSurfer (CURV, ANNOT, LABEL), SMP, STC
+- **Mesh-based**: [GIfTI](https://www.nitrc.org/projects/gifti/) (.gii), [FreeSurfer](http://www.grahamwideman.com/gw/brain/fs/surfacefileformats.htm) (pial, white, inflated), [MZ3](https://github.com/neurolabusc/surf-ice/tree/master/mz3) (.mz3), [STL](https://medium.com/3d-printing-stories/why-stl-format-is-bad-fea9ecf5e45) (.stl), [Wavefront OBJ](https://brainder.org/tag/obj/) (.obj), [PLY](<https://en.wikipedia.org/wiki/PLY_(file_format)>) (.ply), [BrainSuite DFS](http://brainsuite.org/formats/dfs/) (.dfs), [Legacy VTK](https://vtk.org/wp-content/uploads/2015/04/file-formats.pdf) (.vtk), [X3D](https://3dprint.nih.gov/) (.x3d), and others (ASC, BYU, GEO, ICO, OFF, SRF, NV)
+- **Mesh Overlays**: [GIfTI](https://www.nitrc.org/projects/gifti/) (.gii), [MZ3](https://github.com/neurolabusc/surf-ice/tree/master/mz3) (.mz3), FreeSurfer (CURV, ANNOT, LABEL), SMP, STC
 - **Tractography**: [TCK](https://mrtrix.readthedocs.io/en/latest/getting_started/image_data.html#tracks-file-format-tck) (.tck), [TRK](http://trackvis.org/docs/?subsect=fileformat) (.trk), [TRX](https://github.com/frheault/tractography_file_format) (.trx), VTK (.vtk), AFNI (.niml.tract)
 
 ## Requirements

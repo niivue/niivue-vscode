@@ -108,12 +108,8 @@ describe('(a) addMeshOverlay -> nv.addMeshLayer(0, opts)', () => {
     expect(nv.isColorbarVisible).toBe(true)
   })
 
-  it('curvature overlay hides its own colorbar via setMeshLayerProperty(0, n, { isColorbarVisible: false })', async () => {
+  it('curvature overlay has no colorbar', async () => {
     const nv = makeMeshNv()
-    // simulate addMeshLayer appending a layer so layerNumber resolves to 0
-    nv.addMeshLayer.mockImplementation(async () => {
-      nv.meshes[0].layers.push({})
-    })
     const data = new Uint8Array([9, 9]).buffer
     await handleMessage(
       { type: 'addMeshCurvature', body: { index: 0, uri: 'lh.curv', data } },
@@ -125,7 +121,7 @@ describe('(a) addMeshOverlay -> nv.addMeshLayer(0, opts)', () => {
     expect(curvOpts.colormap).toBe('gray')
     expect(curvOpts.calMin).toBe(0.3)
     expect(curvOpts.calMax).toBe(0.5)
-    expect(nv.setMeshLayerProperty).toHaveBeenCalledWith(0, 0, { isColorbarVisible: false })
+    expect(curvOpts.isColorbarVisible).toBe(false)
   })
 })
 
@@ -255,6 +251,14 @@ describe('(b3) FreeSurfer .label files', () => {
 
     const files = nv.addMeshLayer.mock.calls[0][1].url as File[]
     expect(files.map((f) => f.name)).toEqual(['lh.my area.label', 'lh.V1.label'])
+  })
+
+  it('shows the reason a host could not read the file', async () => {
+    const nv = makeMeshNv()
+    const body = { index: 0, uri: 'lh.curv', loadError: '404 Not Found' }
+    await expect(handleMessage({ type: 'overlay', body }, makeAppProps(nv))).rejects.toThrow('404')
+    expect(nv.addMeshLayer).not.toHaveBeenCalled()
+    expect(nv.overlayErrors).toEqual(['Could not add lh.curv: 404 Not Found'])
   })
 
   it('adds the remaining files when one fails, and reports the failure', async () => {
@@ -443,5 +447,46 @@ describe('(c) ExtendedNiivue v1 constructor options + no mouseMoveListener', () 
     expect((ExtendedNiivue.prototype as any).mouseMoveListener).toBeUndefined()
     const inst = new ExtendedNiivue({})
     expect((inst as any).mouseMoveListener).toBeUndefined()
+  })
+})
+
+describe('replaceOverlay', () => {
+  function makeVolumeNv() {
+    const nv = {
+      ...makeMeshNv(),
+      meshes: [],
+      volumes: [{ name: 'base.nii' }, { name: 'old.nii' }],
+      addVolume: vi.fn(async ({ name }: { name: string }) => {
+        nv.volumes.push({ name })
+      }),
+      removeVolume: vi.fn(async (i: number) => {
+        nv.volumes.splice(i, 1)
+      }),
+    }
+    return nv
+  }
+  const message = (uri: string) => ({
+    type: 'replaceOverlay',
+    body: { index: 0, uri, data: new Uint8Array([1]).buffer, colormap: 'red' },
+  })
+
+  it('removes the last overlay once the new one is there', async () => {
+    const nv = makeVolumeNv()
+    await handleMessage(message('new.nii'), makeAppProps(nv))
+    expect(nv.volumes).toEqual([{ name: 'base.nii' }, { name: 'new.nii' }])
+  })
+
+  it('keeps the last overlay when the new one fails', async () => {
+    const nv = makeVolumeNv()
+    nv.addVolume.mockRejectedValue(new Error('bad file'))
+    await expect(handleMessage(message('new.nii'), makeAppProps(nv))).rejects.toThrow('bad file')
+    expect(nv.volumes).toEqual([{ name: 'base.nii' }, { name: 'old.nii' }])
+  })
+
+  it('never removes the image itself', async () => {
+    const nv = makeVolumeNv()
+    nv.volumes.pop()
+    await handleMessage(message('new.nii'), makeAppProps(nv))
+    expect(nv.volumes).toEqual([{ name: 'base.nii' }, { name: 'new.nii' }])
   })
 })

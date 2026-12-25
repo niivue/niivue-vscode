@@ -12,8 +12,19 @@ export interface ScalingOpts {
 }
 
 export const ScalingBox = (props: any) => {
-  const { nvArraySelected, selectedOverlayNumber, overlayMenu, visible } = props
+  const { nvArraySelected, selectedOverlayNumber, visible } = props
   if (visible && !visible.value) return null
+
+  // Without an image, or after the layer was removed, there is nothing to scale.
+  const nv: ExtendedNiivue | undefined = nvArraySelected.value[0]
+  const layerNumber = selectedOverlayNumber.value
+  if (!nv || !getOverlay(nv, layerNumber)) return null
+
+  return <LayerScalingBox key={`${nv.key}-${layerNumber}`} {...props} />
+}
+
+const LayerScalingBox = (props: any) => {
+  const { nvArraySelected, selectedOverlayNumber, overlayMenu } = props
 
   const selectedOverlay = computed(() =>
     getOverlay(nvArraySelected.value[0], selectedOverlayNumber.value),
@@ -189,12 +200,7 @@ function isVolumeOverlay(nv: ExtendedNiivue) {
 
 function handleOverlayInvert(nv: ExtendedNiivue, layerNumber: number, invert: boolean) {
   if (isVolumeOverlay(nv)) {
-    // isColormapInverted is not a VolumeUpdate field, so it needs a manual refresh.
-    const overlay = nv.volumes[layerNumber]
-    if (overlay) {
-      overlay.isColormapInverted = invert
-    }
-    nv.updateGLVolume()
+    nv.setVolume(layerNumber, { isColormapInverted: invert })
   } else {
     nv.setMeshLayerProperty(0, layerNumber, { isColormapInverted: invert })
   }
@@ -248,6 +254,6 @@ function setMeshColormap(nv: ExtendedNiivue, layerNumber: number, colormap: stri
 }
 
 function getOverlay(nv: ExtendedNiivue, layerNumber: number) {
-  const layers = isVolumeOverlay(nv) ? nv.volumes : nv.meshes[0].layers
-  return layers[layerNumber]
+  const layers = isVolumeOverlay(nv) ? nv.volumes : nv.meshes[0]?.layers
+  return layers?.[layerNumber]
 }

@@ -36,6 +36,7 @@ vi.mock('@niivue/niivue', () => {
     addEventListener = vi.fn()
     addVolume = vi.fn(() => {
       calls.push('addVolume')
+      this.volumes.push({})
       return Promise.resolve(undefined)
     })
     drawScene = vi.fn()

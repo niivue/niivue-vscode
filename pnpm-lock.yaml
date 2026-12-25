@@ -94,8 +94,8 @@ importers:
         specifier: ^2.11.2
         version: 2.11.2(preact@10.29.8)
       '@tauri-apps/api':
-        specifier: ^2.11.0
-        version: 2.11.1
+        specifier: ~2.12.5
+        version: 2.12.5
       '@tauri-apps/plugin-dialog':
         specifier: ^2.4.0
         version: 2.7.3
@@ -193,6 +193,9 @@ importers:
       '@niivue/niivue':
         specifier: 1.0.0-rc.335
         version: 1.0.0-rc.335(@webgpu/types@0.1.74)
+      '@niivue/nv-ext-tile':
+        specifier: 1.0.0-rc.250
+        version: 1.0.0-rc.250(@niivue/niivue@1.0.0-rc.335(@webgpu/types@0.1.74))
       '@niivue/react':
         specifier: workspace:*
         version: link:../../packages/niivue-react
@@ -2327,6 +2330,9 @@ packages:
   '@niivue/dcm2niix@1.3.20260724':
     resolution: {integrity: sha512-iLb2wsF/NgoEP9TNAULIn985CJ5TI0Ps2g5AVYEeDjoA116Ge340cNzN5atSftwS3lRtX1Dc+G/EdYvUckl6Ag==}
 
+  '@niivue/geotiff-rs@3.1.0-rc.3':
+    resolution: {integrity: sha512-lmTKlMtbFD8AgKf+JVAIb4iiPm8wE6exvffGk7QMmVgcOhvaHETLiimIJw21pYfk8tnN41sEug1H/0K+LT8jzA==}
+
   '@niivue/minc-loader@1.0.0':
     resolution: {integrity: sha512-wcrFHr+7F5aGg7cdxFoOYolJH6EHlW5xZNkh0+lAkDPnOneLAWlS8+RzPw383jcqIx5+xf+dgK4TVgU/OZ8KUQ==}
 
@@ -2335,10 +2341,31 @@ packages:
     peerDependencies:
       '@webgpu/types': '>=0.1.69'
 
+  '@niivue/nv-ext-microscopy@1.0.0-rc.17':
+    resolution: {integrity: sha512-e2tY6U0EJ70Z1g5W1hHuhmOT071OaOcl92WtMveJBF55dLAuTuCIzPJKW3sp/Z9dDXimHhLYfKHZxsNxYqovxA==}
+    peerDependencies:
+      '@niivue/dcm2niix': ^1.4.20261105-rc.3
+      '@niivue/niivue': ^1.0.0-rc.335
+    peerDependenciesMeta:
+      '@niivue/dcm2niix':
+        optional: true
+
+  '@niivue/nv-ext-tile@1.0.0-rc.250':
+    resolution: {integrity: sha512-jTAbudyV917I7MbTyd7EAnFLCOMJKZJhFEFB0SHDmMwLGpkv6EHAw5K85y8kJbai+rBemvQb3OATor10MzimzQ==}
+    peerDependencies:
+      '@niivue/dcm2niix': ^1.4.20261105-rc.3
+      '@niivue/niivue': ^1.0.0-rc.335
+    peerDependenciesMeta:
+      '@niivue/dcm2niix':
+        optional: true
+
   '@niivue/uikit@1.0.0-rc.264':
     resolution: {integrity: sha512-SYKmcpWG+kSVA6a8V2qHjuRQMS0lKfDz3inXSzVQBWM9o7xrV2dEohB9Bcyo19oixQlvc/ld0qMuNeuPrHe7Ag==}
     peerDependencies:
       '@webgpu/types': '>=0.1.69'
+
+  '@niivue/zarrita-rs@0.7.5-rc.2':
+    resolution: {integrity: sha512-o3WXPB7/PkUMjdkAuMKEaieyS4f7uY+guKMumWe0sOQuogDhjjUdp1ow7BUAzSJRF8knrRM7J7YRuoMPgiYJJw==}
 
   '@node-rs/crc32-android-arm-eabi@1.10.8':
     resolution: {integrity: sha512-Ed2P9uQAOlOSveuPKSlmCctcZ73+9VIBTD84F8MjfKU26q33Y0hYlcl9vlzfc9UQX7LLMGEZhOuU1xxYtx49tg==}
@@ -2522,6 +2549,9 @@ packages:
   '@parcel/watcher@2.6.0':
     resolution: {integrity: sha512-7FNeNl8NCE7aINx7WXiKQrPYZWC/hvrTsmk6zmxbI7LTXE7hVek/n8AfVgpe2y82zl3w0HvCHN0bVKMBoJcC0w==}
     engines: {node: '>= 10.0.0'}
+
+  '@petamoriken/float16@3.9.3':
+    resolution: {integrity: sha512-8awtpHXCx/bNpFt4mt2xdkgtgVvKqty8VbjHI/WWWQuEw+KLzFot3f4+LkQY9YmOtq7A5GdOnqoIC8Pdygjk2g==}
 
   '@playwright/test@1.65.1':
     resolution: {integrity: sha512-y+NCIRm2LvY4slUVWvGh1nujJ8RF/hEisIsq2mtUPgdQC4L701bq5hZGMhrpeXjACvwvO9tj5dJqhvM6TP9lbw==}
@@ -3157,8 +3187,8 @@ packages:
   '@tailwindcss/postcss@4.3.5':
     resolution: {integrity: sha512-FAV37Tlx9wBiT/hkfgVD0Q6CWsP2oUX3lf28nrfjW8+ksILjnpuFulUqWDfNR4/ZiEHHDRBX8DUTzD1Rys687A==}
 
-  '@tauri-apps/api@2.11.1':
-    resolution: {integrity: sha512-M2FPuYND2m+wh5hfW9ZpSdxMPdEJovPBWwoHJmwUpysTYNHaOkVFN419m/K0LIgjb/7KU2vBgsUepJWugQCvAA==}
+  '@tauri-apps/api@2.12.5':
+    resolution: {integrity: sha512-G9QIMt5fzED+aS4QhVK3w1HWLKpLIwH/MnpCr9z1ugGEHnS2ORmqrLkc0uALOjRK4qXJy+4Yiw8LDl/KicC1Hg==}
 
   '@tauri-apps/cli-darwin-arm64@2.12.6':
     resolution: {integrity: sha512-Uokwk1hFfJoG54+kD8iU0St33jAIkNvojnjEfBZ6UbL5rnM10AiFwUS/2DHTJ9R4/Kba4U44v7djfMuWFTQgeg==}
@@ -3627,6 +3657,9 @@ packages:
 
   '@xtuc/long@4.2.2':
     resolution: {integrity: sha512-NuHqBY1PB/D8xU6s/thBgOAiAP7HOYDQ32+BFZILJ8ivkUkAHQnWfn6WhL79Owj1qmUnoN/YPhktdIoucipkAQ==}
+
+  '@zarrita/storage@0.2.1':
+    resolution: {integrity: sha512-IdRYg9hFUXEvZ2KFtJktOMRtzCWIT7In0UU+LFSZejoeUBH/b89Ok9FodLM7Qx9cQGt1ASD9AK9LFogaNzLGhQ==}
 
   abab@2.0.6:
     resolution: {integrity: sha512-j2afSsaIENvHZN2B8GOpF566vZ5WVk5opAiMTvWgaQT8DkbOqsTfvNAvHoRGU2zzP8cPoqys+xHTRDWW8L+/BA==}
@@ -5315,6 +5348,9 @@ packages:
   launder@1.7.2:
     resolution: {integrity: sha512-DLg3HPnHUfBi5/MxMLmJD12dmlMpFEC2HgMW6vkZ/9JR0RU00kXoRGvDxAvFmdO0o610OA77i4FgNTLucmhDVg==}
 
+  lerc@3.0.0:
+    resolution: {integrity: sha512-Rm4J/WaHhRa93nCN2mwWDZFoRVF18G1f47C+kvQWyHGEZxFpTUi73p7lMVSAndyxGt6lJ2/CFbOcf9ra5p8aww==}
+
   less@4.9.1:
     resolution: {integrity: sha512-orp15PfJvvNDIqJdVWzMI9Sjpjp3VTiw3sfvbB+67LlISTEn8uVT2EdYSuyl02BLvaftv6sdk9Umnxmm5rckmg==}
     engines: {node: '>=18'}
@@ -5809,6 +5845,9 @@ packages:
   nth-check@2.1.1:
     resolution: {integrity: sha512-lqjrjmaOoAnWfMmBPL+XNnynZh2+swxiX3WUE0s4yEHI6m+AwrK2UZOimIRl3X/4QctVqS8AiZjFqyOGrMXb/w==}
 
+  numcodecs@0.3.2:
+    resolution: {integrity: sha512-6YSPnmZgg0P87jnNhi3s+FVLOcIn3y+1CTIgUulA3IdASzK9fJM87sUFkpyA+be9GibGRaST2wCgkD+6U+fWKw==}
+
   object-assign@4.1.1:
     resolution: {integrity: sha512-rJgTQnkUnH1sFw8yT6VSU3zD3sWmu6sZhIseY8VX+GRu3P6F7Fu+JNDoXfklElbLJSnc3FUQHVe4cU5hj+BcUg==}
     engines: {node: '>=0.10.0'}
@@ -5890,6 +5929,9 @@ packages:
   pad-left@2.1.0:
     resolution: {integrity: sha512-HJxs9K9AztdIQIAIa/OIazRAUW/L6B9hbQDxO4X07roW3eo9XqZc2ur9bn1StH9CnbbI9EgvejHQX7CBpCF1QA==}
     engines: {node: '>=0.10.0'}
+
+  pako@2.2.0:
+    resolution: {integrity: sha512-zJq6RP/5q+TO2OpFV3FHzlPnFjmkb7Nc99a5SNjJE+uu/PkpChs+NIZSSzbBoD+6kjiISXjfYdwj1ZRQ81dz/w==}
 
   parent-module@1.0.1:
     resolution: {integrity: sha512-GQ2EWRpQV8/o+Aw8YqtfZZPfNRWZYkbidE9k5rpl/hC3vtHHBfGm2Ifi6qWV+coDGkrUKZAxE3Lot5kcsRlh+g==}
@@ -6142,6 +6184,10 @@ packages:
   queue-microtask@1.2.3:
     resolution: {integrity: sha512-NuaNSa6flKT5JaSYQzJok04JzTL1CA6aGhv5rfLW3PgqA+M2ChpZQnAC8h8i4ZFkBS8X5RqkDBHA7r4hej3K9A==}
 
+  quick-lru@6.1.2:
+    resolution: {integrity: sha512-AAFUA5O1d83pIHEhJwWCq/RQcRukCkn/NSm2QsTEMle5f2hP0ChI2+3Xb051PZCkLryI/Ir1MVKviT2FIloaTQ==}
+    engines: {node: '>=12'}
+
   react-dom@16.14.0:
     resolution: {integrity: sha512-1gCeQXDLoIqMgqD3IO2Ah9bnf0w9kzhwN5q4FGnHZ67hBm9yePzB5JJAIQCc8x3pFnNlwFq4RidZggNAAkzWWw==}
     peerDependencies:
@@ -6192,6 +6238,9 @@ packages:
   reduce-flatten@2.0.0:
     resolution: {integrity: sha512-EJ4UNY/U1t2P/2k6oqotuX2Cc3T6nxJwsM0N0asT7dhrtH1ltUxDn4NalSYmPE2rCkVpcf/X6R0wDwcFpzhd4w==}
     engines: {node: '>=6'}
+
+  reference-spec-reader@0.2.0:
+    resolution: {integrity: sha512-q0mfCi5yZSSHXpCyxjgQeaORq3tvDsxDyzaadA/5+AbAUwRyRuuTh0aRQuE/vAOt/qzzxidJ5iDeu1cLHaNBlQ==}
 
   reflect.getprototypeof@1.0.10:
     resolution: {integrity: sha512-00o4I+DVrefhv+nX0ulyi3biSHCPDe+yLv5o/p6d/UVlirijB8E16FtfwSAi4g3tcqrQ4lRAqQSoFEZJehYEcw==}
@@ -7025,6 +7074,10 @@ packages:
     resolution: {integrity: sha512-5uKD0nqiYVzlmCRs01Fhs2BdkEgBS3SAVP6ndrBsuK42iC2+JHyxM05Rm9G8+5mkmRtzMZGY8Ct5+mliZxU/Ww==}
     engines: {node: '>=18.12.0'}
 
+  unzipit@2.1.1:
+    resolution: {integrity: sha512-GNIM737c1VV8Z5VD2gSs3SERnqe7KS+dHAmqN9GzdXHB3k4NfXcgNv0+z0br7gJZdhJvv8+MCxBwLvRy7fOhyg==}
+    engines: {node: '>=18'}
+
   upath@1.2.0:
     resolution: {integrity: sha512-aZwGpamFO61g3OlfT7OQCHqhGnW43ieH9WZeP7QxN/G/jS4jfqUkZxoryvJgVPEcrl5NL/ggHsSmLMHuH64Lhg==}
     engines: {node: '>=4'}
@@ -7230,6 +7283,9 @@ packages:
   watchpack@2.6.4:
     resolution: {integrity: sha512-5H3Tce2GfzWbcr9VnSqyak2whFaONw4BdmI5BDnMXold4qSlCFd64XaMQESRh2vkDKmdUkv6rUo17UvZ9f9nXw==}
     engines: {node: '>=10.13.0'}
+
+  web-worker@1.5.0:
+    resolution: {integrity: sha512-RiMReJrTAiA+mBjGONMnjVDP2u3p9R1vkcGz6gDIrOMT3oGuYwX2WRMYI9ipkphSuE5XKEhydbhNEJh4NY9mlw==}
 
   webidl-conversions@4.0.2:
     resolution: {integrity: sha512-YQ+BmxuTgd6UXZW3+ICGfyqRyHXVlD5GtQr5+qjiNW7bF0cqrzX500HVXPBOvgXb5YnzDd+h0zqyv61KUD7+Sg==}
@@ -7438,6 +7494,9 @@ packages:
     resolution: {integrity: sha512-EvGK8EJ3DhaHfbRlETOWAS5pO9MZITeauHKJyb8wyajUfQUenkIg2MvLDTZ4T/TgIcm3HU0TFBgWWboAZ30UHg==}
     engines: {node: '>=18'}
 
+  xml-utils@1.10.2:
+    resolution: {integrity: sha512-RqM+2o1RYs6T8+3DzDSoTRAUfrvaejbVHcp3+thnAtDKo8LskR+HomLajEy5UjTz24rpka7AxVBRR3g2wTUkJA==}
+
   xml2js@0.5.0:
     resolution: {integrity: sha512-drPFnkQJik/O+uPKpqSgr22mpuFHqKdbS835iAQrUC73L2F5WkboIRd63ai/2Yg6I1jzifPFKH2NTK+cfglkIA==}
     engines: {node: '>=4.0.0'}
@@ -7519,6 +7578,9 @@ packages:
 
   zod@4.6.7:
     resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
+
+  zstddec@0.2.0:
+    resolution: {integrity: sha512-oyPnDa1X5c13+Y7mA/FDMNJrn4S8UNBe0KCqtDmor40Re7ALrPN6npFwyYVRRh+PqozZQdeg23QtbcamZnG5rA==}
 
 snapshots:
 
@@ -9987,6 +10049,16 @@ snapshots:
 
   '@niivue/dcm2niix@1.3.20260724': {}
 
+  '@niivue/geotiff-rs@3.1.0-rc.3':
+    dependencies:
+      '@petamoriken/float16': 3.9.3
+      lerc: 3.0.0
+      pako: 2.2.0
+      quick-lru: 6.1.2
+      web-worker: 1.5.0
+      xml-utils: 1.10.2
+      zstddec: 0.2.0
+
   '@niivue/minc-loader@1.0.0':
     dependencies:
       nifti-reader-js: 0.7.1
@@ -10001,9 +10073,26 @@ snapshots:
       gl-matrix: 3.4.4
       nifti-reader-js: 0.8.1
 
+  '@niivue/nv-ext-microscopy@1.0.0-rc.17(@niivue/niivue@1.0.0-rc.335(@webgpu/types@0.1.74))':
+    dependencies:
+      '@niivue/niivue': 1.0.0-rc.335(@webgpu/types@0.1.74)
+      zstddec: 0.2.0
+
+  '@niivue/nv-ext-tile@1.0.0-rc.250(@niivue/niivue@1.0.0-rc.335(@webgpu/types@0.1.74))':
+    dependencies:
+      '@niivue/geotiff-rs': 3.1.0-rc.3
+      '@niivue/niivue': 1.0.0-rc.335(@webgpu/types@0.1.74)
+      '@niivue/nv-ext-microscopy': 1.0.0-rc.17(@niivue/niivue@1.0.0-rc.335(@webgpu/types@0.1.74))
+      '@niivue/zarrita-rs': 0.7.5-rc.2
+
   '@niivue/uikit@1.0.0-rc.264(@webgpu/types@0.1.74)':
     dependencies:
       '@webgpu/types': 0.1.74
+
+  '@niivue/zarrita-rs@0.7.5-rc.2':
+    dependencies:
+      '@zarrita/storage': 0.2.1
+      numcodecs: 0.3.2
 
   '@node-rs/crc32-android-arm-eabi@1.10.8':
     optional: true
@@ -10129,6 +10218,8 @@ snapshots:
       '@parcel/watcher-linux-x64-musl': 2.6.0
       '@parcel/watcher-win32-arm64': 2.6.0
       '@parcel/watcher-win32-x64': 2.6.0
+
+  '@petamoriken/float16@3.9.3': {}
 
   '@playwright/test@1.65.1':
     dependencies:
@@ -10604,7 +10695,7 @@ snapshots:
       postcss: 8.5.33
       tailwindcss: 4.3.5
 
-  '@tauri-apps/api@2.11.1': {}
+  '@tauri-apps/api@2.12.5': {}
 
   '@tauri-apps/cli-darwin-arm64@2.12.6':
     optional: true
@@ -10655,11 +10746,11 @@ snapshots:
 
   '@tauri-apps/plugin-dialog@2.7.3':
     dependencies:
-      '@tauri-apps/api': 2.11.1
+      '@tauri-apps/api': 2.12.5
 
   '@tauri-apps/plugin-store@2.4.4':
     dependencies:
-      '@tauri-apps/api': 2.11.1
+      '@tauri-apps/api': 2.12.5
 
   '@testing-library/dom@10.4.2':
     dependencies:
@@ -11142,6 +11233,11 @@ snapshots:
   '@xtuc/ieee754@1.2.0': {}
 
   '@xtuc/long@4.2.2': {}
+
+  '@zarrita/storage@0.2.1':
+    dependencies:
+      reference-spec-reader: 0.2.0
+      unzipit: 2.1.1
 
   abab@2.0.6: {}
 
@@ -12915,6 +13011,8 @@ snapshots:
     dependencies:
       dayjs: 1.11.23
 
+  lerc@3.0.0: {}
+
   less@4.9.1:
     dependencies:
       copy-anything: 3.0.5
@@ -13353,6 +13451,10 @@ snapshots:
     dependencies:
       boolbase: 1.0.0
 
+  numcodecs@0.3.2:
+    dependencies:
+      fflate: 0.8.3
+
   object-assign@4.1.1: {}
 
   object-inspect@1.13.4: {}
@@ -13456,6 +13558,8 @@ snapshots:
   pad-left@2.1.0:
     dependencies:
       repeat-string: 1.6.1
+
+  pako@2.2.0: {}
 
   parent-module@1.0.1:
     dependencies:
@@ -13667,6 +13771,8 @@ snapshots:
 
   queue-microtask@1.2.3: {}
 
+  quick-lru@6.1.2: {}
+
   react-dom@16.14.0(react@16.14.0):
     dependencies:
       loose-envify: 1.4.0
@@ -13722,6 +13828,8 @@ snapshots:
       strip-indent: 3.0.0
 
   reduce-flatten@2.0.0: {}
+
+  reference-spec-reader@0.2.0: {}
 
   reflect.getprototypeof@1.0.10:
     dependencies:
@@ -14705,6 +14813,8 @@ snapshots:
       picomatch: 4.0.7
       webpack-virtual-modules: 0.6.2
 
+  unzipit@2.1.1: {}
+
   upath@1.2.0: {}
 
   update-browserslist-db@1.4.0(browserslist@4.29.6):
@@ -14868,6 +14978,8 @@ snapshots:
   watchpack@2.6.4:
     dependencies:
       graceful-fs: 4.2.12
+
+  web-worker@1.5.0: {}
 
   webidl-conversions@4.0.2: {}
 
@@ -15218,6 +15330,8 @@ snapshots:
 
   xml-name-validator@5.0.0: {}
 
+  xml-utils@1.10.2: {}
+
   xml2js@0.5.0:
     dependencies:
       sax: 1.6.1
@@ -15287,3 +15401,5 @@ snapshots:
       zod: 4.6.7
 
   zod@4.6.7: {}
+
+  zstddec@0.2.0: {}

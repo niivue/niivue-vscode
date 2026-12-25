@@ -121,39 +121,140 @@ const BUCKETS = [
 // 3. Merge Istanbul coverage-final.json files
 // ---------------------------------------------------------------------------
 
-function mergeCoverageFinal(files) {
-  const merged = {}
+function readReports(files) {
+  const reports = []
   for (const file of files) {
     if (!existsSync(file)) continue
-    let data
     try {
-      data = JSON.parse(readFileSync(file, 'utf8'))
+      reports.push(JSON.parse(readFileSync(file, 'utf8')))
     } catch {
       console.warn(`Warning: could not parse ${file}`)
-      continue
     }
-    for (const [key, value] of Object.entries(data)) {
-      if (!merged[key]) {
-        merged[key] = value
-      } else {
-        // Merge statement/branch/function/line counts
-        for (const [sid, count] of Object.entries(value.s)) {
-          merged[key].s[sid] = (merged[key].s[sid] ?? 0) + count
-        }
-        for (const [bid, counts] of Object.entries(value.b)) {
-          if (!merged[key].b[bid]) {
-            merged[key].b[bid] = counts
-          } else {
-            merged[key].b[bid] = merged[key].b[bid].map((c, i) => c + (counts[i] ?? 0))
-          }
-        }
-        for (const [fid, count] of Object.entries(value.f)) {
-          merged[key].f[fid] = (merged[key].f[fid] ?? 0) + count
-        }
-      }
+  }
+  return reports
+}
+
+/**
+ * Repo-relative path with forward slashes. Vitest keys files by absolute path,
+ * the e2e report by repo-relative path.
+ */
+function repoPath(file, root = repoRoot) {
+  const posix = file.replaceAll('\\', '/')
+  const prefix = `${root.replaceAll('\\', '/')}/`
+  // Windows tools disagree on the case of the drive letter.
+  return posix.toLowerCase().startsWith(prefix.toLowerCase()) ? posix.slice(prefix.length) : posix
+}
+
+function mergeReports(reports, root = repoRoot) {
+  const merged = {}
+  for (const report of reports) {
+    for (const [file, cov] of Object.entries(report)) {
+      const key = repoPath(file, root)
+      // The e2e report also lists built assets, which are no source files.
+      if (!/^(apps|packages)\//.test(key)) continue
+      merged[key] = merged[key] ? mergeFile(merged[key], cov) : structuredClone(cov)
     }
   }
   return merged
+}
+
+function mergeFile(a, b) {
+  const sameIds =
+    JSON.stringify([a.statementMap, a.fnMap, a.branchMap]) ===
+    JSON.stringify([b.statementMap, b.fnMap, b.branchMap])
+  if (sameIds) {
+    addCounts(a, (kind, id, arm) => (arm === undefined ? b[kind][id] : b[kind][id][arm]))
+    return a
+  }
+  // The e2e report is measured on the minified bundle: fewer statements, other
+  // ids. The finer report keeps its entries and gets the other's counts by
+  // source position.
+  const aIsFiner = entryCount(a) >= entryCount(b)
+  const fine = aIsFiner ? a : structuredClone(b)
+  addCounts(fine, countsByPosition(aIsFiner ? b : a, fine))
+  return fine
+}
+
+function entryCount(cov) {
+  return [cov.s, cov.f, cov.b].flatMap((counts) => Object.values(counts).flat()).length
+}
+
+/** Add `lookup(kind, id, arm)` to every statement, function and branch arm. */
+function addCounts(cov, lookup) {
+  for (const id of Object.keys(cov.s)) cov.s[id] += lookup('s', id) ?? 0
+  for (const id of Object.keys(cov.f)) cov.f[id] += lookup('f', id) ?? 0
+  for (const id of Object.keys(cov.b)) {
+    cov.b[id] = cov.b[id].map((count, arm) => count + (lookup('b', id, arm) ?? 0))
+  }
+}
+
+/**
+ * Lookup of the counts in `other` for the entries of `target`. An entry gets a
+ * count only when a statement or branch arm of `other` starts at the same
+ * position. The minifier joins statements, so this counts too little rather
+ * than taking code for run that only sits inside a larger executed statement.
+ */
+function countsByPosition(other, target) {
+  const functionCounts = matchFunctions(other, target)
+  const counts = new Map()
+  const add = (loc, count) => {
+    if (!loc?.start?.line) return
+    const at = offset(loc.start)
+    counts.set(at, Math.min(count, counts.get(at) ?? Infinity))
+  }
+  for (const [id, count] of Object.entries(other.s)) add(other.statementMap[id], count)
+  for (const [id, arms] of Object.entries(other.b)) {
+    arms.forEach((count, arm) => add(other.branchMap[id].locations[arm], count))
+  }
+  const starts = Object.values(target.statementMap)
+    .map((loc) => offset(loc.start))
+    .sort((x, y) => x - y)
+
+  return (kind, id, arm) => {
+    if (kind === 'f') return functionCounts.get(id)
+    if (kind === 's') return counts.get(offset(target.statementMap[id].start))
+    const { type, locations } = target.branchMap[id]
+    const loc = locations[arm]
+    // An `if` without `else` has an arm without a location.
+    if (!loc?.start?.line) return 0
+    const from = offset(loc.start)
+    // The first arm of an `if` is located at the whole `if`, whose start says
+    // nothing about the arm.
+    if (!(type === 'if' && arm === 0) && counts.has(from)) return counts.get(from)
+    // Otherwise the first statement in the arm stands for it.
+    const elseArm = arm === 0 && type === 'if' ? locations[1] : undefined
+    const to = elseArm?.start?.line ? offset(elseArm.start) - 1 : offset(loc.end)
+    const first = starts.find((at) => from < at && at <= to)
+    return first === undefined ? 0 : counts.get(first)
+  }
+}
+
+/** Pair the functions declared on the same line, nearest columns first. */
+function matchFunctions(other, target) {
+  const pairs = Object.keys(target.f).flatMap((id) => {
+    const { line, column } = target.fnMap[id].decl.start
+    return Object.keys(other.f)
+      .filter((otherId) => other.fnMap[otherId].decl.start.line === line)
+      .map((otherId) => ({
+        id,
+        otherId,
+        distance: Math.abs(other.fnMap[otherId].decl.start.column - column),
+      }))
+  })
+  pairs.sort((x, y) => x.distance - y.distance)
+  const counts = new Map()
+  const used = new Set()
+  for (const { id, otherId } of pairs) {
+    if (counts.has(id) || used.has(otherId)) continue
+    counts.set(id, other.f[otherId])
+    used.add(otherId)
+  }
+  return counts
+}
+
+/** Sortable position. Istanbul writes the end of a line as column null. */
+function offset({ line, column }) {
+  return line * 1e6 + (column ?? 1e6 - 1)
 }
 
 // ---------------------------------------------------------------------------
@@ -545,8 +646,7 @@ function buildHtmlReport(mergedData, summary, baseline) {
       const stmtTotal = Object.keys(cov.s).length
       const stmtCovered = Object.values(cov.s).filter((c) => c > 0).length
       const pct = stmtTotal === 0 ? 'N/A' : `${Math.round((stmtCovered / stmtTotal) * 100)}%`
-      const relPath = file.replace(repoRoot, '').replace(/^[\\/]/, '')
-      return `<tr><td>${escapeHtml(relPath)}</td><td>${pct} (${stmtCovered}/${stmtTotal})</td></tr>`
+      return `<tr><td>${escapeHtml(file)}</td><td>${pct} (${stmtCovered}/${stmtTotal})</td></tr>`
     })
     .join('\n')
 
@@ -614,7 +714,7 @@ async function main() {
 
   // Only merge Istanbul coverage-final.json files
   const finalFiles = coverageFiles.filter((f) => f.endsWith('coverage-final.json'))
-  const mergedData = mergeCoverageFinal(finalFiles)
+  const mergedData = mergeReports(readReports(finalFiles))
   const fileCount = Object.keys(mergedData).length
 
   if (fileCount === 0) {
@@ -671,4 +771,4 @@ if (invokedDirectly) {
 }
 
 // Exported for unit tests in aggregate.test.mjs.
-export { synthesiseOverall, resolveOverall, buildBadgeJson, buildMarkdownTable, computeStats, BUCKETS }
+export { mergeReports, synthesiseOverall, resolveOverall, buildBadgeJson, buildMarkdownTable, computeStats, BUCKETS }

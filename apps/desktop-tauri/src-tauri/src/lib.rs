@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri_plugin_dialog::DialogExt;
 
+mod updates;
+
 /// In-process allowlist of paths the user has explicitly opened (via the
 /// native file dialog or directory listing). The webview cannot ask Rust to
 /// read paths that have not been registered here.
@@ -254,6 +256,20 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_store::Builder::default().build())
+        .plugin(
+            tauri_plugin_updater::Builder::new()
+                .default_version_comparator(|current, release| {
+                    updates::is_update(&current, &release.version)
+                })
+                .build(),
+        )
+        .setup(|app| {
+            // Only an app installed from a bundle can be replaced by a newer one.
+            if !tauri::is_dev() && tauri::utils::platform::bundle_type().is_some() {
+                tauri::async_runtime::spawn(updates::offer_update(app.handle().clone()));
+            }
+            Ok(())
+        })
         .manage(AllowedPaths::default())
         .invoke_handler(tauri::generate_handler![
             register_opened_path,

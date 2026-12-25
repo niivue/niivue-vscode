@@ -1,5 +1,5 @@
 import { gzipSync } from 'node:zlib'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   buildImageMessageBodies,
   ensureMhaTransform,
@@ -11,6 +11,8 @@ import {
   imageBaseName,
   isDicomData,
   isImageType,
+  setVoxelSizeAndOrigin,
+  voxelSize,
   isMeshLayerType,
   isMhaName,
   rawHeaderMHA,
@@ -386,6 +388,16 @@ describe('getNames', () => {
     expect(getNames([nv])).toEqual(['my scan.nii.gz'])
   })
 
+  it('keeps a name that is not valid percent-encoding', () => {
+    const nv = makeNv([makeVol('50%_mask.nii')])
+    expect(getNames([nv, nv])).toEqual(['50%_mask.nii', '50%_mask.nii'])
+  })
+
+  it('names a DICOM folder that is still loading, also with a % in a file name', () => {
+    const folder = { ...makeNv(), uri: ['50%_dose.dcm', 'slice.dcm'] }
+    expect(getNames([folder])).toEqual(['50%_dose.dcm,slice.dcm'])
+  })
+
   it('on duplicate volume names, uses last overlay name to disambiguate', () => {
     const nv1 = makeNv([makeVol('subj.nii.gz')])
     const nv2 = makeNv([makeVol('subj.nii.gz'), makeVol('lesion-overlay.nii.gz')])
@@ -667,5 +679,79 @@ describe('rawHeaderMHA orientation and types', () => {
   it('writes an identity TransformMatrix and refuses unsupported type names', () => {
     expect(new TextDecoder().decode(rawHeaderMHA('4 4 4 short')!)).toContain('TransformMatrix = 1 0 0 0 1 0 0 0 1')
     expect(rawHeaderMHA('4 4 4 uint8')).toBeNull()
+  })
+})
+
+describe('setVoxelSizeAndOrigin', () => {
+  const makeNv = (affines: number[][][]) =>
+    ({
+      volumes: affines,
+      getVolumeAffine: (i: number) => affines[i].map((row) => [...row]),
+      setVolumeAffine: vi.fn(async (i: number, affine: number[][]) => {
+        affines[i] = affine
+      }),
+    }) as any
+
+  // 2 x 3 x 4 mm; the first two axes swapped, one of them flipped.
+  const swapped = [
+    [0, 3, 0, 10],
+    [-2, 0, 0, 20],
+    [0, 0, 4, 30],
+    [0, 0, 0, 1],
+  ]
+  const expected = [
+    [0, 0.5, 0, -5],
+    [-1, 0, 0, 0],
+    [0, 0, 2, 7],
+    [0, 0, 0, 1],
+  ]
+  const expectAffine = (actual: number[][], wanted: number[][]) =>
+    actual.flat().forEach((v, i) => expect(v).toBeCloseTo(wanted.flat()[i], 10))
+
+  it('sets the voxel size and origin, keeping the orientation', async () => {
+    const affines = [swapped]
+    await setVoxelSizeAndOrigin(makeNv(affines), [1, 0.5, 2], [-5, 0, 7])
+    expectAffine(affines[0], expected)
+    expect(voxelSize(affines[0])).toEqual([1, 0.5, 2])
+  })
+
+  it('keeps an overlay with another grid on the same place of the image', async () => {
+    // Covers 2 x 2 x 2 voxels of the image per voxel and starts at its voxel (1, 1, 1).
+    const coarse = [
+      [0, 6, 0, 13],
+      [-4, 0, 0, 18],
+      [0, 0, 8, 34],
+      [0, 0, 0, 1],
+    ]
+    const affines = [swapped, coarse, swapped]
+    await setVoxelSizeAndOrigin(makeNv(affines), [1, 0.5, 2], [-5, 0, 7])
+    expectAffine(affines[1], [
+      [0, 1, 0, -4.5],
+      [-2, 0, 0, -1],
+      [0, 0, 4, 9],
+      [0, 0, 0, 1],
+    ])
+    expectAffine(affines[2], expected)
+  })
+
+  it('does nothing for a tile without volumes', async () => {
+    await setVoxelSizeAndOrigin(makeNv([]), [1, 1, 1], [0, 0, 0])
+  })
+
+  it('changes only the given volumes', async () => {
+    const affines = [swapped, swapped]
+    await setVoxelSizeAndOrigin(makeNv(affines), [1, 0.5, 2], [-5, 0, 7], [1])
+    expect(affines[0]).toBe(swapped)
+    expectAffine(affines[1], expected)
+  })
+
+  it.each([
+    [[0, 1, 1], [0, 0, 0]],
+    [[NaN, 1, 1], [0, 0, 0]],
+    [[1, 1, 1], [NaN, 0, 0]],
+  ])('ignores size %j with origin %j', async (size, origin) => {
+    const nv = makeNv([[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]])
+    await setVoxelSizeAndOrigin(nv, size, origin)
+    expect(nv.setVolumeAffine).not.toHaveBeenCalled()
   })
 })

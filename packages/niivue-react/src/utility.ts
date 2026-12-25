@@ -2,20 +2,29 @@ import NiiVue from '@niivue/niivue'
 import type { NVImage, NVConnectomeOptions } from '@niivue/niivue'
 import { isNiftiName, NIFTI_PEEK_BYTES, niftiTooLargeWarning } from './nifti'
 
+/** `name` percent-decoded, or as it is when it is not valid percent-encoding (`50%.nii`). */
+export function decodeName(name: string): string {
+  try {
+    return decodeURIComponent(name)
+  } catch {
+    return String(name) // a DICOM folder has a list of names
+  }
+}
+
 // This function computes the display names for each NiiVue instance in the array
 // It handles duplicate names by using overlay or layer names of the last item
 export function getNames(nvArray: NiiVue[]) {
   // Get base names (first volume or mesh)
   const baseNames = nvArray.map((item) => {
     if (item.volumes.length > 0) {
-      return decodeURIComponent(item.volumes[0].name)
+      return decodeName(item.volumes[0].name)
     }
     if (item.meshes.length > 0) {
       // v1: NVMesh.name is optional; fall back to '' for a freshly created mesh.
-      return decodeURIComponent(item.meshes[0].name ?? '')
+      return decodeName(item.meshes[0].name ?? '')
     }
     if ((item as any).uri) {
-      return decodeURIComponent((item as any).uri)
+      return decodeName((item as any).uri)
     }
     return ''
   })
@@ -37,7 +46,7 @@ export function getNames(nvArray: NiiVue[]) {
 
     // For volumes with duplicates: use last overlay if available
     if (item.volumes.length > 1) {
-      return decodeURIComponent(item.volumes[item.volumes.length - 1].name)
+      return decodeName(item.volumes[item.volumes.length - 1].name)
     }
     if (item.volumes.length > 0) {
       return baseName
@@ -49,7 +58,7 @@ export function getNames(nvArray: NiiVue[]) {
       if (mesh.layers && mesh.layers.length > 0) {
         const lastLayer = mesh.layers[mesh.layers.length - 1]
         if (lastLayer.name) {
-          return decodeURIComponent(lastLayer.name)
+          return decodeName(lastLayer.name)
         }
       }
       return baseName
@@ -316,12 +325,7 @@ const EXPORT_NAME_EXTENSION =
  * name without directories or image extension. '' when nothing is left.
  */
 export function imageBaseName(name: unknown): string {
-  let text = String(name ?? '')
-  try {
-    text = decodeURIComponent(text)
-  } catch {
-    // Not valid percent-encoding; keep the name as it is.
-  }
+  const text = decodeName(String(name ?? ''))
   return (text.split(/[/\\]/).pop() ?? '').replace(EXPORT_NAME_EXTENSION, '')
 }
 
@@ -604,6 +608,46 @@ export function getImageMetadata(vol?: NVImage): ImageMetadata | Record<string, 
     dx: h.pixDims[1],
     dy: h.pixDims[2],
     dz: h.pixDims[3],
+  }
+}
+
+/** The voxel size as shown: the lengths of the affine's columns. */
+export function voxelSize(affine: number[][]): number[] {
+  return [0, 1, 2].map((col) =>
+    Number(Math.hypot(affine[0][col], affine[1][col], affine[2][col]).toPrecision(6)),
+  )
+}
+
+/**
+ * Give the first of `volumes` this voxel size and origin, keeping its orientation.
+ * The others stay where they are relative to it.
+ */
+export async function setVoxelSizeAndOrigin(
+  nv: NiiVue,
+  size: number[],
+  origin: number[],
+  volumes = nv.volumes.map((_, i) => i),
+) {
+  if (volumes.length === 0) return
+  if (!size.every((s) => s > 0) || !origin.every(Number.isFinite)) return
+  const affines = volumes.map((i) => nv.getVolumeAffine(i))
+  const [a, b, c, start] = [0, 1, 2, 3].map((col) => affines[0].slice(0, 3).map((row) => row[col]))
+  const cross = (u: number[], v: number[]) =>
+    [0, 1, 2].map((i) => u[(i + 1) % 3] * v[(i + 2) % 3] - u[(i + 2) % 3] * v[(i + 1) % 3])
+  const dot = (u: number[], v: number[]) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2]
+  const inverse = [cross(b, c), cross(c, a), cross(a, b)]
+  const determinant = dot(a, inverse[0])
+  const axes = [a, b, c].map((axis, i) => axis.map((v) => (v * size[i]) / Math.hypot(...axis)))
+  // From the first volume's old axes to its new ones.
+  const move = (v: number[]) => {
+    const voxel = inverse.map((row) => dot(row, v) / determinant)
+    return [0, 1, 2].map((i) => dot(voxel, axes.map((axis) => axis[i])))
+  }
+  for (const [n, affine] of affines.entries()) {
+    const columns = [0, 1, 2].map((col) => move(affine.slice(0, 3).map((row) => row[col])))
+    columns.push(move(start.map((s, i) => affine[i][3] - s)).map((v, i) => v + origin[i]))
+    const rows = [0, 1, 2].map((row) => columns.map((column) => column[row]))
+    await nv.setVolumeAffine(volumes[n], [...rows, [0, 0, 0, 1]])
   }
 }
 

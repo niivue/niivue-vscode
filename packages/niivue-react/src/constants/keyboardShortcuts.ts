@@ -13,8 +13,8 @@ export interface KeyboardShortcut {
 }
 
 /**
- * NiiVue's built-in default keys. NiiVue's own listener is removed after attach
- * (see removeBuiltinKeyHandler), so the app handles these with the same mapping.
+ * NiiVue's built-in default keys. They are off in NiiVue
+ * (isKeyboardShortcutEnabled), so the app handles these with the same mapping.
  */
 export const NIIVUE_CORE_SHORTCUTS: Record<string, KeyboardShortcut> = {
   CYCLE_VIEW_MODE: {

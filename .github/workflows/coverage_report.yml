@@ -6,17 +6,12 @@
 #   - Never runs PR code. Only consumes the coverage-publish artifact CI
 #     uploaded (a static directory of HTML + JSON files) and deploys it.
 #
-# Fork-PR policy: auto-publish for everyone, including forks.
-#   The coverage report is a passive, generated artifact (Istanbul HTML + a
-#   markdown table). Unlike the PWA preview — which deploys a runnable SPA
-#   on the same origin as the rest of niivue.github.io and could in principle
-#   embed attacker scripts — the coverage report has bounded HTML rendered
-#   by istanbul-lib-report from structured numeric inputs, so we accept the
-#   smaller risk in exchange for letting fork contributors see their coverage
-#   delta automatically.
+# Fork-PR policy: a maintainer publishes by hand (workflow_dispatch).
+#   The artifact comes from a CI run that executed the PR's code, so its HTML
+#   is untrusted, and it is served from the same origin as the production PWA.
+#   A dispatch can only write to coverage/pr-N of the PR number entered.
 #
-#   workflow_dispatch is still provided as a recovery path (re-publish after
-#   a failed deploy, or republish a stale fork PR after fixes).
+#   workflow_dispatch also re-publishes after a failed deploy.
 
 name: Coverage Report
 
@@ -44,13 +39,12 @@ concurrency:
 
 jobs:
   publish:
-    # Auto-publish for every successful CI run (push to main, same-repo PR,
-    # fork PR, or maintainer workflow_dispatch) — see the file header for the
-    # asymmetry vs. deploy_pwa_preview.yml. workflow_dispatch is always
-    # allowed (only maintainers can dispatch).
+    # Auto-publish for successful CI runs of this repository's own branches;
+    # fork PRs need a maintainer's workflow_dispatch (see the file header).
     if: |
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
        (github.event.workflow_run.event == 'workflow_dispatch' ||
         github.event.workflow_run.event == 'push' ||
         github.event.workflow_run.event == 'pull_request'))
@@ -133,6 +127,9 @@ jobs:
         id: meta
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DISPATCH_PR: ${{ inputs.pr_number }}
+          RUN_EVENT: ${{ github.event.workflow_run.event }}
+          RUN_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
           meta_file=coverage-publish/coverage-meta.json
@@ -140,7 +137,6 @@ jobs:
             echo "::error::artifact missing coverage-meta.json"
             exit 1
           fi
-          event=$(jq -r '.event' "$meta_file")
           dest=$(jq -r '.dest' "$meta_file")
           pr_number=$(jq -r '.pr_number // ""' "$meta_file")
           pr_head_sha=$(jq -r '.pr_head_sha // ""' "$meta_file")
@@ -150,6 +146,21 @@ jobs:
           if ! [[ "$dest" =~ ^coverage/(main|pr-[0-9]+)$ ]]; then
             echo "::error::invalid dest path '$dest'"
             exit 1
+          fi
+
+          # The artifact must not name another target: a PR writes only to its
+          # own folder, a dispatch only to that of the PR entered. The run knows
+          # its PR by the head SHA only, which the API check below ties to a PR.
+          pr="${DISPATCH_PR:-$pr_number}"
+          if [ -n "$DISPATCH_PR" ] || [ "$RUN_EVENT" = "pull_request" ]; then
+            if [ "$pr_number" != "$pr" ] || [ "$dest" != "coverage/pr-$pr" ]; then
+              echo "::error::artifact names '$dest' and PR '$pr_number', expected PR '$pr'"
+              exit 1
+            fi
+            if [ -n "$RUN_HEAD_SHA" ] && [ "$pr_head_sha" != "$RUN_HEAD_SHA" ]; then
+              echo "::error::artifact is for commit '$pr_head_sha', the run for '$RUN_HEAD_SHA'"
+              exit 1
+            fi
           fi
 
           # PR-context validation
@@ -180,7 +191,6 @@ jobs:
           fi
 
           {
-            echo "event=$event"
             echo "dest=$dest"
             echo "pr_number=$pr_number"
             echo "pr_author=$pr_author"

@@ -19,7 +19,7 @@ import {
 import { useImmediateSignalEffect } from '../hooks/useImmediateSignalEffect'
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts'
 import { captureScreenshot } from '../screenshot'
-import { getImageMetadata, imageBaseName } from '../utility'
+import { getImageMetadata, imageBaseName, setVoxelSizeAndOrigin } from '../utility'
 import { AboutDialog } from './AboutDialog'
 import { CiteDialog } from './CiteDialog'
 import { AppInfo, AppProps, SelectionMode } from './AppProps'
@@ -60,7 +60,6 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
   const selectMultiple = useSignal(false)
 
   // Computed
-  const isOverlay = computed(() => nvArraySelected.value[0]?.volumes?.length > 1)
   const multipleVolumes = computed(() => nvArray.value.length > 1)
   const nvArraySelected = computed(() =>
     selectionMode.value != SelectionMode.NONE && selection.value.length > 0
@@ -141,26 +140,13 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
     location.reload()
   }
 
-  const setVoxelSize1AndOrigin0 = () => {
-    nvArraySelected.value.forEach((nv) => {
-      nv.volumes.forEach((vol: any) => {
-        vol.hdr.pixDims[1] = 1
-        vol.hdr.pixDims[2] = 1
-        vol.hdr.pixDims[3] = 1
-        vol.hdr.qoffset_x = 0
-        vol.hdr.qoffset_y = 0
-        vol.hdr.qoffset_z = 0
-        vol.calculateRAS()
-      })
-    })
+  const setVoxelSize1AndOrigin0 = async () => {
+    await Promise.all(
+      nvArraySelected.value.flatMap((nv) =>
+        nv.volumes.map((_, i) => setVoxelSizeAndOrigin(nv, [1, 1, 1], [0, 0, 0], [i])),
+      ),
+    )
     nvArray.value = [...nvArray.value]
-  }
-
-  const overlayButtonOnClick = () => {
-    if (isVolume.value)
-      if (!isOverlay.value) addOverlay()
-      else replaceLastVolume()
-    else addMeshOverlay()
   }
 
   const getTargetIndex = () => {
@@ -170,6 +156,19 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
     }
     // Otherwise use the last selected canvas
     return selection.value[selection.value.length - 1]
+  }
+
+  // The Overlay menu shows the entries for, and acts on, this one tile. Not a
+  // computed: loading changes the tile in place, which would not notify the ones below.
+  const getOverlayTarget = () => nvArray.value[getTargetIndex()]
+  const targetHasVolume = computed(() => getOverlayTarget()?.volumes?.length > 0)
+  const targetHasMesh = computed(() => getOverlayTarget()?.meshes?.length > 0)
+  const isOverlay = computed(() => getOverlayTarget()?.volumes?.length > 1)
+
+  const overlayButtonOnClick = () => {
+    if (isOverlay.value) replaceLastVolume()
+    else if (targetHasVolume.value) addOverlay()
+    else addMeshOverlay()
   }
 
   const addOverlay = () => {
@@ -184,24 +183,14 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
     addOverlayEvent(getTargetIndex(), 'addMeshCurvature')
   }
 
-  const replaceLastVolume = async () => {
-    if (isVolume.value) {
-      const nv = nvArraySelected.value[nvArraySelected.value.length - 1]
-      // v1: removeVolumeByIndex is gone - drop on the model, then refresh GL.
-      nv.model.removeVolume(nv.volumes.length - 1)
-      syncMrsiSignals(nv)
-      await nv.updateGLVolume()
-      addOverlayEvent(getTargetIndex(), 'overlay')
-    } else {
-      addOverlayEvent(getTargetIndex(), 'replaceMeshOverlay')
-    }
+  const replaceLastVolume = () => {
+    addOverlayEvent(getTargetIndex(), 'replaceOverlay')
   }
 
   const removeLastVolume = async () => {
-    const nv = nvArraySelected.value[0]
-    nv.model.removeVolume(nv.volumes.length - 1)
+    const nv = getOverlayTarget()
+    await nv.removeVolume(nv.volumes.length - 1)
     syncMrsiSignals(nv)
-    await nv.updateGLVolume()
     nvArray.value = [...nvArray.value]
   }
 
@@ -250,7 +239,9 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
   }
 
   const openColorScaleLastOverlay = () => {
-    selectedOverlayNumber.value = nOverlays.value - (isMesh.value ? 1 : 0)
+    const layer = nOverlays.value - (isVolume.value ? 0 : 1)
+    if (layer < 0) return
+    selectedOverlayNumber.value = layer
     overlayMenu.value = true
   }
 
@@ -745,7 +736,8 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
       key: 'overlay',
       type: 'menu',
       label: 'Overlay',
-      visible: !!settings.value.menuItems?.overlay && isVolumeOrMesh.value,
+      visible:
+        !!settings.value.menuItems?.overlay && (targetHasVolume.value || targetHasMesh.value),
       // The overlay shortcut adds the first overlay, then replaces the last one
       // (meshes: adds a mesh overlay); its hint sits on that entry.
       children: (
@@ -753,17 +745,17 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
           <MenuEntry
             label="Add"
             onClick={addOverlay}
-            visible={isVolume}
+            visible={targetHasVolume}
             shortcut={isOverlay.value ? undefined : formatShortcut(UI_SHORTCUTS.ADD_OVERLAY)}
           />
           <MenuEntry
             label="MeshOverlay"
             onClick={addMeshOverlay}
-            visible={isMesh}
-            shortcut={isVolume.value ? undefined : formatShortcut(UI_SHORTCUTS.ADD_OVERLAY)}
+            visible={targetHasMesh}
+            shortcut={targetHasVolume.value ? undefined : formatShortcut(UI_SHORTCUTS.ADD_OVERLAY)}
           />
-          <MenuEntry label="Curvature" onClick={addCurvature} visible={isMesh} />
-          <MenuEntry label="ImageOverlay" onClick={addOverlay} visible={isMesh} />
+          <MenuEntry label="Curvature" onClick={addCurvature} visible={targetHasMesh} />
+          <MenuEntry label="ImageOverlay" onClick={addOverlay} visible={targetHasMesh} />
           <MenuEntry
             label="Replace"
             onClick={replaceLastVolume}

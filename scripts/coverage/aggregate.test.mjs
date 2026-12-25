@@ -2,7 +2,8 @@
 /**
  * scripts/coverage/aggregate.test.mjs
  *
- * Unit tests for the overall + delta synthesis in aggregate.mjs.
+ * Unit tests for the report merge and the overall + delta synthesis in
+ * aggregate.mjs.
  *
  * Runs standalone with `node`: no Vitest, no test runner — just node:assert
  * with a tiny `test` shim. The aggregator is a one-off CI script with no
@@ -16,7 +17,14 @@
  * BUCKETS additions or removals.
  */
 import assert from 'node:assert/strict'
-import { synthesiseOverall, resolveOverall, buildBadgeJson, BUCKETS } from './aggregate.mjs'
+import {
+  mergeReports,
+  synthesiseOverall,
+  resolveOverall,
+  buildBadgeJson,
+  computeStats,
+  BUCKETS,
+} from './aggregate.mjs'
 
 // The bucket-agnostic fixtures below assume BUCKETS has at least 2 entries
 // (one to mark "measured this run", at least one more to receive "filled
@@ -230,6 +238,145 @@ test('badge falls back to bare overall when no baseline counts available', () =>
   const baseline = legacySummary({}, 33.8)
   const badge = buildBadgeJson(summary, baseline)
   assert.equal(badge.message, '84.3%')
+})
+
+console.log('\nmergeReports')
+
+const range = (l1, c1, l2, c2) => ({
+  start: { line: l1, column: c1 },
+  end: { line: l2, column: c2 },
+})
+const fn = (l1, c1, l2, c2) => ({ decl: range(l1, c1, l1, c1 + 1), loc: range(l1, c1, l2, c2) })
+
+// 1 const a = () => {
+// 2   one()
+// 3   two()
+// 4 }
+// 5 const b = () => {
+// 6   if (x) three()
+// 7 }
+const unitFile = () => ({
+  statementMap: {
+    0: range(2, 2, 2, null),
+    1: range(3, 2, 3, null),
+    2: range(6, 2, 6, null),
+    3: range(6, 9, 6, null),
+  },
+  fnMap: { 0: fn(1, 10, 4, 1), 1: fn(5, 10, 7, 1) },
+  branchMap: { 0: { type: 'if', locations: [range(6, 2, 6, null), { start: {}, end: {} }] } },
+  s: { 0: 0, 1: 0, 2: 1, 3: 0 },
+  f: { 0: 0, 1: 1 },
+  b: { 0: [0, 1] },
+})
+// The minified bundle joins one() and two() into one statement, and the `if`
+// into an expression whose right side is a branch.
+const e2eFile = () => ({
+  statementMap: { 0: range(2, 2, 3, 7), 1: range(6, 2, 6, 16) },
+  fnMap: { 0: fn(1, 11, 4, 1), 1: fn(5, 11, 7, 1) },
+  branchMap: { 0: { locations: [range(6, 9, 6, 16)] } },
+  s: { 0: 4, 1: 2 },
+  f: { 0: 4, 1: 2 },
+  b: { 0: [0] },
+})
+
+for (const [os, root, sep] of [
+  ['POSIX', '/repo', '/'],
+  ['Windows', 'C:\\repo', '\\'],
+]) {
+  test(`a file in the unit and the e2e report counts once (${os} paths)`, () => {
+    const absolute = [root, 'apps', 'pwa', 'src', 'x.ts'].join(sep)
+    const unit = { [absolute]: unitFile() }
+    const e2e = { 'apps/pwa/src/x.ts': e2eFile() }
+    for (const reports of [[unit, e2e], [e2e, unit]]) {
+      const merged = mergeReports(reports, root)
+      assert.deepEqual(Object.keys(merged), ['apps/pwa/src/x.ts'])
+      const { counts } = computeStats(merged)
+      assert.deepEqual(counts.statements, { covered: 2, total: 4 })
+      assert.deepEqual(counts.lines, { covered: 2, total: 3 })
+      assert.deepEqual(counts.functions, { covered: 2, total: 2 })
+      assert.deepEqual(counts.branches, { covered: 1, total: 2 })
+    }
+  })
+}
+
+test('code the e2e report does not show as run gets no count', () => {
+  // 1 const f = (x) => (y) => {
+  // 2   if (x) {
+  // 3     a()
+  // 4   } else {
+  // 5     b()
+  // 6   }
+  // 7   if (DEV) c()
+  // 8 }
+  const unit = {
+    statementMap: {
+      0: range(2, 2, 6, null),
+      1: range(3, 4, 3, null),
+      2: range(5, 4, 5, null),
+      3: range(7, 11, 7, null),
+    },
+    fnMap: { 0: fn(1, 10, 8, 1), 1: fn(1, 17, 8, 1) },
+    branchMap: { 0: { type: 'if', locations: [range(2, 2, 6, null), range(4, 9, 6, null)] } },
+    s: { 0: 0, 1: 0, 2: 0, 3: 0 },
+    f: { 0: 0, 1: 0 },
+    b: { 0: [0, 0] },
+  }
+  // Minified to `x ? a() : b()`; the DEV line is dropped, one function is left.
+  const e2e = {
+    statementMap: { 0: range(2, 2, 5, 7) },
+    fnMap: { 0: fn(1, 10, 8, 1) },
+    branchMap: { 0: { locations: [range(3, 4, 3, 7), range(5, 4, 5, 7)] } },
+    s: { 0: 3 },
+    f: { 0: 3 },
+    b: { 0: [3, 0] },
+  }
+  const key = 'apps/pwa/src/x.ts'
+  const merged = mergeReports([{ [key]: e2e }, { [key]: unit }])[key]
+  assert.deepEqual(merged.s, { 0: 3, 1: 3, 2: 0, 3: 0 })
+  assert.deepEqual(merged.b, { 0: [3, 0] })
+  assert.deepEqual(merged.f, { 0: 3, 1: 0 })
+})
+
+test('a guard that never returned stays uncovered', () => {
+  // 1 if (x) return
+  // 2 a()
+  const unit = {
+    statementMap: { 0: range(1, 0, 1, null), 1: range(1, 7, 1, null), 2: range(2, 0, 2, null) },
+    fnMap: {},
+    branchMap: { 0: { type: 'if', locations: [range(1, 0, 1, null), { start: {}, end: {} }] } },
+    s: { 0: 1, 1: 0, 2: 1 },
+    f: {},
+    b: { 0: [0, 1] },
+  }
+  // Minified to `x || a()`.
+  const e2e = {
+    statementMap: { 0: range(1, 0, 2, 3) },
+    fnMap: {},
+    branchMap: { 0: { locations: [range(1, 4, 1, 5), range(2, 0, 2, 3)] } },
+    s: { 0: 3 },
+    f: {},
+    b: { 0: [3, 3] },
+  }
+  const key = 'apps/pwa/src/x.ts'
+  const merged = mergeReports([{ [key]: unit }, { [key]: e2e }])[key]
+  assert.deepEqual(merged.s, { 0: 4, 1: 0, 2: 4 })
+  assert.deepEqual(merged.b, { 0: [0, 1] })
+})
+
+test('the drive letter may differ in case', () => {
+  const report = { 'c:\\repo\\apps\\pwa\\src\\x.ts': unitFile() }
+  assert.deepEqual(Object.keys(mergeReports([report], 'C:\\repo')), ['apps/pwa/src/x.ts'])
+})
+
+test('reports with the same entries add up by id', () => {
+  const key = 'packages/niivue-react/src/x.ts'
+  const merged = mergeReports([{ [key]: unitFile() }, { [key]: unitFile() }])
+  assert.deepEqual(merged[key].s, { 0: 0, 1: 0, 2: 2, 3: 0 })
+  assert.deepEqual(merged[key].b, { 0: [0, 2] })
+})
+
+test('built assets are not counted', () => {
+  assert.deepEqual(mergeReports([{ 'localhost-4000/assets/index.css': e2eFile() }]), {})
 })
 
 console.log(`\n${passed} passed, ${failed} failed`)

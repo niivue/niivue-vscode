@@ -29,7 +29,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "dmg", "deb", "appimage"],
+    "targets": ["nsis", "app", "dmg", "deb", "appimage"],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -56,6 +56,13 @@
         "type": "embedBootstrapper",
         "silent": true
       }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": ["https://github.com/niivue/niivue-vscode/releases/latest/download/latest.json"],
+      "requireSignedVersion": true,
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDdGNEIxODNFNkM2N0E2QzgKUldUSXBtZHNQaGhMZi9hWmVxTHFlS2JMdThYenprV2dqRFQ1QWtyVmxJdmpzWTQ2RFFETlZDS0oK"
     }
   }
 }

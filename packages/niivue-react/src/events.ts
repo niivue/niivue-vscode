@@ -6,6 +6,7 @@ import { readyStateManager } from './readyState'
 import { NiiVueSettings } from './settings'
 import {
   buildImageMessageBodies,
+  decodeName,
   isImageType,
   isLabelFileName,
   isMeshLayerType,
@@ -21,24 +22,6 @@ import { fileNameOfUrl, loadableSource, mhaWithTransform } from './webviewResour
  * overlay message handlers (overlay / addMeshOverlay paths) call this so that
  * `waitForImageLoad` in tests works for all load types.
  */
-/**
- * Detach NiiVue's own window keydown listener.
- *
- * v1 still ships built-in hotkeys (`NVControlBase`'s handler binds to *window*,
- * not the canvas) and 'c' there advances `currentClipPlaneIndex` on the focused
- * instance. The app's useKeyboardShortcuts hook already advances it for every
- * selected canvas, so leaving both bound makes one press count twice - the
- * regression in niivue/niivue-vscode#224. The app is the single source of truth
- * for shortcuts, so NiiVue's listener comes off once attach has installed it.
- */
-export function removeBuiltinKeyHandler(nv: NiiVue): void {
-  const handler = (nv as unknown as { _eventListeners?: { keydown?: EventListener } })
-    ._eventListeners?.keydown
-  if (handler) {
-    window.removeEventListener('keydown', handler)
-  }
-}
-
 export function notifyImageLoaded() {
   const w = window as any
   w.__niivue = w.__niivue || {}
@@ -69,16 +52,28 @@ export async function handleMessage(message: any, appProps: AppProps) {
       }
       break
     case 'overlay':
+    case 'replaceOverlay':
       {
         const index = body.index >= 0 ? body.index : nvArray.value.length - 1
         if (index >= 0 && index < nvArray.value.length) {
           const target = nvArray.value[index]
+          const replaced =
+            type === 'replaceOverlay' && target.volumes.length > 1
+              ? target.volumes[target.volumes.length - 1]
+              : undefined
+          let isAdded = false
           try {
             await forEachOverlay(target, body, async (item) => {
               await addOverlay(target, item, settings.value)
+              isAdded = true
               syncMrsiSignals(target)
             })
           } finally {
+            const replacedIndex = replaced && isAdded ? target.volumes.indexOf(replaced) : -1
+            if (replacedIndex > 0) {
+              await target.removeVolume(replacedIndex)
+              syncMrsiSignals(target)
+            }
             nvArray.value = [...nvArray.value]
           }
         }
@@ -274,13 +269,7 @@ function overlayItems(body: any): any[] {
 
 /** The file name in a path or URL, for messages. */
 function displayName(uri: string): string {
-  let path = uri.split(/[?#]/)[0]
-  try {
-    path = decodeURIComponent(path)
-  } catch {
-    // Not valid percent-encoding; keep the name as it is.
-  }
-  return path.split(/[/\\]/).pop() ?? ''
+  return decodeName(uri.split(/[?#]/)[0]).split(/[/\\]/).pop() ?? ''
 }
 
 function overlayErrorPrefix(uri: string | string[]): string {
@@ -304,6 +293,7 @@ async function forEachOverlay(nv: ExtendedNiivue, body: any, add: (item: any) =>
   for (const item of overlayItems(body)) {
     clearOverlayErrors(nv, [item.uri])
     try {
+      if (item.loadError) throw new Error(item.loadError)
       await add(item)
       notifyImageLoaded()
     } catch (error) {
@@ -346,12 +336,8 @@ async function addMeshOverlay(nv: NiiVue, item: any, type: string, settings: Nii
     colormap: a.colormap,
     calMin: a.calMin,
     calMax: a.calMax,
+    isColorbarVisible: type !== 'addMeshCurvature',
   })
-
-  const layerNumber = nv.meshes[0].layers.length - 1
-  if (type === 'addMeshCurvature') {
-    await nv.setMeshLayerProperty(0, layerNumber, { isColorbarVisible: false })
-  }
 }
 
 /** Surface data as a File, from its bytes or else its URL. */
@@ -634,11 +620,8 @@ function growNvArrayBy(nvArray: Signal<NiiVue[]>, n: number) {
       isDragDropEnabled: false, // handled by app (Volume component)
       // A tile is only created for an image that is on its way; errors cover it.
       placeholderText: 'Loading…',
-      // 'c' (cycle clip plane) and 'v' (cycle view mode) are handled by the
-      // app's useKeyboardShortcuts hook, which broadcasts to every selected
-      // canvas. v1.0 still binds its own hotkeys to window during attach, so
-      // removeBuiltinKeyHandler takes that listener off once attached, leaving
-      // the app as the single source of truth. See niivue/niivue-vscode#224.
+      // NiiVue's hotkeys stay off, their default: useKeyboardShortcuts handles the
+      // keys for every selected canvas. See niivue/niivue-vscode#224.
     })
     nv.key = Math.random()
     nvArray.value = [...nvArray.value, nv]

@@ -1,6 +1,6 @@
 import { SLICE_TYPE } from '@niivue/niivue'
 import { signal } from '@preact/signals'
-import { cleanup, fireEvent, render, screen } from '@testing-library/preact'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AppProps, SelectionMode } from '../components/AppProps'
 import { Menu } from '../components/Menu'
@@ -201,6 +201,21 @@ describe('Menu effects', () => {
   })
 })
 
+describe('S opens the color scale of the last layer', () => {
+  const layer = { calMin: 0, calMax: 1, opacity: 1, colormap: 'gray' }
+  it.each([
+    ['nothing without an image', undefined, 0],
+    ['nothing for a surface without layers', { meshes: [{ layers: [] }] }, 0],
+    ['the image, also with a surface', { volumes: [layer], meshes: [{ layers: [] }] }, 1],
+  ])('%s', (_, content, boxes) => {
+    const nv = { ...makeKbNv(), colormapNames: () => ['Gray'], ...content }
+    const nvArray = signal(content ? [nv] : [])
+    const { container } = render(<Menu {...(makeKbProps({ nvArray }) as unknown as AppProps)} />)
+    pressKey('s')
+    return vi.waitFor(() => expect(container.querySelectorAll('select')).toHaveLength(boxes))
+  })
+})
+
 describe('Header menu', () => {
   it('lists Show Header, which opens the header of the selected image', async () => {
     const showModal = vi.fn()
@@ -266,5 +281,82 @@ describe('Top menu buttons', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Select options' }))
     expect(await screen.findByText('Select All')).toBeTruthy()
     expect(select.getAttribute('aria-pressed')).toBe('true')
+  })
+})
+
+describe('Overlay menu with several tiles', () => {
+  const volume = (name: string) => ({ name, hdr: {} })
+  const makeTile = (names: string[]) => {
+    const nv = {
+      ...makeKbNv(),
+      volumes: names.map(volume),
+      signals: [],
+      removeVolume: vi.fn(async (i: number) => {
+        nv.volumes.splice(i, 1)
+      }),
+    }
+    return nv
+  }
+  const renderTiles = (tiles: any[], selected?: number) => {
+    const settings = { ...makeKbProps().settings.value, menuItems: { overlay: true } }
+    const props = makeKbProps({ nvArray: signal(tiles), settings: signal(settings) })
+    render(<Menu {...(props as unknown as AppProps)} />)
+    if (selected !== undefined) {
+      fireEvent.click(screen.getByRole('button', { name: 'Select' }))
+      act(() => {
+        props.selection.value = [selected]
+      })
+    }
+    const button = screen.queryByTestId('menu-item-dropdown-Overlay')
+    if (button) fireEvent.click(button)
+    return props
+  }
+
+  afterEach(() => {
+    delete (globalThis as any).vscode
+  })
+
+  it('offers Replace and Remove for the last tile, which they act on', async () => {
+    renderTiles([makeTile(['a', 'a-overlay']), makeTile(['b'])])
+    expect(await screen.findByText('Add')).toBeTruthy()
+    expect(screen.queryByText('Replace')).toBeNull()
+    expect(screen.queryByText('Remove')).toBeNull()
+  })
+
+  it('follows what is loaded into the tile', () => {
+    const postMessage = vi.fn()
+    ;(globalThis as any).vscode = { postMessage }
+    const tile = makeTile([])
+    const props = renderTiles([tile])
+    const typeOnShortcut = (...names: string[]) => {
+      act(() => {
+        tile.volumes.push(...names.map(volume))
+        props.nvArray.value = [...props.nvArray.value]
+      })
+      fireEvent.keyDown(window, { key: 'l', ctrlKey: true })
+      return postMessage.mock.lastCall![0].body.type
+    }
+    expect(typeOnShortcut('a')).toBe('overlay')
+    expect(typeOnShortcut('a-overlay')).toBe('replaceOverlay')
+  })
+
+  it('removes the overlay of the tile the menu is shown for', async () => {
+    const tiles = [makeTile(['a', 'a-overlay']), makeTile(['b', 'b-overlay'])]
+    renderTiles(tiles)
+    fireEvent.click(await screen.findByText('Remove'))
+    expect(tiles.map((t) => t.volumes.map((v) => v.name))).toEqual([['a', 'a-overlay'], ['b']])
+  })
+
+  it('leaves the overlay in place until the host sends the new file', async () => {
+    const postMessage = vi.fn()
+    ;(globalThis as any).vscode = { postMessage }
+    const tiles = [makeTile(['a', 'a-overlay']), makeTile(['b'])]
+    renderTiles(tiles, 0)
+    fireEvent.click(await screen.findByText('Replace'))
+    expect(postMessage).toHaveBeenCalledWith({
+      type: 'addOverlay',
+      body: { type: 'replaceOverlay', index: 0 },
+    })
+    expect(tiles[0].volumes).toHaveLength(2)
   })
 })

@@ -20,11 +20,15 @@ vi.mock('@niivue/niivue', () => {
       return Promise.resolve()
     })
     addEventListener = vi.fn()
-    loadVolumes = vi.fn(() => Promise.resolve(undefined))
+    loadVolumes = vi.fn(async () => {
+      this.volumes.push({})
+    })
     setVolume = vi.fn(() => Promise.resolve(undefined))
     prepareVolume = vi.fn(async (vol: object) => ({ ...vol, colormap: 'freesurfer' }))
     loadMeshes = vi.fn(() => Promise.resolve(undefined))
-    addVolume = vi.fn(() => Promise.resolve(undefined))
+    addVolume = vi.fn(async () => {
+      this.volumes.push({})
+    })
     drawScene = vi.fn()
     createOnLocationChange = vi.fn()
   }
@@ -120,6 +124,13 @@ describe('NiiVueCanvas with webview resource URLs', () => {
     expect(mesh.url.name).toBe('lh.pial')
   })
 
+  it('shows an error when NiiVue adds nothing for a mesh', async () => {
+    const nv = mountWithBody({ uri: resource('broken.gii') })
+
+    await waitFor(() => expect(nv.loadError).toBe('The file could not be read'))
+    expect(nv.isLoaded).toBe(false)
+  })
+
   it('hands NiiVue a headerless .raw file with a header built from the entered size', async () => {
     HTMLDialogElement.prototype.showModal ??= function () {}
     HTMLDialogElement.prototype.close ??= function () {}
@@ -142,9 +153,6 @@ describe('NiiVueCanvas with webview resource URLs', () => {
   })
 
   it('adds the missing TransformMatrix to an MHD sent as bytes', async () => {
-    // Vitest 4's createObjectURL cannot read jsdom 30.1 Blobs (vitest-dev/vitest#11336).
-    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:paired')
-    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
     const nv = mountWithBody({
       uri: 'scan.mhd',
       data: Uint8Array.from(MHD_WITHOUT_TRANSFORM, (c) => c.charCodeAt(0)).buffer,
@@ -154,6 +162,7 @@ describe('NiiVueCanvas with webview resource URLs', () => {
     await waitFor(() => expect(nv.addVolume).toHaveBeenCalled())
     const [[options]] = nv.addVolume.mock.calls
     expect(await options.url.text()).toContain('TransformMatrix = 1 0 0 0 1 0 0 0 1')
+    expect(options.urlImageData.size).toBe(64)
   })
 
   it('shows an error instead of loading forever when the .raw dialog is dismissed', async () => {

@@ -5,9 +5,6 @@ viewers. This package is types-and-constants only - no runtime dependencies, no
 NiiVue, no framework. It is the shared vocabulary; adapters (e.g.
 `@niivue/react`) implement it.
 
-See [`VIEWER-HOST-PROTOCOL-PLAN.md`](../../VIEWER-HOST-PROTOCOL-PLAN.md) for the
-full design.
-
 ## What's here
 
 | Module           | Exports                                                        |
