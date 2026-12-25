@@ -2,26 +2,26 @@
   "shared-core": {
     "label": "Shared core (`packages/niivue-react`)",
     "stats": {
-      "statements": 68.6,
+      "statements": 68.8,
       "branches": 60.4,
-      "functions": 65.4,
-      "lines": 69.4
+      "functions": 65.6,
+      "lines": 69.6
     },
     "counts": {
       "statements": {
-        "covered": 2956,
+        "covered": 2962,
         "total": 4307
       },
       "branches": {
-        "covered": 1996,
+        "covered": 1999,
         "total": 3307
       },
       "functions": {
-        "covered": 773,
+        "covered": 775,
         "total": 1182
       },
       "lines": {
-        "covered": 2768,
+        "covered": 2774,
         "total": 3987
       }
     }
@@ -164,26 +164,26 @@
   "_overall": {
     "label": "Overall",
     "stats": {
-      "statements": 66.3,
+      "statements": 66.4,
       "branches": 59.2,
-      "functions": 63.7,
-      "lines": 66.8
+      "functions": 63.9,
+      "lines": 66.9
     },
     "counts": {
       "statements": {
-        "covered": 3542,
+        "covered": 3548,
         "total": 5342
       },
       "branches": {
-        "covered": 2320,
+        "covered": 2323,
         "total": 3921
       },
       "functions": {
-        "covered": 915,
+        "covered": 917,
         "total": 1436
       },
       "lines": {
-        "covered": 3330,
+        "covered": 3336,
         "total": 4984
       }
     }
