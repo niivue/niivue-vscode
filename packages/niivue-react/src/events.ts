@@ -70,16 +70,28 @@ export async function handleMessage(message: any, appProps: AppProps) {
       }
       break
     case 'overlay':
+    case 'replaceOverlay':
       {
         const index = body.index >= 0 ? body.index : nvArray.value.length - 1
         if (index >= 0 && index < nvArray.value.length) {
           const target = nvArray.value[index]
+          const replaced =
+            type === 'replaceOverlay' && target.volumes.length > 1
+              ? target.volumes[target.volumes.length - 1]
+              : undefined
+          let isAdded = false
           try {
             await forEachOverlay(target, body, async (item) => {
               await addOverlay(target, item, settings.value)
+              isAdded = true
               syncMrsiSignals(target)
             })
           } finally {
+            const replacedIndex = replaced && isAdded ? target.volumes.indexOf(replaced) : -1
+            if (replacedIndex > 0) {
+              await target.removeVolume(replacedIndex)
+              syncMrsiSignals(target)
+            }
             nvArray.value = [...nvArray.value]
           }
         }

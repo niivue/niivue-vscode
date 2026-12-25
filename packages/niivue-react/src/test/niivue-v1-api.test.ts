@@ -445,3 +445,44 @@ describe('(c) ExtendedNiivue v1 constructor options + no mouseMoveListener', () 
     expect((inst as any).mouseMoveListener).toBeUndefined()
   })
 })
+
+describe('replaceOverlay', () => {
+  function makeVolumeNv() {
+    const nv = {
+      ...makeMeshNv(),
+      meshes: [],
+      volumes: [{ name: 'base.nii' }, { name: 'old.nii' }],
+      addVolume: vi.fn(async ({ name }: { name: string }) => {
+        nv.volumes.push({ name })
+      }),
+      removeVolume: vi.fn(async (i: number) => {
+        nv.volumes.splice(i, 1)
+      }),
+    }
+    return nv
+  }
+  const message = (uri: string) => ({
+    type: 'replaceOverlay',
+    body: { index: 0, uri, data: new Uint8Array([1]).buffer, colormap: 'red' },
+  })
+
+  it('removes the last overlay once the new one is there', async () => {
+    const nv = makeVolumeNv()
+    await handleMessage(message('new.nii'), makeAppProps(nv))
+    expect(nv.volumes).toEqual([{ name: 'base.nii' }, { name: 'new.nii' }])
+  })
+
+  it('keeps the last overlay when the new one fails', async () => {
+    const nv = makeVolumeNv()
+    nv.addVolume.mockRejectedValue(new Error('bad file'))
+    await expect(handleMessage(message('new.nii'), makeAppProps(nv))).rejects.toThrow('bad file')
+    expect(nv.volumes).toEqual([{ name: 'base.nii' }, { name: 'old.nii' }])
+  })
+
+  it('never removes the image itself', async () => {
+    const nv = makeVolumeNv()
+    nv.volumes.pop()
+    await handleMessage(message('new.nii'), makeAppProps(nv))
+    expect(nv.volumes).toEqual([{ name: 'base.nii' }, { name: 'new.nii' }])
+  })
+})
