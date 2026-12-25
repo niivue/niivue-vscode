@@ -6,6 +6,7 @@ import {
   getMetadataString,
   getNames,
   getNumberOfPoints,
+  getSpatialUnit,
   graphmlToConnectome,
   imageBaseName,
   isDicomData,
@@ -146,6 +147,25 @@ describe('isDicomData', () => {
   })
 })
 
+describe('getSpatialUnit', () => {
+  // The low three bits hold the spatial unit, the others the time unit (8 = s).
+  it.each([
+    [1, 'm'],
+    [2, 'mm'],
+    [3, 'µm'],
+    [8 + 2, 'mm'],
+    [8 + 3, 'µm'],
+    [0, 'mm'],
+    [undefined, 'mm'],
+  ])('reads xyzt_units %s as %s', (xyzt_units, unit) => {
+    expect(getSpatialUnit({ hdr: { xyzt_units } } as any)).toBe(unit)
+  })
+
+  it('is mm without a volume', () => {
+    expect(getSpatialUnit(undefined)).toBe('mm')
+  })
+})
+
 describe('getMetadataString', () => {
   // v1: getMetadataString reads vol.hdr.dims/pixDims via the getImageMetadata
   // helper (the per-image metadata accessor was removed). dims/pixDims are
@@ -173,7 +193,12 @@ describe('getMetadataString', () => {
 
   it('formats matrix and voxel size for a 3D image', () => {
     const s = getMetadataString(nv([{ nx: 192, ny: 256, nz: 256, dx: 1, dy: 1, dz: 1, nt: 1 }]))
-    expect(s).toBe('matrix size: 192 x 256 x 256, voxelsize: 1.0 x 1.0 x 1.0')
+    expect(s).toBe('matrix size: 192 x 256 x 256, voxelsize: 1.0 x 1.0 x 1.0 mm')
+  })
+
+  it('gives the voxel size of a micrometre volume in µm', () => {
+    const hdr = { dims: [3, 96, 64, 40, 1], pixDims: [1, 100, 100, 200], xyzt_units: 11 }
+    expect(getMetadataString({ volumes: [{ hdr }] } as any)).toContain('voxelsize: 100 x 100 x 200 µm')
   })
 
   it('appends timepoints for a 4D image', () => {

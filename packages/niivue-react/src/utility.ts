@@ -607,6 +607,26 @@ export function getImageMetadata(vol?: NVImage): ImageMetadata | Record<string, 
   }
 }
 
+/** Two significant digits; whole numbers from 100 on, which toPrecision writes as 1.0e+2. */
+function formatSpacing(size: number): string {
+  return size >= 99.5 ? size.toFixed(0) : size.toPrecision(2)
+}
+
+/**
+ * Unit of the volume's voxel size and of positions in its scene, from the
+ * spatial bits of the NIfTI header. TIFF volumes use µm. Unknown means mm.
+ */
+export function getSpatialUnit(vol?: NVImage): string {
+  switch ((vol?.hdr?.xyzt_units ?? 0) & 0x07) {
+    case 1:
+      return 'm'
+    case 3:
+      return 'µm'
+    default:
+      return 'mm'
+  }
+}
+
 export function getMetadataString(nv: NiiVue) {
   const meta = getImageMetadata(nv?.volumes?.[0])
   if (!('nx' in meta) || !meta.nx) {
@@ -615,11 +635,13 @@ export function getMetadataString(nv: NiiVue) {
   const matrixString = 'matrix size: ' + meta.nx + ' x ' + meta.ny + ' x ' + meta.nz
   const voxelString =
     'voxelsize: ' +
-    meta.dx.toPrecision(2) +
+    formatSpacing(meta.dx) +
     ' x ' +
-    meta.dy.toPrecision(2) +
+    formatSpacing(meta.dy) +
     ' x ' +
-    meta.dz.toPrecision(2)
+    formatSpacing(meta.dz) +
+    ' ' +
+    getSpatialUnit(nv.volumes[0])
   const timeString = meta.nt > 1 ? ', timepoints: ' + meta.nt : ''
   return matrixString + ', ' + voxelString + timeString
 }
