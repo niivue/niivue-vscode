@@ -2,27 +2,27 @@
   "shared-core": {
     "label": "Shared core (`packages/niivue-react`)",
     "stats": {
-      "statements": 76.5,
-      "branches": 72.9,
-      "functions": 78.5,
-      "lines": 77.5
+      "statements": 77.2,
+      "branches": 73,
+      "functions": 79.4,
+      "lines": 78
     },
     "counts": {
       "statements": {
-        "covered": 2172,
-        "total": 2839
+        "covered": 2212,
+        "total": 2867
       },
       "branches": {
-        "covered": 1297,
-        "total": 1780
+        "covered": 1304,
+        "total": 1787
       },
       "functions": {
-        "covered": 482,
-        "total": 614
+        "covered": 505,
+        "total": 636
       },
       "lines": {
-        "covered": 2002,
-        "total": 2584
+        "covered": 2023,
+        "total": 2592
       }
     }
   },
@@ -164,27 +164,27 @@
   "_overall": {
     "label": "Overall",
     "stats": {
-      "statements": 71,
-      "branches": 67.8,
-      "functions": 72.4,
-      "lines": 71.3
+      "statements": 71.5,
+      "branches": 67.9,
+      "functions": 73.1,
+      "lines": 71.7
     },
     "counts": {
       "statements": {
-        "covered": 2852,
-        "total": 4019
+        "covered": 2892,
+        "total": 4047
       },
       "branches": {
-        "covered": 1674,
-        "total": 2469
+        "covered": 1681,
+        "total": 2476
       },
       "functions": {
-        "covered": 644,
-        "total": 890
+        "covered": 667,
+        "total": 912
       },
       "lines": {
-        "covered": 2651,
-        "total": 3718
+        "covered": 2672,
+        "total": 3726
       }
     }
   }
