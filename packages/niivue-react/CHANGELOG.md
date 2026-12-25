@@ -1,5 +1,14 @@
 # @niivue/react
 
+## 1.2.1
+
+### Fixes and improvements
+
+- Load the separate data file of an NRRD header (.nhdr), as for .mhd. ([#370](https://github.com/niivue/niivue-vscode/pull/370))
+- Update NiiVue to 1.0.0-rc.335. An MGH/MGZ segmentation that carries its own color table (SynthSeg, samseg) shows the colors and names of that table. Segmentations with labels outside the FreeSurfer table no longer get FreeSurfer names. Large volumes appear and pan faster, and `.nrrd` files with Windows line endings load. ([#374](https://github.com/niivue/niivue-vscode/pull/374))
+- Show the reason when an overlay cannot be added. The open image stays. ([#379](https://github.com/niivue/niivue-vscode/pull/379))
+- Show the position of TIFF images in µm instead of labelling it mm, and add the unit to the voxel size. ([#379](https://github.com/niivue/niivue-vscode/pull/379))
+
 ## 1.2.0
 
 ### New features
