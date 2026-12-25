@@ -63,7 +63,7 @@ The CSP is tight (no `unsafe-eval`); the only IPC-callable Rust commands are `re
 
 ## Updates
 
-At startup an installed app reads `latest.json` from the latest stable GitHub release (`src-tauri/src/updates.rs`). If it names a newer stable version, the app asks before it downloads and installs it. Betas are never offered; an installed beta is offered its stable. Without a connection nothing happens.
+At startup an installed app reads `latest.json` from the latest stable GitHub release (`src-tauri/src/updates.rs`). If it names a newer stable version, the app asks before it downloads it, and again before it installs it and restarts. Betas are never offered; an installed beta is offered its stable. Without a connection nothing happens.
 
 The app accepts only updates signed with the key whose public half is `plugins.updater.pubkey` in `tauri.conf.json`. The private half and its password are the repository secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. **Do not lose or replace that key**: installed apps refuse updates signed with another one, and their users would have to install by hand.
 

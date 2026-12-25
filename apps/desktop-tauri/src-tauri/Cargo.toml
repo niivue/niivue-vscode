@@ -18,7 +18,7 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-store = "2"
-tauri-plugin-updater = "2"
+tauri-plugin-updater = "2.14"
 semver = "1"
 percent-encoding = "2"
 serde = { version = "1", features = ["derive"] }

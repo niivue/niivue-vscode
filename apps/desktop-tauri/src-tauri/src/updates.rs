@@ -11,8 +11,8 @@ pub fn is_update(current: &Version, offered: &Version) -> bool {
     offered.pre.is_empty() && offered > current
 }
 
-/// Look for a newer release and install it if the user agrees. A failed check
-/// stays silent, so that the app starts the same way offline.
+/// Look for a newer release, and download and install it if the user agrees.
+/// A failed check stays silent, so that the app starts the same way offline.
 pub async fn offer_update(app: AppHandle) {
     let update = match check(&app).await {
         Ok(Some(update)) => update,
@@ -22,7 +22,11 @@ pub async fn offer_update(app: AppHandle) {
             return;
         }
     };
-    if !confirm(&app, &update) {
+    let question = format!(
+        "Version {} is available, you have {}. Download it now?",
+        update.version, update.current_version
+    );
+    if !confirm(&app, &question, "Download") {
         return;
     }
 
@@ -31,19 +35,24 @@ pub async fn offer_update(app: AppHandle) {
         &app,
         &format!("{title} - downloading update {}", update.version),
     );
+    let download = update.download(|_, _| {}, || {}).await;
+    set_window_title(&app, &title);
+    let installer = match download {
+        Ok(installer) => installer,
+        Err(error) => return show_error(&app, &error),
+    };
+
+    let question = format!(
+        "Version {} is ready to install. The app restarts, so save your work first.",
+        update.version
+    );
+    if !confirm(&app, &question, "Install and restart") {
+        return;
+    }
     // On Windows this ends the app, and the installer starts it again.
-    match update.download_and_install(|_, _| {}, || {}).await {
+    match update.install(installer) {
         Ok(()) => app.restart(),
-        Err(error) => {
-            set_window_title(&app, &title);
-            dialog(
-                &app,
-                format!("{error}\n\nYou can download the new version from {RELEASES_URL}"),
-            )
-            .title("Could not install the update")
-            .kind(MessageDialogKind::Error)
-            .blocking_show();
-        }
+        Err(error) => show_error(&app, &error),
     }
 }
 
@@ -51,26 +60,27 @@ async fn check(app: &AppHandle) -> tauri_plugin_updater::Result<Option<Update>> 
     app.updater()?.check().await
 }
 
-fn confirm(app: &AppHandle, update: &Update) -> bool {
-    dialog(
-        app,
-        format!(
-            "Version {} is available, you have {}. The app closes to install it, so save your work first.",
-            update.version, update.current_version
-        ),
-    )
-    .title("Update available")
-    .buttons(MessageDialogButtons::OkCancelCustom(
-        "Install and restart".to_string(),
-        "Not now".to_string(),
-    ))
-    .blocking_show()
+fn confirm(app: &AppHandle, question: &str, yes: &str) -> bool {
+    dialog(app, question)
+        .title("Update available")
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            yes.to_string(),
+            "Not now".to_string(),
+        ))
+        .blocking_show()
 }
 
-fn dialog(
-    app: &AppHandle,
-    message: String,
-) -> tauri_plugin_dialog::MessageDialogBuilder<tauri::Wry> {
+fn show_error(app: &AppHandle, error: &tauri_plugin_updater::Error) {
+    dialog(
+        app,
+        &format!("{error}\n\nYou can download the new version from {RELEASES_URL}"),
+    )
+    .title("Could not install the update")
+    .kind(MessageDialogKind::Error)
+    .blocking_show();
+}
+
+fn dialog(app: &AppHandle, message: &str) -> tauri_plugin_dialog::MessageDialogBuilder<tauri::Wry> {
     let dialog = app.dialog().message(message);
     match app.get_webview_window("main") {
         Some(window) => dialog.parent(&window),
