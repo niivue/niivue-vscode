@@ -167,6 +167,22 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
+      # A build job whose bundle is missing only warns, and the release would go
+      # out without it.
+      - name: Check that every installer was built
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          missing=0
+          for suffix in aarch64.dmg x64.dmg amd64.AppImage amd64.deb x64-setup.exe; do
+            name="NiiVue Tauri_${VERSION}_${suffix}"
+            if [ -z "$(find artifacts -type f -name "$name" -size +0)" ]; then
+              echo "::error::Missing installer: $name"
+              missing=1
+            fi
+          done
+          exit $missing
+
       # Desktop is the only app released on GitHub, so its latest stable is the
       # repository's latest release.
       - name: Create GitHub Release
