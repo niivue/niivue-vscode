@@ -65,6 +65,10 @@ export class Uri {
     return new Uri(base.scheme, base.authority, joined || '/', base.query, base._hierarchical)
   }
 
+  get fsPath(): string {
+    return this.path
+  }
+
   toString(): string {
     const tail = this.query ? `?${this.query}` : ''
     if (this._hierarchical) {

@@ -458,9 +458,9 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
    * Build the message body for an `addImage`/overlay payload.  Prefers a
    * webview URI (so NiiVue can stream large volumes) but falls back to reading
    * the file as binary when the URI is not reachable via the webview resource
-   * proxy — i.e. remote workspaces where the file sits outside
-   * `localResourceRoots`, web links, or formats that NiiVue can only ingest
-   * as bytes (`.dcm`, `.ima`, `.mnc`).
+   * proxy — i.e. files outside `localResourceRoots`, also through a symbolic
+   * link, web links, or formats that NiiVue can only ingest as bytes (`.dcm`,
+   * `.ima`, `.mnc`).
    *
    * Files without a recognized extension are read and sniffed for the DICOM
    * magic bytes; matches are shipped as binary so the webview routes them
@@ -478,7 +478,7 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
       lowerCasePath.endsWith('.dcm') ||
       lowerCasePath.endsWith('.ima') ||
       lowerCasePath.endsWith('.mnc') ||
-      !NiiVueEditorProvider.isUriAccessible(uri, webview)
+      !(await NiiVueEditorProvider.isUriAccessible(uri, webview))
     ) {
       const data = await NiiVueEditorProvider.readBytes(uri)
       return {
@@ -637,10 +637,10 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
   }
 
   /**
-   * Whether the webview can fetch `uri` itself: inside one of its `localResourceRoots`, with the
-   * same scheme *and* authority, so a `file://` root never claims a `vscode-remote://` file.
+   * Whether the webview can fetch `uri` itself: inside one of its `localResourceRoots`, both by
+   * its path and, as VS Code checks too, after symbolic links are resolved.
    */
-  static isUriAccessible(uri: vscode.Uri, webview: vscode.Webview): boolean {
+  static async isUriAccessible(uri: vscode.Uri, webview: vscode.Webview): Promise<boolean> {
     let roots: readonly vscode.Uri[]
     try {
       roots = webview.options.localResourceRoots ?? []
@@ -648,12 +648,48 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
       // The options of a closed panel throw.
       return false
     }
-    return roots.some((root) => {
-      const rootPath = root.path.endsWith('/') ? root.path : `${root.path}/`
-      return (
-        uri.scheme === root.scheme && uri.authority === root.authority && uri.path.startsWith(rootPath)
-      )
-    })
+    if (!roots.some((root) => NiiVueEditorProvider.isInside(uri, root))) {
+      return false
+    }
+    if (uri.scheme !== 'file') {
+      return true
+    }
+    const resolved = await NiiVueEditorProvider.resolveLinks([uri, ...roots])
+    if (!resolved) {
+      return true
+    }
+    const [target, ...realRoots] = resolved
+    return !!target && realRoots.some((root) => root && NiiVueEditorProvider.isInside(target, root))
+  }
+
+  /** Same scheme *and* authority, so a `file://` root never claims a `vscode-remote://` file. */
+  private static isInside(uri: vscode.Uri, root: vscode.Uri): boolean {
+    const rootPath = root.path.endsWith('/') ? root.path : `${root.path}/`
+    return (
+      uri.scheme === root.scheme && uri.authority === root.authority && uri.path.startsWith(rootPath)
+    )
+  }
+
+  /**
+   * The real location of each file or folder, undefined unless it is local and can be resolved.
+   * Null in the browser (vscode.dev), which has no fs module and no links to resolve.
+   */
+  private static async resolveLinks(
+    uris: vscode.Uri[],
+  ): Promise<(vscode.Uri | undefined)[] | null> {
+    let realpath: (path: string) => Promise<string>
+    try {
+      ;({ realpath } = await import('fs/promises'))
+    } catch {
+      return null
+    }
+    return Promise.all(
+      uris.map((uri) =>
+        uri.scheme === 'file'
+          ? realpath(uri.fsPath).then((path) => vscode.Uri.file(path), () => undefined)
+          : undefined,
+      ),
+    )
   }
 
   /** Fixed when the panel opens; a workspace folder added later is served as bytes. */
@@ -744,9 +780,9 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
    * Read an MHD or NHDR file, resolve its paired .raw file, and send an addImage
    * message to the webview with both parts.
    *
-   * When the file is accessible via webview URI (local or SSH-remote workspace),
-   * both the .mhd and .raw webview URIs are sent so NiiVue can fetch them
-   * directly.  When the file is not accessible that way, both files are read
+   * When both files are accessible via webview URI (local or SSH-remote workspace),
+   * the .mhd and .raw webview URIs are sent so NiiVue can fetch them
+   * directly.  When one of them is not accessible that way, both files are read
    * and sent as binary buffers.
    */
   static async sendMhdMessage(uri: vscode.Uri, webview: vscode.Webview): Promise<void> {
@@ -755,7 +791,10 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
     const rawRef = NiiVueEditorProvider.getMhdPairedRawRef(mhdText)
     const rawUri = rawRef ? NiiVueEditorProvider.resolveMhdPairedRawUri(uri, rawRef) : null
 
-    if (NiiVueEditorProvider.isUriAccessible(uri, webview)) {
+    if (
+      (await NiiVueEditorProvider.isUriAccessible(uri, webview)) &&
+      (!rawUri || (await NiiVueEditorProvider.isUriAccessible(rawUri, webview)))
+    ) {
       const mhdWebviewUri = webview.asWebviewUri(uri).toString()
       const body: Record<string, unknown> = { uri: mhdWebviewUri }
       if (rawRef) {
