@@ -201,6 +201,21 @@ describe('Menu effects', () => {
   })
 })
 
+describe('S opens the color scale of the last layer', () => {
+  const layer = { calMin: 0, calMax: 1, opacity: 1, colormap: 'gray' }
+  it.each([
+    ['nothing without an image', undefined, 0],
+    ['nothing for a surface without layers', { meshes: [{ layers: [] }] }, 0],
+    ['the image, also with a surface', { volumes: [layer], meshes: [{ layers: [] }] }, 1],
+  ])('%s', (_, content, boxes) => {
+    const nv = { ...makeKbNv(), colormapNames: () => ['Gray'], ...content }
+    const nvArray = signal(content ? [nv] : [])
+    const { container } = render(<Menu {...(makeKbProps({ nvArray }) as unknown as AppProps)} />)
+    pressKey('s')
+    return vi.waitFor(() => expect(container.querySelectorAll('select')).toHaveLength(boxes))
+  })
+})
+
 describe('Header menu', () => {
   it('lists Show Header, which opens the header of the selected image', async () => {
     const showModal = vi.fn()

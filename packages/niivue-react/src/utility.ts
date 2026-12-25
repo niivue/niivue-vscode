@@ -2,20 +2,29 @@ import NiiVue from '@niivue/niivue'
 import type { NVImage, NVConnectomeOptions } from '@niivue/niivue'
 import { isNiftiName, NIFTI_PEEK_BYTES, niftiTooLargeWarning } from './nifti'
 
+/** `name` percent-decoded, or as it is when it is not valid percent-encoding (`50%.nii`). */
+export function decodeName(name: string): string {
+  try {
+    return decodeURIComponent(name)
+  } catch {
+    return String(name) // a DICOM folder has a list of names
+  }
+}
+
 // This function computes the display names for each NiiVue instance in the array
 // It handles duplicate names by using overlay or layer names of the last item
 export function getNames(nvArray: NiiVue[]) {
   // Get base names (first volume or mesh)
   const baseNames = nvArray.map((item) => {
     if (item.volumes.length > 0) {
-      return decodeURIComponent(item.volumes[0].name)
+      return decodeName(item.volumes[0].name)
     }
     if (item.meshes.length > 0) {
       // v1: NVMesh.name is optional; fall back to '' for a freshly created mesh.
-      return decodeURIComponent(item.meshes[0].name ?? '')
+      return decodeName(item.meshes[0].name ?? '')
     }
     if ((item as any).uri) {
-      return decodeURIComponent((item as any).uri)
+      return decodeName((item as any).uri)
     }
     return ''
   })
@@ -37,7 +46,7 @@ export function getNames(nvArray: NiiVue[]) {
 
     // For volumes with duplicates: use last overlay if available
     if (item.volumes.length > 1) {
-      return decodeURIComponent(item.volumes[item.volumes.length - 1].name)
+      return decodeName(item.volumes[item.volumes.length - 1].name)
     }
     if (item.volumes.length > 0) {
       return baseName
@@ -49,7 +58,7 @@ export function getNames(nvArray: NiiVue[]) {
       if (mesh.layers && mesh.layers.length > 0) {
         const lastLayer = mesh.layers[mesh.layers.length - 1]
         if (lastLayer.name) {
-          return decodeURIComponent(lastLayer.name)
+          return decodeName(lastLayer.name)
         }
       }
       return baseName
@@ -316,12 +325,7 @@ const EXPORT_NAME_EXTENSION =
  * name without directories or image extension. '' when nothing is left.
  */
 export function imageBaseName(name: unknown): string {
-  let text = String(name ?? '')
-  try {
-    text = decodeURIComponent(text)
-  } catch {
-    // Not valid percent-encoding; keep the name as it is.
-  }
+  const text = decodeName(String(name ?? ''))
   return (text.split(/[/\\]/).pop() ?? '').replace(EXPORT_NAME_EXTENSION, '')
 }
 

@@ -6,6 +6,7 @@ import { readyStateManager } from './readyState'
 import { NiiVueSettings } from './settings'
 import {
   buildImageMessageBodies,
+  decodeName,
   isImageType,
   isLabelFileName,
   isMeshLayerType,
@@ -274,13 +275,7 @@ function overlayItems(body: any): any[] {
 
 /** The file name in a path or URL, for messages. */
 function displayName(uri: string): string {
-  let path = uri.split(/[?#]/)[0]
-  try {
-    path = decodeURIComponent(path)
-  } catch {
-    // Not valid percent-encoding; keep the name as it is.
-  }
-  return path.split(/[/\\]/).pop() ?? ''
+  return decodeName(uri.split(/[?#]/)[0]).split(/[/\\]/).pop() ?? ''
 }
 
 function overlayErrorPrefix(uri: string | string[]): string {

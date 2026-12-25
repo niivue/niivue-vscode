@@ -1,5 +1,5 @@
 import { signal } from '@preact/signals'
-import { cleanup, render } from '@testing-library/preact'
+import { act, cleanup, render } from '@testing-library/preact'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ScalingBox } from '../components/ScalingBox'
 
@@ -94,5 +94,68 @@ describe('ScalingBox colormap list', () => {
     )
 
     expect(container.querySelector('select')!.value).toBe('symmetric')
+  })
+})
+
+describe('ScalingBox without a layer to show', () => {
+  const volume = (isColormapInverted = false) => ({
+    calMin: 0,
+    calMax: 1,
+    opacity: 1,
+    colormap: 'gray',
+    isColormapInverted,
+  })
+  const tile = (key: number, volumes: any[], meshes: any[] = []) => ({
+    key,
+    volumes,
+    meshes,
+    colormapNames: () => ['Gray'],
+  })
+
+  it.each([
+    ['no image', []],
+    ['a surface without layers', [tile(1, [], [{ layers: [] }])]],
+    ['an image that is still loading', [tile(1, [])]],
+  ])('shows nothing for %s', (_, tiles) => {
+    const { container } = render(
+      <ScalingBox
+        nvArraySelected={signal(tiles)}
+        selectedOverlayNumber={signal(0)}
+        overlayMenu={signal(true)}
+      />,
+    )
+    expect(container.innerHTML).toBe('')
+  })
+
+  it('disappears when the image is closed', () => {
+    const tiles = signal([tile(1, [volume()])])
+    const { container } = render(
+      <ScalingBox
+        nvArraySelected={tiles}
+        selectedOverlayNumber={signal(0)}
+        overlayMenu={signal(true)}
+      />,
+    )
+    expect(container.querySelector('select')).not.toBeNull()
+    act(() => {
+      tiles.value = []
+    })
+    expect(container.innerHTML).toBe('')
+  })
+
+  it('shows the inverted state of the layer it switches to', () => {
+    const layer = signal(0)
+    const { getByText } = render(
+      <ScalingBox
+        nvArraySelected={signal([tile(1, [volume(true), volume(false)])])}
+        selectedOverlayNumber={layer}
+        overlayMenu={signal(true)}
+      />,
+    )
+    expect(getByText('Invert').className).toContain('bg-white')
+    act(() => {
+      layer.value = 1
+    })
+    expect(getByText('Invert').className).not.toContain('bg-white')
   })
 })
