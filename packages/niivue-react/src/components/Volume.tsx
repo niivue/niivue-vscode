@@ -3,6 +3,7 @@ import './Volume.css'
 import { computed, Signal, useSignal } from '@preact/signals'
 import { useEffect, useRef } from 'preact/hooks'
 import { ExtendedNiivue, postOverlays } from '../events'
+import { getSpatialUnit } from '../utility'
 import { AppProps, SelectionMode } from './AppProps'
 import { Nav4D } from './Nav4D'
 import { NiiVueCanvas } from './NiiVueCanvas'
@@ -59,7 +60,7 @@ export const Volume = (props: AppProps & VolumeProps) => {
         intensity,
         location_local,
         location,
-        // The global mm readout is owned by the first selected canvas. On a cold
+        // The global position readout is owned by the first selected canvas. On a cold
         // load NiiVue's initial onLocationChange can fire before a Menu effect
         // initializes `selection` to [0]; fall back to canvas 0 so the readout
         // populates immediately instead of staying blank until the next crosshair
@@ -466,7 +467,7 @@ function setIntensityAndLocation(
   intensity.value = data.values.map(formatLocationValue).join(', ')
   location_local.value = arrayToStringFixed(data.vox, 0)
   if (setGlobalLocation) {
-    location.value = `${arrayToStringFixed(data.mm)} mm`
+    location.value = `${arrayToStringFixed(data.mm)} ${getSpatialUnit(nv.volumes[0])}`
   }
   if (nv.volumes.length > 0 && nv.volumes[0]?.nFrame4D && nv.volumes[0].nFrame4D > 1) {
     vol4D.value = nv.volumes[0].frame4D ?? 0
