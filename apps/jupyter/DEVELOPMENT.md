@@ -121,11 +121,12 @@ apps/jupyter/
 ├── src/                    # TypeScript source files
 │   ├── index.ts           # Extension entry point
 │   ├── viewer.ts          # Main viewer widget
-│   └── commands.ts        # JupyterLab commands
+│   └── ...
 ├── lib/                   # Compiled JavaScript output
 ├── static/                # Static assets (built from @niivue/react)
 ├── jupyterlab_niivue/     # Python package
 │   ├── __init__.py
+│   ├── handlers.py        # Server extension
 │   └── labextension/      # Built extension assets
 ├── style/                 # CSS styles
 ├── package.json           # Node.js dependencies and scripts
@@ -141,24 +142,6 @@ apps/jupyter/
 2. Open DevTools (F12)
 3. Check Console for extension logs
 4. Use `console.log()` in TypeScript code
-
-## Dependencies
-
-### Runtime Dependencies
-
-From `package.json`:
-
-- `@jupyterlab/application` ^4.4.5
-- `@jupyterlab/docregistry` ^4.4.5
-- `@jupyterlab/filebrowser` ^4.4.9
-- `@niivue/niivue` ^0.62.1
-
-### Development Dependencies
-
-- `@niivue/react` (workspace dependency)
-- TypeScript compilation tools
-- Webpack and loaders
-- ESLint and Prettier for code quality
 
 ## Configuration Files
 

@@ -5,7 +5,7 @@ This guide covers development setup specific to the PWA application. For general
 ## Prerequisites
 
 See root DEVELOPMENT.md for:
-- Node.js and pnpm requirements (Node.js ≥18.0.0, pnpm ≥8.0.0)
+- Node.js and pnpm requirements (Node.js 22, pnpm 10)
 - Dev container setup (recommended)
 - Monorepo tools (Turborepo, pnpm workspaces)
 
@@ -113,7 +113,7 @@ Tests located in: `tests/**/*.spec.ts`
 Run all checks before committing:
 
 ```bash
-pnpm ci
+pnpm run ci
 ```
 
 This runs: lint, type-check, test:coverage, test:e2e
@@ -129,7 +129,7 @@ VitePWA({
   registerType: 'prompt',
   includeAssets: ['favicon.ico', '*.png'],
   workbox: {
-    maximumFileSizeToCacheInBytes: 3000000,
+    maximumFileSizeToCacheInBytes: 4000000,
     globPatterns: ['**/*.{js,css,html,ico,png,svg,wasm}'],
     // Runtime caching configuration...
   }

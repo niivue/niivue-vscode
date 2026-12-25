@@ -19,7 +19,7 @@
     {
       "label": "build",
       "type": "shell",
-      "command": "turbo",
+      "command": "pnpm",
       "args": ["build"],
       "group": {
         "kind": "build",
@@ -35,8 +35,8 @@
     {
       "label": "dev",
       "type": "shell",
-      "command": "turbo",
-      "args": ["dev", "--parallel"],
+      "command": "pnpm",
+      "args": ["dev"],
       "isBackground": true,
       "group": "build",
       "presentation": {
@@ -46,9 +46,32 @@
       "detail": "Start all development servers and watch modes in parallel"
     },
     {
+      "label": "watch:vscode",
+      "type": "shell",
+      "command": "pnpm",
+      "args": ["dev:vscode"],
+      "isBackground": true,
+      "group": "build",
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      },
+      "problemMatcher": {
+        "pattern": {
+          "regexp": "^__never__$"
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "build started\\.\\.\\.",
+          "endsPattern": "Synced React dist to VS Code"
+        }
+      },
+      "detail": "Watch the VS Code extension and its webview (used by F5)"
+    },
+    {
       "label": "test",
       "type": "shell",
-      "command": "turbo",
+      "command": "pnpm",
       "args": ["test"],
       "group": {
         "kind": "test",
@@ -63,7 +86,7 @@
     {
       "label": "lint",
       "type": "shell",
-      "command": "turbo",
+      "command": "pnpm",
       "args": ["lint"],
       "group": "test",
       "presentation": {
@@ -76,7 +99,7 @@
     {
       "label": "type-check",
       "type": "shell",
-      "command": "turbo",
+      "command": "pnpm",
       "args": ["type-check"],
       "group": "test",
       "presentation": {
@@ -101,8 +124,8 @@
     {
       "label": "clean",
       "type": "shell",
-      "command": "turbo",
-      "args": ["clean"],
+      "command": "pnpm",
+      "args": ["exec", "turbo", "clean"],
       "group": "build",
       "presentation": {
         "reveal": "always",

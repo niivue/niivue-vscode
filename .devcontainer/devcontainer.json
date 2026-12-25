@@ -54,12 +54,12 @@
   },
   
   "forwardPorts": [
-    3000,
+    4000,
     8888,
-    8080
+    3001
   ],
   "portsAttributes": {
-    "3000": {
+    "4000": {
       "label": "PWA Dev Server",
       "onAutoForward": "notify"
     },
@@ -67,8 +67,8 @@
       "label": "JupyterLab",
       "onAutoForward": "openBrowser"
     },
-    "8080": {
-      "label": "Preview Server",
+    "3001": {
+      "label": "Streamlit Frontend",
       "onAutoForward": "silent"
     }
   }

@@ -1,11 +1,11 @@
 # Development Guide - NiiVue Monorepo
 
-This guide covers development setup and workflows for the NiiVue monorepo containing VS Code, JupyterLab, PWA, and Streamlit projects.
+This guide covers development setup and workflows for the NiiVue monorepo containing VS Code, JupyterLab, PWA, Streamlit, and desktop projects.
 
 ## Prerequisites
 
-- Node.js
-- pnpm
+- Node.js 22
+- pnpm 10
 - Python 3.8+ (for JupyterLab and Streamlit projects)
 - VS Code (recommended)
 
@@ -48,9 +48,11 @@ niivue-vscode/
 │   ├── vscode/          # VS Code extension
 │   ├── jupyter/         # JupyterLab extension
 │   ├── pwa/             # Progressive Web App
-│   └── streamlit/       # Streamlit component
+│   ├── streamlit/       # Streamlit component
+│   └── desktop-tauri/   # Desktop app (Tauri)
 ├── packages/
-│   └── niivue-react/    # Shared React components
+│   ├── niivue-react/    # Shared React components
+│   └── viewer-protocol/ # Viewer-host protocol types
 └── turbo.json           # Turborepo configuration
 ```
 
@@ -79,6 +81,7 @@ Each project has its own development workflow. See individual guides:
 - **JupyterLab**: [apps/jupyter/DEVELOPMENT.md](apps/jupyter/DEVELOPMENT.md)
 - **PWA**: [apps/pwa/DEVELOPMENT.md](apps/pwa/DEVELOPMENT.md)
 - **Streamlit**: [apps/streamlit/README.md](apps/streamlit/README.md)
+- **Desktop**: [apps/desktop-tauri/README.md](apps/desktop-tauri/README.md)
 
 ## Turborepo
 
@@ -104,8 +107,6 @@ pnpm --filter niivue build
 The core React components are shared across all applications.
 
 ## Testing
-
-A few tests exist for the react and PWA parts.
 
 ```bash
 # Run all tests
