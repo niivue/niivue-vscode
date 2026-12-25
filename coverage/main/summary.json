@@ -56,27 +56,27 @@
   "jupyter-glue": {
     "label": "`apps/jupyter`",
     "stats": {
-      "statements": 19.4,
-      "branches": 22,
-      "functions": 16,
-      "lines": 19.7
+      "statements": 24.2,
+      "branches": 22.9,
+      "functions": 18.2,
+      "lines": 24.6
     },
     "counts": {
       "statements": {
-        "covered": 58,
-        "total": 299
+        "covered": 73,
+        "total": 302
       },
       "branches": {
-        "covered": 41,
-        "total": 186
+        "covered": 43,
+        "total": 188
       },
       "functions": {
-        "covered": 12,
-        "total": 75
+        "covered": 14,
+        "total": 77
       },
       "lines": {
-        "covered": 58,
-        "total": 294
+        "covered": 73,
+        "total": 297
       }
     }
   },
@@ -164,27 +164,27 @@
   "_overall": {
     "label": "Overall",
     "stats": {
-      "statements": 19.4,
-      "branches": 22,
-      "functions": 16,
-      "lines": 19.7
+      "statements": 24.2,
+      "branches": 22.9,
+      "functions": 18.2,
+      "lines": 24.6
     },
     "counts": {
       "statements": {
-        "covered": 58,
-        "total": 299
+        "covered": 73,
+        "total": 302
       },
       "branches": {
-        "covered": 41,
-        "total": 186
+        "covered": 43,
+        "total": 188
       },
       "functions": {
-        "covered": 12,
-        "total": 75
+        "covered": 14,
+        "total": 77
       },
       "lines": {
-        "covered": 58,
-        "total": 294
+        "covered": 73,
+        "total": 297
       }
     }
   }
