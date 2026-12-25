@@ -33,8 +33,8 @@ pnpm --filter @niivue/tauri dev
 ## Building
 
 ```bash
-pnpm --filter @niivue/tauri build
-# Output: src-tauri/target/release/bundle/
+pnpm --filter @niivue/tauri build:bundle
+# Output: apps/desktop-tauri/src-tauri/target/release/bundle/
 ```
 
 ## Testing

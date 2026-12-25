@@ -45,8 +45,8 @@ pnpm dev:vscode
 
 ### Debugging in VS Code
 
-1. **Start watch mode**: Run `pnpm dev:vscode` (see above)
-2. **Press `F5`** to launch the Extension Development Host
+1. **Build once**: Run `pnpm build` (see above)
+2. **Press `F5`** to start watch mode (the `watch:vscode` task) and launch the Extension Development Host
 3. A new VS Code window opens with the extension loaded
 4. Open a neuroimaging file (e.g., `.nii`, `.nii.gz`) to test
 5. **See your changes:**
@@ -67,7 +67,7 @@ pnpm dev:vscode
 apps/vscode/
 ├── src/
 │   ├── extension.ts          # Extension entry point
-│   ├── niivueProvider.ts     # Custom editor provider
+│   ├── editorProvider.ts     # Custom editor provider
 │   └── ...
 ├── niivue/                    # Built @niivue/react assets
 ├── package.json               # Extension manifest
