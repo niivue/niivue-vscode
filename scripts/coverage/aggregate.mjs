@@ -141,7 +141,8 @@ function readReports(files) {
 function repoPath(file, root = repoRoot) {
   const posix = file.replaceAll('\\', '/')
   const prefix = `${root.replaceAll('\\', '/')}/`
-  return posix.startsWith(prefix) ? posix.slice(prefix.length) : posix
+  // Windows tools disagree on the case of the drive letter.
+  return posix.toLowerCase().startsWith(prefix.toLowerCase()) ? posix.slice(prefix.length) : posix
 }
 
 function mergeReports(reports, root = repoRoot) {
@@ -168,10 +169,14 @@ function mergeFile(a, b) {
   // The e2e report is measured on the minified bundle: fewer statements, other
   // ids. The finer report keeps its entries and gets the other's counts by
   // source position.
-  const aIsFiner = Object.keys(a.s).length >= Object.keys(b.s).length
+  const aIsFiner = entryCount(a) >= entryCount(b)
   const fine = aIsFiner ? a : structuredClone(b)
   addCounts(fine, countsByPosition(aIsFiner ? b : a, fine))
   return fine
+}
+
+function entryCount(cov) {
+  return [cov.s, cov.f, cov.b].flatMap((counts) => Object.values(counts).flat()).length
 }
 
 /** Add `lookup(kind, id, arm)` to every statement, function and branch arm. */
@@ -184,39 +189,67 @@ function addCounts(cov, lookup) {
 }
 
 /**
- * Lookup of the counts in `other` for the entries of `target`. A function takes
- * the count of the function declared on the same line. A statement or branch
- * arm takes the count of the smallest range of `other` around its start.
+ * Lookup of the counts in `other` for the entries of `target`. An entry gets a
+ * count only when a statement or branch arm of `other` starts at the same
+ * position. The minifier joins statements, so this counts too little rather
+ * than taking code for run that only sits inside a larger executed statement.
  */
 function countsByPosition(other, target) {
-  const functions = Object.entries(other.f).map(([id, count]) => ({
-    ...other.fnMap[id].decl.start,
-    count,
-  }))
-  const ranges = [
-    ...Object.entries(other.s).map(([id, count]) => ({ ...other.statementMap[id], count })),
-    ...Object.entries(other.f).map(([id, count]) => ({ ...other.fnMap[id].loc, count })),
-    ...Object.entries(other.b).flatMap(([id, counts]) =>
-      counts.map((count, arm) => ({ ...other.branchMap[id].locations[arm], count })),
-    ),
-  ]
-    .filter((r) => r.start?.line && r.end?.line)
-    .map((r) => ({ from: offset(r.start), to: offset(r.end), count: r.count }))
-    .sort((x, y) => x.to - x.from - (y.to - y.from))
+  const functionCounts = matchFunctions(other, target)
+  const counts = new Map()
+  const add = (loc, count) => {
+    if (!loc?.start?.line) return
+    const at = offset(loc.start)
+    counts.set(at, Math.min(count, counts.get(at) ?? Infinity))
+  }
+  for (const [id, count] of Object.entries(other.s)) add(other.statementMap[id], count)
+  for (const [id, arms] of Object.entries(other.b)) {
+    arms.forEach((count, arm) => add(other.branchMap[id].locations[arm], count))
+  }
+  const starts = Object.values(target.statementMap)
+    .map((loc) => offset(loc.start))
+    .sort((x, y) => x - y)
 
   return (kind, id, arm) => {
-    if (kind === 'f') {
-      const { line, column } = target.fnMap[id].decl.start
-      return functions
-        .filter((fn) => fn.line === line)
-        .sort((x, y) => Math.abs(x.column - column) - Math.abs(y.column - column))[0]?.count
-    }
-    const loc = kind === 's' ? target.statementMap[id] : target.branchMap[id].locations[arm]
+    if (kind === 'f') return functionCounts.get(id)
+    if (kind === 's') return counts.get(offset(target.statementMap[id].start))
+    const { type, locations } = target.branchMap[id]
+    const loc = locations[arm]
     // An `if` without `else` has an arm without a location.
     if (!loc?.start?.line) return 0
-    const pos = offset(loc.start)
-    return ranges.find((r) => r.from <= pos && pos <= r.to)?.count
+    const from = offset(loc.start)
+    // The first arm of an `if` is located at the whole `if`, whose start says
+    // nothing about the arm.
+    if (!(type === 'if' && arm === 0) && counts.has(from)) return counts.get(from)
+    // Otherwise the first statement in the arm stands for it.
+    const elseArm = arm === 0 && type === 'if' ? locations[1] : undefined
+    const to = elseArm?.start?.line ? offset(elseArm.start) - 1 : offset(loc.end)
+    const first = starts.find((at) => from < at && at <= to)
+    return first === undefined ? 0 : counts.get(first)
   }
+}
+
+/** Pair the functions declared on the same line, nearest columns first. */
+function matchFunctions(other, target) {
+  const pairs = Object.keys(target.f).flatMap((id) => {
+    const { line, column } = target.fnMap[id].decl.start
+    return Object.keys(other.f)
+      .filter((otherId) => other.fnMap[otherId].decl.start.line === line)
+      .map((otherId) => ({
+        id,
+        otherId,
+        distance: Math.abs(other.fnMap[otherId].decl.start.column - column),
+      }))
+  })
+  pairs.sort((x, y) => x.distance - y.distance)
+  const counts = new Map()
+  const used = new Set()
+  for (const { id, otherId } of pairs) {
+    if (counts.has(id) || used.has(otherId)) continue
+    counts.set(id, other.f[otherId])
+    used.add(otherId)
+  }
+  return counts
 }
 
 /** Sortable position. Istanbul writes the end of a line as column null. */
