@@ -250,7 +250,9 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
   }
 
   const openColorScaleLastOverlay = () => {
-    selectedOverlayNumber.value = nOverlays.value - (isMesh.value ? 1 : 0)
+    const layer = nOverlays.value - (isVolume.value ? 0 : 1)
+    if (layer < 0) return
+    selectedOverlayNumber.value = layer
     overlayMenu.value = true
   }
 

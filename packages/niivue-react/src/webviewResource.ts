@@ -1,4 +1,4 @@
-import { ensureMhaTransform } from './utility'
+import { decodeName, ensureMhaTransform } from './utility'
 
 // NiiVue fetches a URL inside a Web Worker, and a VS Code webview does not serve
 // resource requests that come from workers (they time out with a 408). Such URLs
@@ -34,7 +34,7 @@ export async function mhaWithTransform(source: string | File): Promise<File> {
 
 /** The last path segment of `url`, decoded. */
 export function fileNameOfUrl(url: string): string {
-  return decodeURIComponent(new URL(url, 'http://localhost/').pathname.split('/').pop() ?? '')
+  return decodeName(new URL(url, 'http://localhost/').pathname.split('/').pop() ?? '')
 }
 
 async function fetchBlob(url: string): Promise<Blob> {

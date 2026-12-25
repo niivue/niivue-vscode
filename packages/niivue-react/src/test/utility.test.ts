@@ -386,6 +386,16 @@ describe('getNames', () => {
     expect(getNames([nv])).toEqual(['my scan.nii.gz'])
   })
 
+  it('keeps a name that is not valid percent-encoding', () => {
+    const nv = makeNv([makeVol('50%_mask.nii')])
+    expect(getNames([nv, nv])).toEqual(['50%_mask.nii', '50%_mask.nii'])
+  })
+
+  it('names a DICOM folder that is still loading, also with a % in a file name', () => {
+    const folder = { ...makeNv(), uri: ['50%_dose.dcm', 'slice.dcm'] }
+    expect(getNames([folder])).toEqual(['50%_dose.dcm,slice.dcm'])
+  })
+
   it('on duplicate volume names, uses last overlay name to disambiguate', () => {
     const nv1 = makeNv([makeVol('subj.nii.gz')])
     const nv2 = makeNv([makeVol('subj.nii.gz'), makeVol('lesion-overlay.nii.gz')])
