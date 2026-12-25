@@ -60,7 +60,6 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
   const selectMultiple = useSignal(false)
 
   // Computed
-  const isOverlay = computed(() => nvArraySelected.value[0]?.volumes?.length > 1)
   const multipleVolumes = computed(() => nvArray.value.length > 1)
   const nvArraySelected = computed(() =>
     selectionMode.value != SelectionMode.NONE && selection.value.length > 0
@@ -156,13 +155,6 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
     nvArray.value = [...nvArray.value]
   }
 
-  const overlayButtonOnClick = () => {
-    if (isVolume.value)
-      if (!isOverlay.value) addOverlay()
-      else replaceLastVolume()
-    else addMeshOverlay()
-  }
-
   const getTargetIndex = () => {
     // If selectionMode is NONE or selection is empty, default to last canvas
     if (selectionMode.value === SelectionMode.NONE || selection.value.length === 0) {
@@ -170,6 +162,19 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
     }
     // Otherwise use the last selected canvas
     return selection.value[selection.value.length - 1]
+  }
+
+  // The Overlay menu shows the entries for, and acts on, this one tile. Not a
+  // computed: loading changes the tile in place, which would not notify the ones below.
+  const getOverlayTarget = () => nvArray.value[getTargetIndex()]
+  const targetHasVolume = computed(() => getOverlayTarget()?.volumes?.length > 0)
+  const targetHasMesh = computed(() => getOverlayTarget()?.meshes?.length > 0)
+  const isOverlay = computed(() => getOverlayTarget()?.volumes?.length > 1)
+
+  const overlayButtonOnClick = () => {
+    if (isOverlay.value) replaceLastVolume()
+    else if (targetHasVolume.value) addOverlay()
+    else addMeshOverlay()
   }
 
   const addOverlay = () => {
@@ -184,24 +189,14 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
     addOverlayEvent(getTargetIndex(), 'addMeshCurvature')
   }
 
-  const replaceLastVolume = async () => {
-    if (isVolume.value) {
-      const nv = nvArraySelected.value[nvArraySelected.value.length - 1]
-      // v1: removeVolumeByIndex is gone - drop on the model, then refresh GL.
-      nv.model.removeVolume(nv.volumes.length - 1)
-      syncMrsiSignals(nv)
-      await nv.updateGLVolume()
-      addOverlayEvent(getTargetIndex(), 'overlay')
-    } else {
-      addOverlayEvent(getTargetIndex(), 'replaceMeshOverlay')
-    }
+  const replaceLastVolume = () => {
+    addOverlayEvent(getTargetIndex(), 'replaceOverlay')
   }
 
   const removeLastVolume = async () => {
-    const nv = nvArraySelected.value[0]
-    nv.model.removeVolume(nv.volumes.length - 1)
+    const nv = getOverlayTarget()
+    await nv.removeVolume(nv.volumes.length - 1)
     syncMrsiSignals(nv)
-    await nv.updateGLVolume()
     nvArray.value = [...nvArray.value]
   }
 
@@ -745,7 +740,8 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
       key: 'overlay',
       type: 'menu',
       label: 'Overlay',
-      visible: !!settings.value.menuItems?.overlay && isVolumeOrMesh.value,
+      visible:
+        !!settings.value.menuItems?.overlay && (targetHasVolume.value || targetHasMesh.value),
       // The overlay shortcut adds the first overlay, then replaces the last one
       // (meshes: adds a mesh overlay); its hint sits on that entry.
       children: (
@@ -753,17 +749,17 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
           <MenuEntry
             label="Add"
             onClick={addOverlay}
-            visible={isVolume}
+            visible={targetHasVolume}
             shortcut={isOverlay.value ? undefined : formatShortcut(UI_SHORTCUTS.ADD_OVERLAY)}
           />
           <MenuEntry
             label="MeshOverlay"
             onClick={addMeshOverlay}
-            visible={isMesh}
-            shortcut={isVolume.value ? undefined : formatShortcut(UI_SHORTCUTS.ADD_OVERLAY)}
+            visible={targetHasMesh}
+            shortcut={targetHasVolume.value ? undefined : formatShortcut(UI_SHORTCUTS.ADD_OVERLAY)}
           />
-          <MenuEntry label="Curvature" onClick={addCurvature} visible={isMesh} />
-          <MenuEntry label="ImageOverlay" onClick={addOverlay} visible={isMesh} />
+          <MenuEntry label="Curvature" onClick={addCurvature} visible={targetHasMesh} />
+          <MenuEntry label="ImageOverlay" onClick={addOverlay} visible={targetHasMesh} />
           <MenuEntry
             label="Replace"
             onClick={replaceLastVolume}
