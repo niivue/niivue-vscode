@@ -106,11 +106,23 @@ jobs:
           node scripts/release/set-desktop-version.mjs "$version"
 
       - name: Build Tauri app
-        run: pnpm exec tauri build --target ${{ matrix.target }}
+        run: pnpm exec tauri build --target ${{ matrix.target }} --config src-tauri/tauri.release.conf.json
         working-directory: ./apps/desktop-tauri
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+
+      # Both macOS builds name the updater archive after the app only.
+      - name: Name the macOS updater archive
+        if: runner.os == 'macOS'
+        working-directory: apps/desktop-tauri/src-tauri/target/${{ matrix.target }}/release/bundle/macos
+        env:
+          ARCH: ${{ matrix.target == 'aarch64-apple-darwin' && 'aarch64' || 'x64' }}
+        run: |
+          version=$(node -p "require('$GITHUB_WORKSPACE/apps/desktop-tauri/package.json').version")
+          for ending in app.tar.gz app.tar.gz.sig; do
+            mv "NiiVue Tauri.$ending" "NiiVue Tauri_${version}_${ARCH}.$ending"
+          done
 
       - name: Upload artifacts (Linux)
         if: runner.os == 'Linux'
@@ -119,21 +131,28 @@ jobs:
           name: desktop-linux-${{ matrix.target }}
           path: |
             apps/desktop-tauri/src-tauri/target/${{ matrix.target }}/release/bundle/deb/*.deb
+            apps/desktop-tauri/src-tauri/target/${{ matrix.target }}/release/bundle/deb/*.deb.sig
             apps/desktop-tauri/src-tauri/target/${{ matrix.target }}/release/bundle/appimage/*.AppImage
+            apps/desktop-tauri/src-tauri/target/${{ matrix.target }}/release/bundle/appimage/*.AppImage.sig
 
       - name: Upload artifacts (macOS)
         if: runner.os == 'macOS'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: desktop-macos-${{ matrix.target }}
-          path: apps/desktop-tauri/src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+          path: |
+            apps/desktop-tauri/src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+            apps/desktop-tauri/src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app.tar.gz
+            apps/desktop-tauri/src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app.tar.gz.sig
 
       - name: Upload artifacts (Windows)
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: desktop-windows-${{ matrix.target }}
-          path: apps/desktop-tauri/src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*.exe
+          path: |
+            apps/desktop-tauri/src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*.exe
+            apps/desktop-tauri/src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*.exe.sig
 
   release:
     needs: build
@@ -145,9 +164,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
 
-      - name: Download all artifacts
+      - name: Download desktop artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
+          pattern: desktop-*
           path: artifacts
 
       - name: Prepare release notes
@@ -168,20 +188,18 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       # A build job whose bundle is missing only warns, and the release would go
-      # out without it.
-      - name: Check that every installer was built
+      # out without it. GitHub replaces the spaces in the names of release files,
+      # and the updater needs the final names.
+      - name: Check the release files and write latest.json
         env:
           VERSION: ${{ steps.release.outputs.version }}
         run: |
-          missing=0
-          for suffix in aarch64.dmg x64.dmg amd64.AppImage amd64.deb x64-setup.exe; do
-            name="NiiVue Tauri_${VERSION}_${suffix}"
-            if [ -z "$(find artifacts -type f -name "$name" -size +0)" ]; then
-              echo "::error::Missing installer: $name"
-              missing=1
-            fi
+          mkdir release
+          find artifacts -type f -print0 | while IFS= read -r -d '' file; do
+            name=$(basename "$file")
+            mv "$file" "release/${name// /.}"
           done
-          exit $missing
+          node apps/desktop-tauri/scripts/release-files.mjs release "$VERSION"
 
       # Desktop is the only app released on GitHub, so its latest stable is the
       # repository's latest release.
@@ -195,7 +213,9 @@ jobs:
           prerelease: ${{ steps.release.outputs.prerelease }}
           make_latest: ${{ steps.release.outputs.prerelease == 'false' }}
           files: |
-            artifacts/**/*.deb
-            artifacts/**/*.AppImage
-            artifacts/**/*.dmg
-            artifacts/**/*.exe
+            release/*.deb
+            release/*.AppImage
+            release/*.dmg
+            release/*.exe
+            release/*.app.tar.gz
+            release/latest.json

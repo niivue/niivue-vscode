@@ -8,7 +8,8 @@ A standalone desktop application for viewing medical images (NIfTI, DICOM, and m
 - **Scenes and figures** - Save NiiVue scene documents (`.nvd`) and screenshots through the native save dialog, and open `.nvd` files again
 - **High-performance WebGL2** - Powered by the NiiVue rendering engine
 - **Cross-platform** - Linux, macOS, and Windows
-- **Data privacy** - All processing happens locally; no data leaves your machine
+- **Updates** - Offers a new stable version at startup and installs it if you agree
+- **Data privacy** - All processing happens locally; your images never leave your machine
 
 ## Prerequisites
 
@@ -60,6 +61,14 @@ Writing is limited the same way: `save_file` receives only the bytes and a sugge
 
 The CSP is tight (no `unsafe-eval`); the only IPC-callable Rust commands are `register_opened_path`, `read_file_bytes`, `get_file_info`, `list_directory`, and `save_file`, plus the Tauri-provided `dialog` and `store` plugins.
 
+## Updates
+
+At startup an installed app reads `latest.json` from the latest stable GitHub release (`src-tauri/src/updates.rs`). If it names a newer stable version, the app asks before it downloads and installs it. Betas are never offered; an installed beta is offered its stable. Without a connection nothing happens.
+
+The app accepts only updates signed with the key whose public half is `plugins.updater.pubkey` in `tauri.conf.json`. The private half and its password are the repository secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. **Do not lose or replace that key**: installed apps refuse updates signed with another one, and their users would have to install by hand.
+
+`release_desktop.yml` builds with `tauri.release.conf.json`, which turns signing on, so a local build needs no key. Before publishing, `scripts/release-files.mjs` checks that every file is there and that every signature fits the public key, and writes `latest.json` for a stable release.
+
 ## Architecture
 
 ```
@@ -74,10 +83,13 @@ apps/desktop-tauri/
 |-- src-tauri/              # Rust backend
 |   |-- src/
 |   |   |-- main.rs        # Entry point
-|   |   `-- lib.rs         # Commands & business logic
+|   |   |-- lib.rs         # Commands & business logic
+|   |   `-- updates.rs     # Update check at startup
 |   |-- Cargo.toml         # Rust dependencies
 |   |-- tauri.conf.json    # Tauri configuration
+|   |-- tauri.release.conf.json # Signed update files, for release builds
 |   `-- capabilities/      # Permission capabilities
+|-- scripts/                # Release checks
 |-- test/                   # Vitest unit tests
 |-- index.html             # HTML entry point
 |-- vite.config.ts         # Vite configuration
