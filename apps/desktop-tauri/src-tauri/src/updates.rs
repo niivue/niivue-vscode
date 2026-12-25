@@ -43,7 +43,7 @@ pub async fn offer_update(app: AppHandle) {
     };
 
     let question = format!(
-        "Version {} is ready to install. The app restarts, so save your work first.",
+        "Version {} is ready to install. The app restarts and unsaved work is lost. To save it first, choose Not now; the update is offered again at the next start.",
         update.version
     );
     if !confirm(&app, &question, "Install and restart") {
