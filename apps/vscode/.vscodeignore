@@ -3,7 +3,6 @@ src/
 tsconfig.json
 build-webview.mjs
 vitest.config.ts
-postcss.config.js
 tailwind.config.js
 .turbo/
 node_modules/
