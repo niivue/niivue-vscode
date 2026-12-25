@@ -6,28 +6,21 @@ import { LoadEventType, LoadTracker } from '../loadEvents'
 import { LoadEventData, MeshData, MeshOverlay, StreamlitArgs, VIEW_MODE_TO_SLICE_TYPE } from '../types'
 import { base64ToArrayBuffer, buildVoxelClickPayload, throttle } from '../utils'
 
-/** Sample characters from a base64 string for fingerprinting (avoids hashing overhead) */
-function dataFingerprint(data: string | undefined): string {
-  if (!data) return '0'
-  const len = data.length
-  const mid = Math.floor(len / 2)
-  return `${len}:${data.slice(0, 8)}${data.slice(mid, mid + 8)}${data.slice(-8)}`
-}
-
-// Change-detection IDs for what the arguments ask to load.
+// Change-detection IDs for what the arguments ask to load. They hold the whole
+// data: edited masks often differ in a few voxels only.
 const volumeOverlayIds = (overlays: NonNullable<StreamlitArgs['overlays']>) =>
-  overlays.map(o => `${o.name}-${o.colormap}-${o.opacity}-${o.data?.length || 0}`)
+  overlays.map(o => `${o.name}-${o.colormap}-${o.opacity}-${o.data}`)
 
 const meshListId = (meshes: MeshData[] | undefined) =>
-  meshes ? JSON.stringify(meshes.map(m => `${m.name}-${dataFingerprint(m.data)}`)) : null
+  meshes ? meshes.map(m => `${m.name}-${m.data}`).join('\n') : null
 
 const meshOverlayIds = (overlays: MeshOverlay[]) =>
-  overlays.map(o => `${o.name}-${o.colormap}-${o.opacity}-${dataFingerprint(o.data)}`)
+  overlays.map(o => `${o.name}-${o.colormap}-${o.opacity}-${o.data}`)
 
 const volumeOverlayUri = ({ name }: { name?: string }) =>
   name && isImageType(name) ? name : `${name || 'overlay'}.nii.gz`
 
-const sameIds = (a: string[], b: string[]) => JSON.stringify(a) === JSON.stringify(b)
+const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((id, i) => id === b[i])
 
 /** Shared hook for Streamlit NiiVue components */
 export const useStreamlitNiivue = (args: StreamlitArgs) => {
@@ -64,6 +57,43 @@ export const useStreamlitNiivue = (args: StreamlitArgs) => {
   const replaceRequested = (nv: ExtendedNiivue, argument: string, uris: string[]) => {
     clearOverlayErrors(nv, requestedUrisRef.current[argument] ?? [])
     requestedUrisRef.current[argument] = uris
+  }
+
+  // A running load cannot be stopped and would add its overlays after they were
+  // removed, so the next one waits for it; of those waiting only the latest loads.
+  const overlayLoadRef = useRef<{ nv: ExtendedNiivue; done: Promise<void> } | null>(null)
+  const loadOverlays = (nv: ExtendedNiivue, overlays: NonNullable<StreamlitArgs['overlays']>) => {
+    const previous = overlayLoadRef.current
+    const current = { nv, done: Promise.resolve() }
+    overlayLoadRef.current = current
+    const start = async () => {
+      if (overlayLoadRef.current !== current || appProps.nvArray.value[0] !== nv) return
+      // Remove all overlays except base volume (index 0). v1: removal is a
+      // synchronous model op (index-based); refresh the GPU once after.
+      while (nv.volumes.length > 1) {
+        nv.model.removeVolume(nv.volumes.length - 1)
+      }
+      nv.updateGLVolume()
+
+      replaceRequested(nv, 'overlays', overlays.map(volumeOverlayUri))
+
+      const loads = overlays.map(overlay =>
+        handleMessage({
+          type: 'overlay',
+          body: {
+            data: base64ToArrayBuffer(overlay.data),
+            uri: volumeOverlayUri(overlay),
+            colormap: overlay.colormap,
+            opacity: overlay.opacity ?? 0.5,
+            index: 0,
+          },
+        }, appProps).catch(error => console.error('Failed to load an overlay:', error)),
+      )
+      await Promise.all(loads)
+    }
+    const run = previous?.nv === nv ? previous.done.then(start) : start()
+    current.done = run.catch(() => {}) // the tracker reports it
+    tracker.track(run)
   }
 
   // Load events (load_events=True): report when the base image, and then every
@@ -152,7 +182,6 @@ export const useStreamlitNiivue = (args: StreamlitArgs) => {
     }
   }, [settingsKey])
 
-  // Compute a stable ID for the mesh list using data fingerprints (for change detection)
   const meshId = meshListId(args.meshes)
 
   // Load base image or first mesh via the standard message system
@@ -213,34 +242,12 @@ export const useStreamlitNiivue = (args: StreamlitArgs) => {
       return
     }
 
-    // Include data length in overlay ID for change detection
     const overlayIds = volumeOverlayIds(args.overlays)
     const currentIds = loadedOverlaysRef.current
     
     // If overlay list changed, clear and reload all overlays
     if (!sameIds(overlayIds, currentIds)) {
-      // Remove all overlays except base volume (index 0). v1: removal is a
-      // synchronous model op (index-based); refresh the GPU once after.
-      while (nv.volumes.length > 1) {
-        nv.model.removeVolume(nv.volumes.length - 1)
-      }
-      nv.updateGLVolume()
-      
-      replaceRequested(nv, 'overlays', args.overlays.map(volumeOverlayUri))
-
-      // Load all overlays sequentially
-      for (const overlay of args.overlays) {
-        tracker.track(handleMessage({
-          type: 'overlay',
-          body: {
-            data: base64ToArrayBuffer(overlay.data),
-            uri: volumeOverlayUri(overlay),
-            colormap: overlay.colormap,
-            opacity: overlay.opacity ?? 0.5,
-            index: 0,
-          },
-        }, appProps))
-      }
+      loadOverlays(nv, args.overlays)
       loadedOverlaysRef.current = overlayIds
     }
   }, [appProps.nvArray.value, appProps.nvArray.value[0]?.isLoaded, args.overlays])

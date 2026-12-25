@@ -15,6 +15,7 @@ type FakeNv = {
   volumes: unknown[]
   meshes: unknown[]
   updateGLVolume: () => void
+  model: { removeMesh: (index: number) => void }
   canvas: object
   listeners: Set<unknown>
   addEventListener: (type: string, listener: unknown) => void
@@ -52,6 +53,7 @@ vi.mock('@niivue/react', () => ({
         volumes: [{}],
         meshes: [],
         updateGLVolume: () => {},
+        model: { removeMesh: (index) => nv.meshes.splice(index, 1) },
         canvas: {},
         listeners,
         addEventListener: (_type, listener) => listeners.add(listener),
@@ -92,6 +94,14 @@ function Probe({ args }: { args: StreamlitArgs }) {
 
 const loadEvents = () =>
   mocks.setComponentValue.mock.calls.map(([value]) => value).filter((v) => v.type !== 'voxel_click')
+
+/** Finish loads, and let what waits for them run. */
+async function settle(finish: () => void) {
+  await act(async () => {
+    finish()
+    await new Promise((resolve) => setTimeout(resolve))
+  })
+}
 
 async function finishBaseLoad() {
   await act(() => {
@@ -146,10 +156,10 @@ describe('useStreamlitNiivue load events', () => {
     expect(loadEvents().map((e) => e.type)).toEqual(['base_loaded'])
     expect(mocks.overlayLoads).toHaveLength(2)
 
-    await act(() => mocks.overlayLoads[0]())
+    await settle(() => mocks.overlayLoads[0]())
     expect(loadEvents().map((e) => e.type)).toEqual(['base_loaded'])
 
-    await act(() => mocks.overlayLoads[1]())
+    await settle(() => mocks.overlayLoads[1]())
     expect(loadEvents()).toEqual([
       { type: 'base_loaded', filename: 'sub-01_T1w.nii.gz', timestamp: expect.any(Number) },
       { type: 'fully_loaded', filename: 'sub-01_T1w.nii.gz', timestamp: expect.any(Number) },
@@ -173,7 +183,7 @@ describe('useStreamlitNiivue load events', () => {
     render(<Probe args={{ nifti_data: base64, filename: 'brain.nii', overlays }} />)
 
     await finishBaseLoad()
-    await act(() => mocks.overlayLoads.forEach((finish) => finish()))
+    await settle(() => mocks.overlayLoads.forEach((finish) => finish()))
 
     expect(loadEvents()).toEqual([])
   })
@@ -212,7 +222,7 @@ describe('useStreamlitNiivue load events', () => {
     expect(loadEvents().map((e) => e.type)).toEqual(['base_loaded'])
     expect(mocks.overlayLoads).toHaveLength(2)
 
-    await act(() => mocks.overlayLoads[1]())
+    await settle(() => mocks.overlayLoads[1]())
     expect(loadEvents().map((e) => e.type)).toEqual(['base_loaded', 'fully_loaded'])
   })
 
@@ -231,7 +241,7 @@ describe('useStreamlitNiivue load events', () => {
     expect(loadEvents().map((e) => e.type)).toEqual(['base_loaded'])
     expect(mocks.overlayLoads).toHaveLength(1)
 
-    await act(() => mocks.overlayLoads[0]())
+    await settle(() => mocks.overlayLoads[0]())
     expect(loadEvents().map((e) => e.type)).toEqual(['base_loaded', 'fully_loaded'])
   })
 
@@ -245,7 +255,7 @@ describe('useStreamlitNiivue load events', () => {
     await finishBaseLoad()
     expect(mocks.overlayLoads).toHaveLength(1)
 
-    await act(() => mocks.overlayLoads[0](new Error('bad mesh')))
+    await settle(() => mocks.overlayLoads[0](new Error('bad mesh')))
     expect(loadEvents().map((e) => e.type)).toEqual(['base_loaded', 'fully_loaded'])
   })
 
@@ -253,11 +263,11 @@ describe('useStreamlitNiivue load events', () => {
     const args: StreamlitArgs = { nifti_data: base64, filename: 'brain.nii', overlays, load_events: true }
     const { rerender } = render(<Probe args={args} />)
     await finishBaseLoad()
-    await act(() => mocks.overlayLoads.forEach((finish) => finish()))
+    await settle(() => mocks.overlayLoads.forEach((finish) => finish()))
 
     await act(() => rerender(<Probe args={{ ...args, overlays: [overlays[0]] }} />))
     expect(mocks.overlayLoads).toHaveLength(3)
-    await act(() => mocks.overlayLoads[2]())
+    await settle(() => mocks.overlayLoads[2]())
 
     expect(loadEvents().map((e) => e.type)).toEqual(['base_loaded', 'fully_loaded', 'fully_loaded'])
   })
@@ -266,7 +276,7 @@ describe('useStreamlitNiivue load events', () => {
     const args: StreamlitArgs = { nifti_data: base64, filename: 'sub-01.nii', overlays, load_events: true }
     const { rerender } = render(<Probe args={args} />)
     await finishBaseLoad()
-    await act(() => mocks.overlayLoads.forEach((finish) => finish()))
+    await settle(() => mocks.overlayLoads.forEach((finish) => finish()))
     const first = mocks.appProps.nvArray.value[0]
 
     await act(() => rerender(<Probe args={{ ...args, nifti_data: btoa('next image'), filename: 'sub-02.nii' }} />))
@@ -276,7 +286,7 @@ describe('useStreamlitNiivue load events', () => {
 
     await finishBaseLoad()
     expect(mocks.overlayLoads).toHaveLength(4)
-    await act(() => mocks.overlayLoads.slice(2).forEach((finish) => finish()))
+    await settle(() => mocks.overlayLoads.slice(2).forEach((finish) => finish()))
 
     expect(loadEvents().map((e) => [e.type, e.filename])).toEqual([
       ['base_loaded', 'sub-01.nii'],
@@ -291,7 +301,7 @@ describe('useStreamlitNiivue load events', () => {
     await finishBaseLoad()
 
     unmount()
-    await act(() => mocks.overlayLoads.forEach((finish) => finish()))
+    await settle(() => mocks.overlayLoads.forEach((finish) => finish()))
 
     expect(loadEvents().map((e) => e.type)).toEqual(['base_loaded'])
   })
@@ -303,6 +313,7 @@ describe('useStreamlitNiivue overlay errors', () => {
     const { rerender } = render(<Probe args={args} />)
     await finishBaseLoad()
 
+    await settle(() => mocks.overlayLoads[0]())
     await act(() => rerender(<Probe args={{ ...args, overlays: [overlays[1]] }} />))
 
     const nv = mocks.appProps.nvArray.value[0]
@@ -323,5 +334,59 @@ describe('useStreamlitNiivue click events', () => {
 
     expect(first.listeners.size).toBe(0)
     expect(mocks.appProps.nvArray.value[0].listeners.size).toBe(1)
+  })
+})
+
+describe('useStreamlitNiivue changed data of the same size', () => {
+  // Two base64 strings that differ in a single character outside start, middle and end.
+  const before = 'A'.repeat(200)
+  const after = `${'A'.repeat(50)}B${'A'.repeat(149)}`
+  const reloadsOnEdit = async (args: (data: string) => StreamlitArgs) => {
+    const { rerender } = render(<Probe args={args(before)} />)
+    await finishBaseLoad()
+    await settle(() => mocks.overlayLoads[0]())
+    const loaded = mocks.overlayLoads.length
+    await act(() => rerender(<Probe args={args(before)} />))
+    expect(mocks.overlayLoads).toHaveLength(loaded)
+    await act(() => rerender(<Probe args={args(after)} />))
+    return mocks.overlayLoads.length - loaded
+  }
+
+  it('loads an edited volume overlay again', async () => {
+    const reloads = await reloadsOnEdit((data) => ({
+      nifti_data: base64,
+      filename: 'brain.nii',
+      overlays: [{ data, name: 'mask.nii.gz' }],
+    }))
+    expect(reloads).toBe(1)
+  })
+
+  it('loads an edited surface again', async () => {
+    const reloads = await reloadsOnEdit((data) => ({
+      nifti_data: base64,
+      filename: 'brain.nii',
+      meshes: [{ data, name: 'lh.pial' }],
+    }))
+    expect(reloads).toBe(1)
+  })
+
+  it('waits for a running load, then loads only the latest edit', async () => {
+    const args = (data: string): StreamlitArgs => ({
+      nifti_data: base64,
+      filename: 'brain.nii',
+      overlays: [{ data, name: 'mask.nii.gz' }],
+      load_events: true,
+    })
+    const { rerender } = render(<Probe args={args(before)} />)
+    await finishBaseLoad()
+    await act(() => rerender(<Probe args={args(after)} />))
+    await act(() => rerender(<Probe args={args('C'.repeat(200))} />))
+    expect(mocks.overlayLoads).toHaveLength(1)
+
+    await settle(() => mocks.overlayLoads[0]())
+    expect(mocks.overlayLoads).toHaveLength(2)
+    expect(loadEvents().map((e) => e.type)).toEqual(['base_loaded'])
+    await settle(() => mocks.overlayLoads[1]())
+    expect(loadEvents().map((e) => e.type)).toEqual(['base_loaded', 'fully_loaded'])
   })
 })
