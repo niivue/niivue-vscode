@@ -3,6 +3,16 @@ import { createSlideView, NVSlide } from '@niivue/niivue'
 import { attachSlideChannelPanel, attachSlidePlaneControl } from '@niivue/niivue/uikit'
 import { openTiffSource } from './tiff'
 
+export function slideStatus(slide: NVSlide): string {
+  if (slide.stats.failures) {
+    return 'Some tiles failed to load. Reopen the image to retry.'
+  }
+  if (slide.lastVisibleTiles?.capped) {
+    return 'Only the center is visible. Zoom in and pan to inspect the edges.'
+  }
+  return 'Drag to pan · Scroll to zoom'
+}
+
 export async function showSlide(
   node: HTMLElement,
   path: string,
@@ -23,7 +33,7 @@ export async function showSlide(
   const fit = document.createElement('button')
   fit.textContent = 'Fit image'
   const info = document.createElement('span')
-  info.textContent = 'Drag to pan · Scroll to zoom'
+  info.setAttribute('role', 'status')
   controls.append(fit, info, planes, channels)
   node.replaceChildren(controls, canvas)
 
@@ -38,9 +48,10 @@ export async function showSlide(
     slide,
     overlayStyle: { isRulerVisible: true },
     onRender: () => {
-      if (slide.stats.failures && !info.classList.contains('jp-mod-error')) {
-        info.classList.add('jp-mod-error')
-        info.textContent = 'Some tiles failed to load. Reopen the image to retry.'
+      const message = slideStatus(slide)
+      if (info.textContent !== message) {
+        info.classList.toggle('jp-mod-error', !!slide.stats.failures)
+        info.textContent = message
       }
     },
   }).catch((error) => {

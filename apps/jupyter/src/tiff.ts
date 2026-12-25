@@ -3,6 +3,7 @@ import { ServerConnection } from '@jupyterlab/services'
 import { getFileUrl } from './url-utils'
 
 const VOLUME_LIMIT = 64 * 1024 ** 2
+const OPEN_RANGE_LIMIT = 32 * 1024 ** 2
 
 export const isTiff = (path: string) => /\.tiff?$/i.test(path)
 
@@ -19,6 +20,10 @@ export async function openTiffSource(
   const base = new URL(settings.baseUrl, globalThis.location?.origin)
   const file = getFileUrl(base.href, path)
   const root = URLExt.join(base.href, 'neuroglancer-tiff', URLExt.encodeParts(path), '-/')
+  // The TIFF reader samples contrast before reporting whether it found a pyramid.
+  // Reserve each range before starting I/O so parallel reads share one limit.
+  let openingBudget: number | null = OPEN_RANGE_LIMIT
+
   // Keep Jupyter's authentication on this server, including under a Hub prefix.
   const request = async (url: string, init?: RequestInit) => {
     if (url === file) {
@@ -27,6 +32,14 @@ export async function openTiffSource(
       const length = match ? Number(match[2]) - Number(match[1]) + 1 : 0
       if (!(length > 0 && length <= VOLUME_LIMIT)) {
         throw new Error('This TIFF needs a smaller tile size or a TIFF tile service.')
+      }
+      if (openingBudget !== null) {
+        openingBudget -= length
+        if (openingBudget < 0) {
+          throw new Error(
+            'TIFF preview exceeds 32 MiB. Create a coarser pyramid or enable a TIFF tile service.',
+          )
+        }
       }
     } else if (!new URL(url).href.startsWith(root)) {
       throw new Error('Cannot read a different file from a TIFF reference.')
@@ -56,6 +69,7 @@ export async function openTiffSource(
       source.dispose()
       throw new Error('This TIFF needs a resolution pyramid or a TIFF tile service.')
     }
+    openingBudget = null
     return source
   }
   if (!response.ok) {
