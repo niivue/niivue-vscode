@@ -304,6 +304,7 @@ async function forEachOverlay(nv: ExtendedNiivue, body: any, add: (item: any) =>
   for (const item of overlayItems(body)) {
     clearOverlayErrors(nv, [item.uri])
     try {
+      if (item.loadError) throw new Error(item.loadError)
       await add(item)
       notifyImageLoaded()
     } catch (error) {

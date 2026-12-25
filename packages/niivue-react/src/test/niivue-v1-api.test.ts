@@ -257,6 +257,14 @@ describe('(b3) FreeSurfer .label files', () => {
     expect(files.map((f) => f.name)).toEqual(['lh.my area.label', 'lh.V1.label'])
   })
 
+  it('shows the reason a host could not read the file', async () => {
+    const nv = makeMeshNv()
+    const body = { index: 0, uri: 'lh.curv', loadError: '404 Not Found' }
+    await expect(handleMessage({ type: 'overlay', body }, makeAppProps(nv))).rejects.toThrow('404')
+    expect(nv.addMeshLayer).not.toHaveBeenCalled()
+    expect(nv.overlayErrors).toEqual(['Could not add lh.curv: 404 Not Found'])
+  })
+
   it('adds the remaining files when one fails, and reports the failure', async () => {
     const nv = makeMeshNv()
     nv.addMeshLayer.mockRejectedValueOnce(new Error('bad curv'))
