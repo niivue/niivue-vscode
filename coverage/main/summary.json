@@ -2,54 +2,54 @@
   "shared-core": {
     "label": "Shared core (`packages/niivue-react`)",
     "stats": {
-      "statements": 69.2,
-      "branches": 60.7,
-      "functions": 65.9,
-      "lines": 70.1
+      "statements": 76.5,
+      "branches": 72.9,
+      "functions": 78.5,
+      "lines": 77.5
     },
     "counts": {
       "statements": {
-        "covered": 3017,
-        "total": 4358
+        "covered": 2172,
+        "total": 2839
       },
       "branches": {
-        "covered": 2030,
-        "total": 3343
+        "covered": 1297,
+        "total": 1780
       },
       "functions": {
-        "covered": 793,
-        "total": 1204
+        "covered": 482,
+        "total": 614
       },
       "lines": {
-        "covered": 2827,
-        "total": 4035
+        "covered": 2002,
+        "total": 2584
       }
     }
   },
   "pwa-glue": {
     "label": "`apps/pwa`",
     "stats": {
-      "statements": 29.8,
-      "branches": 30,
-      "functions": 52.9,
-      "lines": 31.1
+      "statements": 36.1,
+      "branches": 33.3,
+      "functions": 80,
+      "lines": 38.2
     },
     "counts": {
       "statements": {
-        "covered": 14,
-        "total": 47
+        "covered": 13,
+        "total": 36
       },
       "branches": {
-        "covered": 9,
-        "total": 30
+        "covered": 6,
+        "total": 18
       },
       "functions": {
-        "covered": 9,
-        "total": 17
+        "covered": 8,
+        "total": 10
       },
       "lines": {
-        "covered": 14,
-        "total": 45
+        "covered": 13,
+        "total": 34
       }
     }
   },
@@ -164,27 +164,27 @@
   "_overall": {
     "label": "Overall",
     "stats": {
-      "statements": 66.6,
-      "branches": 59.6,
-      "functions": 64.3,
-      "lines": 67.1
+      "statements": 71,
+      "branches": 67.8,
+      "functions": 72.4,
+      "lines": 71.3
     },
     "counts": {
       "statements": {
-        "covered": 3698,
-        "total": 5549
+        "covered": 2852,
+        "total": 4019
       },
       "branches": {
-        "covered": 2410,
-        "total": 4044
+        "covered": 1674,
+        "total": 2469
       },
       "functions": {
-        "covered": 956,
-        "total": 1487
+        "covered": 644,
+        "total": 890
       },
       "lines": {
-        "covered": 3477,
-        "total": 5180
+        "covered": 2651,
+        "total": 3718
       }
     }
   }
