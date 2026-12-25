@@ -1,11 +1,23 @@
 import { JupyterFrontEnd, JupyterFrontEndPlugin } from '@jupyterlab/application'
 import { IDocumentManager } from '@jupyterlab/docmanager'
+import { TextModelFactory } from '@jupyterlab/docregistry'
 import { IFileBrowserFactory } from '@jupyterlab/filebrowser'
 import { ITranslator, nullTranslator } from '@jupyterlab/translation'
 import { NiivueViewer } from './viewer'
 
-const FACTORY_NAME = 'Niivue Viewer'
 const COMPARE_COMMAND_ID = 'jupyterlab-niivue:compare'
+
+// The viewer reads its own data. A base64 model would download a second copy
+// before the viewer can choose between tiles and a small volume.
+class ViewerModelFactory extends TextModelFactory {
+  get name() {
+    return 'niivue-metadata'
+  }
+
+  get fileFormat() {
+    return null
+  }
+}
 
 const plugin: JupyterFrontEndPlugin<void> = {
   id: 'jupyterlab-niivue:plugin',
@@ -62,14 +74,17 @@ const plugin: JupyterFrontEndPlugin<void> = {
     // image viewer stays the default for photos and figures.
     const optionalFileTypes = ['tiff']
 
+    const model = new ViewerModelFactory(false)
+    app.docRegistry.addModelFactory(model)
     const widgetFactory = new NiivueViewer.Factory(
       {
         // `name` stays as is: users' default-viewer settings refer to it.
-        name: FACTORY_NAME,
+        name: NiivueViewer.FACTORY_NAME,
         label: 'NiiVue Viewer',
         fileTypes: [...fileTypes, ...optionalFileTypes],
         defaultFor: fileTypes,
-        modelName: 'base64',
+        modelName: model.name,
+        readOnly: true,
       },
       docManager,
       app.serviceManager.serverSettings,

@@ -1,0 +1,73 @@
+import { URLExt } from '@jupyterlab/coreutils'
+import { ServerConnection } from '@jupyterlab/services'
+import { getFileUrl } from './url-utils'
+
+const VOLUME_LIMIT = 64 * 1024 ** 2
+
+export const isTiff = (path: string) => /\.tiff?$/i.test(path)
+
+// Small stacks keep the volume viewer, including 3D rendering and overlays.
+export function needsTiles(path: string, size?: number | null): boolean {
+  return isTiff(path) && !(typeof size === 'number' && size >= 0 && size < VOLUME_LIMIT)
+}
+
+export async function openTiffSource(
+  path: string,
+  settings: ServerConnection.ISettings,
+  signal: AbortSignal,
+) {
+  const base = new URL(settings.baseUrl, globalThis.location?.origin)
+  const file = getFileUrl(base.href, path)
+  const root = URLExt.join(base.href, 'neuroglancer-tiff', URLExt.encodeParts(path), '-/')
+  // Keep Jupyter's authentication on this server, including under a Hub prefix.
+  const request = async (url: string, init?: RequestInit) => {
+    if (url === file) {
+      const range = new Headers(init?.headers).get('Range')
+      const match = range?.match(/^bytes=(\d+)-(\d+)$/)
+      const length = match ? Number(match[2]) - Number(match[1]) + 1 : 0
+      if (!(length > 0 && length <= VOLUME_LIMIT)) {
+        throw new Error('This TIFF needs a smaller tile size or a TIFF tile service.')
+      }
+    } else if (!new URL(url).href.startsWith(root)) {
+      throw new Error('Cannot read a different file from a TIFF reference.')
+    }
+    const result = await ServerConnection.makeRequest(
+      settings.baseUrl + url.slice(base.href.length),
+      { ...init, signal: init?.signal ?? signal },
+      settings,
+    )
+    if (url === file && result.ok && result.status !== 206) {
+      await result.body?.cancel()
+      throw new Error('This server does not support HTTP byte ranges. Enable a TIFF tile service.')
+    }
+    return result
+  }
+
+  // A TIFF tile provider can synthesize a pyramid even for a flat image.
+  const metadata = root + 'zarr.json'
+  const response = await request(metadata)
+  if (response.status === 404) {
+    await response.body?.cancel()
+    // Ordinary Jupyter servers can serve tiled pyramids by byte range.
+    const { TiffSlideSource } = await import('@niivue/nv-ext-tile/tiff')
+    const source = await TiffSlideSource.fromUrl(file, { fetch: request, signal })
+    // Fitting a single-resolution slide would request every full-size tile.
+    if (source.manifest.levels.length === 1 && !source.planes) {
+      source.dispose()
+      throw new Error('This TIFF needs a resolution pyramid or a TIFF tile service.')
+    }
+    return source
+  }
+  if (!response.ok) {
+    const error = await response.json().catch(() => null)
+    throw new Error(
+      `TIFF tile service returned HTTP ${response.status}. ${error?.message ?? ''}`.trim(),
+    )
+  }
+  const { ZarrSlideSource } = await import('@niivue/nv-ext-tile/zarr')
+  return ZarrSlideSource.fromUrl(root, {
+    signal,
+    fetch: (url, init) =>
+      url === metadata && !response.bodyUsed ? Promise.resolve(response) : request(url, init),
+  })
+}

@@ -166,3 +166,16 @@
 .jp-NiivueWidget .border-blue-600 {
   border-color: #2563eb;
 }
+
+.jp-NiivueWidget-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 6px;
+  max-height: 30%;
+  overflow: auto;
+  background: var(--jp-layout-color1);
+  color: var(--jp-ui-font-color1);
+  font-size: var(--jp-ui-font-size1);
+}

@@ -74,6 +74,7 @@
     "@jupyterlab/translation": "^4.5.7",
     "@lumino/widgets": "^2.7.5",
     "@niivue/niivue": "1.0.0-rc.335",
+    "@niivue/nv-ext-tile": "1.0.0-rc.250",
     "@niivue/react": "workspace:*"
   },
   "devDependencies": {
@@ -113,6 +114,8 @@
     "schemaDir": "schema",
     "webpackConfig": "./webpack.config.js",
     "sharedPackages": {
+      "@niivue/nv-ext-tile": false,
+      "@niivue/niivue": false,
       "@niivue/react": false
     }
   }
