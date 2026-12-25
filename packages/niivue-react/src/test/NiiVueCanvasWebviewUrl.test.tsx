@@ -20,11 +20,15 @@ vi.mock('@niivue/niivue', () => {
       return Promise.resolve()
     })
     addEventListener = vi.fn()
-    loadVolumes = vi.fn(() => Promise.resolve(undefined))
+    loadVolumes = vi.fn(async () => {
+      this.volumes.push({})
+    })
     setVolume = vi.fn(() => Promise.resolve(undefined))
     prepareVolume = vi.fn(async (vol: object) => ({ ...vol, colormap: 'freesurfer' }))
     loadMeshes = vi.fn(() => Promise.resolve(undefined))
-    addVolume = vi.fn(() => Promise.resolve(undefined))
+    addVolume = vi.fn(async () => {
+      this.volumes.push({})
+    })
     drawScene = vi.fn()
     createOnLocationChange = vi.fn()
   }
@@ -118,6 +122,13 @@ describe('NiiVueCanvas with webview resource URLs', () => {
     const [[mesh]] = nv.loadMeshes.mock.calls[0]
     expect(mesh.url).toBeInstanceOf(File)
     expect(mesh.url.name).toBe('lh.pial')
+  })
+
+  it('shows an error when NiiVue adds nothing for a mesh', async () => {
+    const nv = mountWithBody({ uri: resource('broken.gii') })
+
+    await waitFor(() => expect(nv.loadError).toBe('The file could not be read'))
+    expect(nv.isLoaded).toBe(false)
   })
 
   it('hands NiiVue a headerless .raw file with a header built from the entered size', async () => {

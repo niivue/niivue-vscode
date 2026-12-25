@@ -79,6 +79,12 @@ export const NiiVueCanvas = ({
     const body = nv.body
     Promise.resolve(nv.attached)
       .then(() => (isClosed() ? undefined : loadVolume(nv, body, settings.value)))
+      .then(() => {
+        // NiiVue only logs a mesh it cannot read.
+        if (!isClosed() && nv.volumes.length === 0 && nv.meshes.length === 0) {
+          throw new Error('The file could not be read')
+        }
+      })
       // The default volume colormap would hide the colors of a segmentation.
       .then(() => (isClosed() ? undefined : showLabelColors(nv, 0)))
       .then(async () => {
