@@ -230,9 +230,9 @@ export function addImageFromURLParams() {
     try {
       const data = await (await fetch(url)).arrayBuffer()
       const body: Record<string, unknown> = { data, uri: url }
-      if (url.toLowerCase().endsWith('.mhd')) {
+      if (/\.(mhd|nhdr)$/i.test(url)) {
         const text = new TextDecoder().decode(data)
-        const match = text.match(/^ElementDataFile\s*=\s*(.+)$/im)
+        const match = text.match(/^(?:ElementDataFile\s*=|data ?file:)\s*(.+)$/im)
         const rawValue = match?.[1].trim().replace(/^["']|["']$/g, '') ?? ''
         if (rawValue && rawValue.toUpperCase() !== 'LOCAL') {
           const basename = rawValue.replace(/\\/g, '/').split('/').pop()
@@ -243,8 +243,8 @@ export function addImageFromURLParams() {
               if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
               body.pairedData = await resp.arrayBuffer()
             } catch (err) {
-              console.warn(`Failed to fetch paired MHD raw file ${rawUrl}:`, err)
-              body.loadError = `Missing paired data file "${basename}" at ${rawUrl}. MHD is a detached format and requires its referenced voxel file.`
+              console.warn(`Failed to fetch paired raw file ${rawUrl}:`, err)
+              body.loadError = `Missing paired data file "${basename}" at ${rawUrl}. This is a detached format and requires its referenced voxel file.`
             }
           }
         }
