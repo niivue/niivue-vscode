@@ -20,6 +20,14 @@ pip install jupyterlab-niivue
 2. **Right-click Menu**: Right-click on a file and select "Open With" → "NiiVue Viewer"
 3. **Compare Multiple Files**: Select multiple files (2 or more), right-click, and choose "Compare in NiiVue" to view them side-by-side in a multi-panel layout
 
+### Microscopy TIFFs
+
+Right-click a `.tif` or `.tiff` file and choose **Open With → NiiVue Viewer**. Your double-click default stays the same.
+
+For files of 64 MiB or more, or when Jupyter cannot report a size, NiiVue opens a 2D slide and fetches tiles as you navigate. Drag to pan, scroll to zoom and choose **Fit image** to return to the overview. Plane and channel controls appear when the source exposes them. Slides open in their own tabs and cannot be used as volume overlays. Smaller files keep the volume viewer, which loads the entire image. The size threshold uses the file on disk, so compressed images can use more memory.
+
+NiiVue first checks for an OME-Zarr v3 pyramid at `neuroglancer-tiff/<encoded file path>/-/` under the Jupyter server base URL. A server with this optional endpoint can provide overviews for flat TIFFs. On servers without the endpoint, NiiVue can read tiled TIFF pyramids directly if the server supports HTTP byte ranges. When reading a TIFF directly, NiiVue limits metadata and contrast sampling to 32 MiB during opening. If the preview exceeds this limit, add a coarser pyramid level or enable the tile service. If only the center fits in the tile cache, zoom in and pan to inspect the rest of the image. NiiVue will not retry a large TIFF as a full download.
+
 ### Saving Scenes and Figures
 
 **NVDocument** in the menu bar saves the selected tile as a NiiVue scene document (`.nvd`, or readable `.nvd.json` with **Save as JSON**): its images with their display settings and the view. **Screenshot** saves the visible tiles as a PNG. Both ask for a path in the workspace, starting in the opened file's folder. Double-click a `.nvd` in the file browser to open the scene again, or use **NVDocument > Load**.

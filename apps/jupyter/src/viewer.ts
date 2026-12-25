@@ -13,6 +13,7 @@ import { ServerConnection } from '@jupyterlab/services'
 import { Widget } from '@lumino/widgets'
 import { CITATION_DOI_URL } from './citation'
 import { isNotFound, savedMessage, saveToWorkspace } from './save-file'
+import { isTiff, needsTiles } from './tiff'
 import {
   fetchArrayBuffer,
   fetchJson,
@@ -44,6 +45,7 @@ export class NiivueWidget extends Widget {
   protected _iframe: HTMLIFrameElement
   protected _docManager: IDocumentManager
   private _serverSettings: ServerConnection.ISettings
+  private readonly _lifetime = new AbortController()
   private _onMessage: (event: MessageEvent) => void
 
   constructor(
@@ -61,11 +63,41 @@ export class NiivueWidget extends Widget {
     this._iframe.style.width = '100%'
     this._iframe.style.height = '100%'
     this._iframe.style.border = 'none'
-    this.node.appendChild(this._iframe)
 
     this._onMessage = this._handleIframeMessage.bind(this)
 
-    this._initializeViewer()
+    if (isTiff(context.path)) {
+      void this._openTiff()
+    } else {
+      this._initializeViewer()
+    }
+  }
+
+  private async _openTiff(): Promise<void> {
+    const loading = document.createElement('div')
+    loading.className = 'jp-NiivueWidget-loading'
+    loading.textContent = 'Opening TIFF'
+    this.node.replaceChildren(loading)
+    try {
+      // Context.contentsModel omits the file size in JupyterLab 4.
+      const { path } = this._context
+      const { size } = await this._docManager.services.contents.get(path, { content: false })
+      if (this.isDisposed) {
+        return
+      }
+      if (needsTiles(path, size)) {
+        const { showSlide } = await import('./slide')
+        if (!this.isDisposed) {
+          await showSlide(this.node, path, this._serverSettings, this._lifetime.signal)
+        }
+      } else {
+        this._initializeViewer()
+      }
+    } catch (error) {
+      if (!this.isDisposed) {
+        this._showError(error instanceof Error ? error.message : String(error))
+      }
+    }
   }
 
   private _initializeViewer(): void {
@@ -73,6 +105,7 @@ export class NiivueWidget extends Widget {
       const filePath = this._context.path
       console.log('Initializing this.onResize NiiVue viewer for file:', filePath)
 
+      this.node.replaceChildren(this._iframe)
       const html = this._getHtmlForViewer()
 
       // Write HTML to iframe
@@ -214,7 +247,7 @@ export class NiivueWidget extends Widget {
     errorDiv.className = 'jp-NiivueWidget-error'
     errorDiv.innerHTML = `
       <div style="padding: 20px; text-align: center; color: #d32f2f;">
-        <h3>Error Loading NIfTI File</h3>
+        <h3>Error Loading Image</h3>
         <p></p>
       </div>
     `
@@ -383,17 +416,27 @@ export class NiivueWidget extends Widget {
         result.value.length > 0 &&
         this._iframe.contentWindow
       ) {
-        // Send initCanvas message first
+        // Slides own their viewport and fetch tiles as the user pans.
+        const volumes = []
+        for (const item of result.value) {
+          if (needsTiles(item.path, item.size)) {
+            this._docManager.openOrReveal(item.path, NiivueViewer.FACTORY_NAME)
+          } else {
+            volumes.push(item)
+          }
+        }
+        if (!volumes.length) {
+          return
+        }
         this._iframe.contentWindow.postMessage(
           {
             type: 'initCanvas',
-            body: { n: result.value.length },
+            body: { n: volumes.length },
           },
           '*',
         )
 
-        // Then send each file
-        for (const item of result.value) {
+        for (const item of volumes) {
           const filePath = item.path
           await this._loadFileAndSend(filePath, 'addImage', undefined)
         }
@@ -489,8 +532,17 @@ export class NiivueWidget extends Widget {
       if (result.button.accept && result.value && result.value.length > 0) {
         // Several .label files make one layer with a color per label.
         const isMulti = body.type === 'addMeshOverlay'
-        const paths = result.value.slice(0, isMulti ? undefined : 1).map((item) => item.path)
-        await this._loadOverlaysAndSend(paths, body)
+        const selected = result.value.slice(0, isMulti ? undefined : 1)
+        if (selected.some((item) => needsTiles(item.path, item.size))) {
+          Notification.warning('Large TIFFs open separately. Choose Open With → NiiVue Viewer.', {
+            autoClose: 6000,
+          })
+          return
+        }
+        await this._loadOverlaysAndSend(
+          selected.map((item) => item.path),
+          body,
+        )
       }
     } catch (error) {
       console.error('Error opening file dialog:', error)
@@ -553,6 +605,7 @@ export class NiivueWidget extends Widget {
   }
 
   dispose(): void {
+    this._lifetime.abort()
     // Remove message listener
     window.removeEventListener('message', this._onMessage)
     // Cleanup iframe
@@ -564,6 +617,8 @@ export class NiivueWidget extends Widget {
 }
 
 export namespace NiivueViewer {
+  export const FACTORY_NAME = 'Niivue Viewer'
+
   export class Factory extends ABCWidgetFactory<DocumentWidget> {
     private _docManager: IDocumentManager
     private _serverSettings: ServerConnection.ISettings
@@ -581,7 +636,9 @@ export namespace NiivueViewer {
     protected createNewWidget(
       context: DocumentRegistry.IContext<DocumentRegistry.IModel>,
     ): DocumentWidget {
-      console.log('Creating new NiiVue widget for context:', context)
+      // JupyterLab uses context.canSave to decide whether to copy a file into
+      // .ipynb_checkpoints on open, even for a read-only widget.
+      Object.defineProperty(context, 'canSave', { value: false, configurable: true })
       const content = new NiivueWidget(context, this._docManager, this._serverSettings)
       const widget = new DocumentWidget({ content, context })
       return widget
