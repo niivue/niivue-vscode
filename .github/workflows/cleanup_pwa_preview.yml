@@ -26,6 +26,7 @@ jobs:
           fetch-depth: 0
 
       - name: Remove PR preview directory
+        id: remove
         run: |
           PR_DIR="pr-${{ github.event.pull_request.number }}"
           if [ -d "$PR_DIR" ]; then
@@ -34,13 +35,14 @@ jobs:
             git rm -rf "$PR_DIR"
             git commit -m "Remove preview for closed PR #${{ github.event.pull_request.number }}"
             git push
+            echo "removed=true" >> "$GITHUB_OUTPUT"
             echo "Removed preview directory: $PR_DIR"
           else
             echo "Preview directory $PR_DIR does not exist, nothing to clean up"
           fi
 
       - name: Comment on PR about cleanup
-        if: success() && github.event.pull_request.user.login != 'dependabot[bot]'
+        if: steps.remove.outputs.removed == 'true' && github.event.pull_request.user.login != 'dependabot[bot]'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
         with:
           script: |

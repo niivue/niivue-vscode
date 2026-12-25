@@ -32,6 +32,23 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
+      # CI fails on a bad bump of these actions. Any other action in the
+      # update (publishing, deploying, release tokens) leaves the PR to review.
+      - name: Check that CI covers the updated actions
+        id: actions
+        if: steps.meta.outputs.dependency-group == 'actions' && steps.meta.outputs.dependency-names != ''
+        run: |
+          tested=' actions/cache actions/checkout actions/setup-node actions/setup-python actions/upload-artifact dorny/paths-filter pnpm/action-setup swatinem/rust-cache '
+          for name in ${NAMES//,/ }; do
+            if [[ "$tested" != *" $name "* ]]; then
+              echo "$name is not run by CI, leaving the PR to review"
+              exit 0
+            fi
+          done
+          echo "tested=true" >> "$GITHUB_OUTPUT"
+        env:
+          NAMES: ${{ steps.meta.outputs.dependency-names }}
+
       # GitHub merges as whoever queued the merge, and a merge queued with
       # GITHUB_TOKEN starts no workflows on main. Dependabot runs only read
       # Dependabot secrets, so the app key is stored there as well.
@@ -42,8 +59,8 @@ jobs:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
 
-      # Dev dependencies and workflow actions cannot reach users: a bad bump
-      # breaks CI, not a release. Runtime deps and every major stay manual.
+      # Dev dependencies and the actions CI runs: a bad bump breaks CI, not a
+      # release. Runtime deps, other actions and every major stay manual.
       # A changed maintainer set is the usual tell for a hijacked package, so
       # those go to review no matter how harmless the version jump looks.
       - name: Queue auto-merge
@@ -52,7 +69,7 @@ jobs:
           steps.meta.outputs.maintainer-changes == 'false' &&
           (
             steps.meta.outputs.dependency-type == 'direct:development' ||
-            steps.meta.outputs.dependency-group == 'actions'
+            steps.actions.outputs.tested == 'true'
           )
         run: gh pr merge --auto --squash "$PR_URL"
         env:
