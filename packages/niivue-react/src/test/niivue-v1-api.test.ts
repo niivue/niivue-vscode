@@ -45,7 +45,7 @@ vi.mock('@niivue/niivue', () => {
 })
 
 // Import AFTER the mock is registered.
-import { ExtendedNiivue, handleMessage } from '../events'
+import { clearOverlayErrors, ExtendedNiivue, handleMessage } from '../events'
 import { defaultSettings } from '../settings'
 import { labelColormap } from '../utility'
 import type { NVImage } from '@niivue/niivue'
@@ -68,7 +68,7 @@ function makeAppProps(nv: any) {
 function makeMeshNv() {
   const nv = {
     isNew: false,
-    meshes: [{ layers: [] as unknown[] }],
+    meshes: [{ name: 'lh.pial', layers: [] as unknown[] }],
     volumes: [] as unknown[],
     signals: [] as unknown[],
     isColorbarVisible: false,
@@ -77,8 +77,8 @@ function makeMeshNv() {
     updateGLVolume: vi.fn().mockResolvedValue(undefined),
     overlayErrors: [] as string[],
     addVolume: vi.fn().mockResolvedValue(undefined),
-    addMesh: vi.fn(async (_: { url: File; name: string }) => {
-      nv.meshes.push({ layers: [] })
+    addMesh: vi.fn(async ({ name }: { url: File; name: string }) => {
+      nv.meshes.push({ name, layers: [] })
     }),
   }
   return nv
@@ -272,6 +272,49 @@ describe('(b3) FreeSurfer .label files', () => {
 
     await handleMessage({ type: 'overlay', body: { index: 0, uri: 'lh.curv', data: bytes() } }, props)
     expect(nv.overlayErrors).toEqual([])
+  })
+
+  it('keeps the message of a failed file when another one is added', async () => {
+    const nv = makeMeshNv()
+    nv.addMeshLayer.mockRejectedValueOnce(new Error('bad curv'))
+    const props = makeAppProps(nv)
+    const add = (uri: string) =>
+      handleMessage({ type: 'overlay', body: { index: 0, uri, data: bytes() } }, props)
+    await expect(add('lh.curv')).rejects.toThrow('bad curv')
+    await add('lh.thickness')
+    expect(nv.overlayErrors).toEqual(['Could not add lh.curv: bad curv'])
+
+    clearOverlayErrors(nv as any, ['lh.thickness'])
+    expect(nv.overlayErrors).toHaveLength(1)
+    clearOverlayErrors(nv as any, ['lh.curv'])
+    expect(nv.overlayErrors).toEqual([])
+  })
+
+  it('shows one message when the same file fails twice at the same time', async () => {
+    const nv = makeMeshNv()
+    nv.addMeshLayer.mockRejectedValue(new Error('bad curv'))
+    const props = makeAppProps(nv)
+    const body = { index: 0, uri: 'lh.curv', data: bytes() }
+    await Promise.allSettled([
+      handleMessage({ type: 'overlay', body }, props),
+      handleMessage({ type: 'overlay', body }, props),
+    ])
+    expect(nv.overlayErrors).toEqual(['Could not add lh.curv: bad curv'])
+  })
+
+  it('reports the unreadable one of two surfaces added at the same time', async () => {
+    const nv = makeMeshNv()
+    nv.addMesh.mockImplementation(async ({ name }) => {
+      if (name === 'good.gii') nv.meshes.push({ name, layers: [] })
+    })
+    const props = makeAppProps(nv)
+    const results = await Promise.allSettled(
+      ['good.gii', 'broken.stl'].map((uri) =>
+        handleMessage({ type: 'overlay', body: { index: 0, uri, data: bytes() } }, props),
+      ),
+    )
+    expect(results.map((r) => r.status)).toEqual(['fulfilled', 'rejected'])
+    expect(nv.overlayErrors).toEqual([expect.stringContaining('broken.stl')])
   })
 
   it('reports a surface that NiiVue did not add', async () => {

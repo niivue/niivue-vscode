@@ -24,8 +24,9 @@ function propsWithCanvas() {
     volumes: [],
     meshes,
     signals: [],
+    overlayErrors: [],
     addVolume: vi.fn(async () => {}),
-    addMesh: vi.fn(async () => void meshes.push({})),
+    addMesh: vi.fn(async ({ name }: { name: string }) => void meshes.push({ name })),
   }
   const props = {
     nvArray: signal([nv]),

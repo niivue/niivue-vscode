@@ -39,15 +39,14 @@
   border-radius: 6px;
   color: var(--fg-0);
   font-size: 12px;
-  cursor: default;
   z-index: 3;
+  pointer-events: none; /* clicks and drops go to the image under it */
 }
 .nv-pane-error-text {
-  flex: 1; min-width: 0; max-height: 96px;
-  overflow-y: auto;
+  flex: 1; min-width: 0;
   overflow-wrap: anywhere;
-  user-select: text;
 }
+.nv-pane-error button { pointer-events: auto; }
 
 .nv-readout {
   /* Anchored bottom-left so it never collides with the 4D navigator (bottom-

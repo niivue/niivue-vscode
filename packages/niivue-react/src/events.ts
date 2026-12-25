@@ -283,26 +283,34 @@ function displayName(uri: string): string {
   return path.split(/[/\\]/).pop() ?? ''
 }
 
+function overlayErrorPrefix(uri: string | string[]): string {
+  return `Could not add ${[uri].flat().map(String).map(displayName).join(', ')}: `
+}
+
+/** Remove the messages about these overlays from the tile. */
+export function clearOverlayErrors(nv: ExtendedNiivue, uris: (string | string[])[]) {
+  const prefixes = uris.map(overlayErrorPrefix)
+  nv.overlayErrors = nv.overlayErrors.filter(
+    (message) => !prefixes.some((prefix) => message.startsWith(prefix)),
+  )
+}
+
 /**
  * Add the message's overlays in order. One that fails does not stop the others;
- * the tile shows the reasons over its image.
+ * the tile shows the reason until it is dismissed or the file is added again.
  */
-async function forEachOverlay(
-  nv: ExtendedNiivue,
-  body: any,
-  add: (item: any) => Promise<void>,
-) {
+async function forEachOverlay(nv: ExtendedNiivue, body: any, add: (item: any) => Promise<void>) {
   const errors: unknown[] = []
-  nv.overlayErrors = []
   for (const item of overlayItems(body)) {
+    clearOverlayErrors(nv, [item.uri])
     try {
       await add(item)
       notifyImageLoaded()
     } catch (error) {
       errors.push(error)
-      const names = [item.uri].flat().map(String).map(displayName).join(', ')
       const reason = error instanceof Error ? error.message : String(error)
-      nv.overlayErrors = [...nv.overlayErrors, `Could not add ${names}: ${reason}`]
+      clearOverlayErrors(nv, [item.uri]) // the same file may have failed in the meantime
+      nv.overlayErrors = [...nv.overlayErrors, overlayErrorPrefix(item.uri) + reason]
     }
   }
   errors.slice(1).forEach((error) => console.error('Failed to add overlay:', error))
@@ -421,8 +429,8 @@ async function addOverlay(nv: NiiVue, item: any, settings: NiiVueSettings) {
     // NiiVue logs a mesh it cannot read and adds nothing.
     const before = new Set(nv.meshes)
     await nv.addMesh({ url, name: item.uri })
-    if (nv.meshes.every((mesh) => before.has(mesh))) {
-      throw new Error('The file could not be read as a surface')
+    if (!nv.meshes.some((mesh) => !before.has(mesh) && mesh.name === item.uri)) {
+      throw new Error('The file could not be read')
     }
   }
 }

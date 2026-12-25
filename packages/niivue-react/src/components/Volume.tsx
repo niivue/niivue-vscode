@@ -153,7 +153,8 @@ export const Volume = (props: AppProps & VolumeProps) => {
     resetDragSignals()
   }
 
-  const isReorderDrag = (e: DragEvent) => e.dataTransfer?.types.includes(REORDER_MIME) ?? false
+  const isReorderDrag = (e: DragEvent) =>
+    e.dataTransfer?.types.includes(REORDER_MIME) ?? false
 
   // Helpers for the three drop zones. Each zone sets a highlight signal on
   // dragover and performs the matching operation on drop. dragleave clears
