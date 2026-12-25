@@ -5,13 +5,12 @@ import { useEffect, useRef } from 'preact/hooks'
 import { attachWithBackend } from '../backend'
 import { dicomToNifti } from '../dicom'
 import { documentFile } from '../document'
-import { ExtendedNiivue, notifyImageLoaded, removeBuiltinKeyHandler, syncMrsiSignals } from '../events'
+import { ExtendedNiivue, notifyImageLoaded, syncMrsiSignals } from '../events'
 import { onFrameShown } from '../frameRange'
 import { isNiftiName, NIFTI_PEEK_BYTES, niftiTooLargeWarning } from '../nifti'
 import { convertNpy, convertNpz, isNpyName } from '../npy'
 import { NiiVueSettings } from '../settings'
 import {
-  ensureMhaTransform,
   graphmlToConnectome,
   isDicomData,
   isImageType,
@@ -55,7 +54,6 @@ export const NiiVueCanvas = ({
     // with no usable GPU still loads (just without reaching the GPU).
     nv.attached = attachWithBackend(nv, canvasRef.current)
       .then(() => {
-        removeBuiltinKeyHandler(nv)
         nv.addEventListener('frameChange', (e) => {
           nv.onFrameUpdate(e.detail.frame)
           onFrameShown(nv, e.detail.volume)
@@ -117,6 +115,10 @@ export const NiiVueCanvas = ({
       .then(() => (isClosed() ? undefined : documentFile(source).then((file) => nv.loadDocument(file))))
       .then(() => {
         if (isClosed()) return
+        // A document can bring NiiVue's own hotkeys, which the app handles.
+        nv.isKeyboardShortcutEnabled = false
+        nv.isViewModeHotKeyEnabled = false
+        nv.isFrameHotKeyEnabled = false
         nv.isLoaded = true
         nv.isLoading = false
         nv.documentData = null
@@ -502,42 +504,18 @@ async function loadVolume(nv: ExtendedNiivue, item: any, settings: NiiVueSetting
     const isBuffer = typeof item.data.byteLength === 'number'
 
     if (isBuffer && isImageType(item.uri)) {
-      // Handle TypedArray views (e.g. Uint8Array with byteOffset) vs raw ArrayBuffer
-      let buffer: ArrayBuffer
-      if (item.data instanceof ArrayBuffer) {
-        buffer = item.data
-      } else if (item.data.buffer instanceof ArrayBuffer) {
-        // TypedArray view - extract the relevant slice
-        buffer = item.data.buffer.slice(item.data.byteOffset, item.data.byteOffset + item.data.byteLength)
-      } else {
-        buffer = item.data.buffer
-      }
-      if (isMhaName(item.uri)) {
-        buffer = ensureMhaTransform(buffer)
-      }
+      const file = new File([item.data], item.uri)
+      const url = isMhaName(item.uri) ? await mhaWithTransform(file) : file
       if (item.pairedData) {
-        // Detached format (e.g. MHD + .raw): wrap the raw pixel data in a
-        // temporary Blob URL so NiiVue can fetch it as urlImageData.
-        const rawPaired: unknown = item.pairedData
-        const pairedBuffer: ArrayBuffer =
-          rawPaired instanceof ArrayBuffer
-            ? rawPaired
-            : new Uint8Array(rawPaired as number[]).buffer
-        const blobUrl = URL.createObjectURL(new Blob([pairedBuffer]))
-        try {
-          // v1: url is string | File; wrap the header buffer in a File named for
-          // the .mhd so NiiVue parses the detached format, urlImageData = the raw.
-          await nv.addVolume({
-            url: new File([buffer], item.uri),
-            urlImageData: blobUrl,
-            name: item.uri,
-            colormap: settings.defaultVolumeColormap,
-          })
-        } finally {
-          URL.revokeObjectURL(blobUrl)
-        }
+        // Detached format (e.g. MHD + .raw): the header, and the voxels apart.
+        await nv.addVolume({
+          url,
+          urlImageData: new File([ensureArrayBuffer(item.pairedData)], `${item.uri}.raw`),
+          name: item.uri,
+          colormap: settings.defaultVolumeColormap,
+        })
       } else {
-        await nv.addVolume({ url: new File([buffer], item.uri), name: volumeName(item.uri) })
+        await nv.addVolume({ url, name: volumeName(item.uri) })
       }
     } else if (isBuffer && !isImageType(item.uri)) {
       await nv.addMesh({ url: new File([ensureArrayBuffer(item.data)], item.uri), name: item.uri })

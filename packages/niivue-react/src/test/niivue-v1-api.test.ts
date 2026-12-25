@@ -108,12 +108,8 @@ describe('(a) addMeshOverlay -> nv.addMeshLayer(0, opts)', () => {
     expect(nv.isColorbarVisible).toBe(true)
   })
 
-  it('curvature overlay hides its own colorbar via setMeshLayerProperty(0, n, { isColorbarVisible: false })', async () => {
+  it('curvature overlay has no colorbar', async () => {
     const nv = makeMeshNv()
-    // simulate addMeshLayer appending a layer so layerNumber resolves to 0
-    nv.addMeshLayer.mockImplementation(async () => {
-      nv.meshes[0].layers.push({})
-    })
     const data = new Uint8Array([9, 9]).buffer
     await handleMessage(
       { type: 'addMeshCurvature', body: { index: 0, uri: 'lh.curv', data } },
@@ -125,7 +121,7 @@ describe('(a) addMeshOverlay -> nv.addMeshLayer(0, opts)', () => {
     expect(curvOpts.colormap).toBe('gray')
     expect(curvOpts.calMin).toBe(0.3)
     expect(curvOpts.calMax).toBe(0.5)
-    expect(nv.setMeshLayerProperty).toHaveBeenCalledWith(0, 0, { isColorbarVisible: false })
+    expect(curvOpts.isColorbarVisible).toBe(false)
   })
 })
 
