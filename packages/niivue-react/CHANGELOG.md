@@ -1,5 +1,15 @@
 # @niivue/react
 
+## 1.2.2
+
+### Fixes and improvements
+
+- JupyterLab: a file that cannot be read shows its error in its own tile or on the image it was added to, instead of replacing the whole viewer. ([#386](https://github.com/niivue/niivue-vscode/pull/386))
+- With several images open, the Overlay menu acts on the image it shows the entries for, and Replace keeps the old overlay until the new one is loaded. ([#383](https://github.com/niivue/niivue-vscode/pull/383))
+- Set Header and Set Headers to 1 change the voxel size and origin of the shown images again. ([#382](https://github.com/niivue/niivue-vscode/pull/382))
+- Show an error for a surface or tract file that cannot be read, instead of an empty view. ([#382](https://github.com/niivue/niivue-vscode/pull/382))
+- Images whose name contains a % sign open again. The S key without an image, and closing an image while its color scale box is open, no longer break the viewer. ([#381](https://github.com/niivue/niivue-vscode/pull/381))
+
 ## 1.2.1
 
 ### Fixes and improvements
