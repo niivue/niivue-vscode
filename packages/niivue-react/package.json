@@ -1,6 +1,6 @@
 {
   "name": "@niivue/react",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "private": true,
   "type": "module",
   "description": "React components and utilities for NiiVue neuroimaging viewer",
