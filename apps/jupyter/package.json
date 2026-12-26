@@ -79,6 +79,7 @@
   },
   "devDependencies": {
     "@jupyterlab/builder": "^4.5.7",
+    "@jupyterlab/core-meta": "^4.6.6",
     "@preact/signals": "^2.11.2",
     "@vitest/coverage-v8": "^4.1.6",
     "copy-webpack-plugin": "^14.0.0",
