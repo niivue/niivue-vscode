@@ -125,12 +125,12 @@ export function addImage(body: any, appProps: AppProps): ExtendedNiivue {
     // (Volume.tsx) instead of attempting a doomed load.
     nv.loadError = body.loadError
     notifyImageLoaded()
-  } else if (typeof body.uri === 'string' && isNvdFile(body.uri)) {
+  } else if (typeof body.uri === 'string' && isNvdFile(body.name ?? body.uri)) {
     // A scene document opened like an image: from a host's file browser
     // or open dialog, an OS launch, a URL parameter or a drop on a tile.
     const source = body.data
       ? { name: body.uri, data: body.data, url: isWebUrl(body.uri) ? body.uri : undefined }
-      : { name: body.uri, url: body.uri }
+      : { name: body.name ?? body.uri, url: body.uri }
     openDocument(nv, source, appProps)
   } else {
     openImage(nv, body, appProps)

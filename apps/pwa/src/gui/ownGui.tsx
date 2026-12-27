@@ -18,11 +18,14 @@ export function createOwnGui(
   const { nvArray, selection } = appProps
   let stopLoadingHidden = () => {}
 
-  /** Files that the app's messages open while this GUI is not shown load without a canvas. */
+  /**
+   * Files that the app's messages open while this GUI is not shown load without
+   * a canvas. A tile that waits for its file is left for the canvas.
+   */
   const loadHidden = () => {
     const seen = new Set<ExtendedNiivue>()
     stopLoadingHidden = nvArray.subscribe((viewers) => {
-      for (const nv of viewers.filter((nv) => !seen.has(nv))) {
+      for (const nv of viewers.filter((nv) => !nv.isNew && !seen.has(nv))) {
         seen.add(nv)
         uploadOnAttach(nv)
         nv.allowLoading()

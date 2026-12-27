@@ -15,6 +15,7 @@ vi.mock('@niivue/niivue', () => {
     isColorbarVisible = false
     volumeIsNearestInterpolation = false
     vox = [0, 0, 0]
+    model = { layout: {}, ui: { isRulerVisible: false }, scene: { azimuth: 0 } }
     addVolume = vi.fn(async ({ name }: { name: string }) => {
       if (name.startsWith('broken')) throw new Error('Not an image')
       const volume = { id: `${name}-id`, name, dimsRAS: [3, 4, 5, 6], hdr: { xyzt_units: 3 } }
@@ -130,7 +131,7 @@ describe('commands of the own GUI', () => {
     await expect(commands.readVoxel({ at: { vox: [4, 0, 0] } })).rejects.toThrow('4 x 5 x 6')
   })
 
-  it('reports a changed view, but not one set to what it was', async () => {
+  it('reports a changed setting, but not the camera or one set to what it was', async () => {
     const { props, commands } = makeViewer()
     await commands.openFiles([file('a.nrrd')])
     const cb = vi.fn()
@@ -138,8 +139,10 @@ describe('commands of the own GUI', () => {
     const nv = props.nvArray.value[0]
     const change = () => nv.dispatchEvent(new CustomEvent('change', { detail: {} }))
     change()
+    nv.model.scene.azimuth = 90
+    change()
     expect(cb).not.toHaveBeenCalled()
-    nv.isRadiological = true
+    nv.model.ui.isRulerVisible = true
     change()
     expect(cb).toHaveBeenCalledTimes(1)
   })
@@ -155,6 +158,41 @@ describe('commands of the own GUI', () => {
     const adding = commands.openFiles([file('c.nrrd'), file('d.nrrd')], { add: true, scene })
     await expect(adding).rejects.toThrow('was closed')
     expect(second.volumes).toHaveLength(1)
+  })
+
+  it('rejects when the scene closes while the last file is added', async () => {
+    const { props, commands } = makeViewer()
+    const [scene] = await commands.openFiles([file('a.nrrd')])
+    const [nv] = props.nvArray.value
+    vi.mocked(nv.addVolume).mockImplementationOnce(async () => {
+      props.nvArray.value = []
+      return nv
+    })
+    const adding = commands.openFiles([file('b.nrrd')], { add: true, scene })
+    await expect(adding).rejects.toThrow('was closed')
+  })
+
+  it('resolves the links of a scene from a download link against its URL', async () => {
+    const { commands, props } = makeViewer()
+    const loadDocument = vi.fn(async (_: File) => {})
+    props.nvArray.subscribe((viewers) =>
+      viewers.forEach((nv) => Object.assign(nv, { loadDocument })),
+    )
+    const json = JSON.stringify({ volumes: [{ url: 'brain.nii.gz' }] })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(json)),
+    )
+    const url = 'https://data.example/study/download?id=1'
+    await commands.openFiles([{ name: 'scene.nvd.json', url }])
+    const document = loadDocument.mock.calls[0]![0]
+    const text = await new Promise((resolve) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(reader.result)
+      reader.readAsText(document)
+    })
+    expect(text).toContain('https://data.example/study/brain.nii.gz')
+    vi.unstubAllGlobals()
   })
 
   it('fetches a URL that does not end in the name of the file', async () => {

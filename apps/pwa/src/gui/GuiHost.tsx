@@ -107,16 +107,18 @@ export function GuiHost({
     ]
   }
 
-  /** The scene the user works in, which the toolbar means; none if its file failed. */
+  /** The scene the user works in, which the toolbar means. */
   const activeScene = async () => {
     const scenes = await guiRef.current!.describeScenes()
-    return scenes.find(({ isActive, error }) => isActive && !error)?.scene
+    return scenes.find(({ isActive }) => isActive)
   }
 
   const readRadiological = async () => {
-    const scene = await activeScene()
+    const active = await activeScene()
     isRadiological.value =
-      scene !== undefined && (await guiRef.current!.getView({ scene })).radiological
+      active !== undefined &&
+      !active.error &&
+      (await guiRef.current!.getView({ scene: active.scene })).radiological
   }
 
   const show = async (index: number) => {
@@ -131,7 +133,9 @@ export function GuiHost({
   }
 
   const save = async () => {
-    const bytes = new Uint8Array(await guiRef.current!.getDocument({ scene: await activeScene() }))
+    const bytes = new Uint8Array(
+      await guiRef.current!.getDocument({ scene: (await activeScene())?.scene }),
+    )
     await services.saveFile!(bytes, 'scene.nvd', 'application/octet-stream')
     isModified.value = false
   }
@@ -149,7 +153,7 @@ export function GuiHost({
   }
 
   const setRadiological = async (radiological: boolean) => {
-    const scene = await activeScene()
+    const scene = (await activeScene())?.scene
     const view = await guiRef.current!.setView({ radiological }, { scene })
     isRadiological.value = view.radiological
   }

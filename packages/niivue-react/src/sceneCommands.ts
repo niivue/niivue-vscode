@@ -217,8 +217,21 @@ const EDIT_EVENTS = [
   'volumeOrderChanged',
   'drawingChanged',
   'annotationChanged',
+  'clipPlaneChange',
+  'frameChange',
+  'colormapAdded',
   'change',
 ]
+
+/** The settings that a saved scene holds, without the camera and the crosshair. */
+function savedSettings(nv: ExtendedNiivue): string {
+  const { layout, ui, volume, mesh, draw, interaction, annotation, scene } = nv.model
+  const { gamma, backgroundColor, clipPlaneColor, isClipPlaneCutaway } = scene
+  return JSON.stringify([
+    [layout, ui, volume, mesh, draw, interaction, annotation],
+    [gamma, backgroundColor, clipPlaneColor, isClipPlaneCutaway],
+  ])
+}
 
 function listenTo<E extends ViewerEvent>(
   nv: ExtendedNiivue,
@@ -226,13 +239,13 @@ function listenTo<E extends ViewerEvent>(
   cb: (payload: ViewerEventMap[E]) => void,
 ): () => void {
   const names = event === 'locationChanged' ? ['locationChange'] : EDIT_EVENTS
-  let view = JSON.stringify(getView(nv))
+  let settings = event === 'documentChanged' ? savedSettings(nv) : ''
   const listener = (e: Event) => {
     if (e.type === 'change') {
       // Also reports the camera, and a property set to what it was.
-      const before = view
-      view = JSON.stringify(getView(nv))
-      if (view === before) {
+      const before = settings
+      settings = savedSettings(nv)
+      if (settings === before) {
         return
       }
     }
