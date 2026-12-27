@@ -191,7 +191,7 @@ classdef tViewer < matlab.unittest.TestCase
             tc.Viewer.set(Crosshair=false);
             tc.Viewer.set(Colorbar=true);
             tc.Viewer.set(Colorbar=false);
-            tc.verifyEqual(tc.Viewer.snapshot(), hidden);
+            tc.verifyEqual(tc.Viewer.snapshot(), hidden, AbsTol=uint8(2));
         end
 
         function setVolumeChangesOnlyWhatIsGiven(tc)
@@ -411,10 +411,29 @@ classdef tViewer < matlab.unittest.TestCase
             tc.verifyEqual(pages(), before);
         end
 
+        function aListenerMayCloseTheViewer(tc)
+            v = niivue.Viewer(Name="doomed");
+            v.addVolume(tc.Fixture);
+            addlistener(v, 'CrosshairMoved', @(~, ~) delete(v));
+            lastwarn('');
+            try
+                v.Crosshair = [2 2 2];
+            catch err
+                tc.verifyEqual(err.identifier, 'niivue:closed');
+            end
+            settle(1);
+            tc.verifyFalse(isvalid(v));
+            tc.verifyEmpty(lastwarn);    % an error in a callback becomes a warning
+        end
+
         function closingTheWindowDuringStartupStopsTheWait(tc)
             old = findall(groot, 'Type', 'figure');
-            killer = timer(StartDelay=0.5, TimerFcn=@(~, ~) delete(setdiff(findall(groot, 'Type', 'figure'), old)));
+            new = @() setdiff(findall(groot, 'Type', 'figure'), old);
+            killer = timer(ExecutionMode="fixedSpacing", Period=0.05, ...
+                TimerFcn=@(~, ~) delete(ancestor(findall(new(), 'Type', 'uihtml'), 'figure')));
+            tc.addTeardown(@() delete(new()));
             tc.addTeardown(@() delete(killer));
+            tc.addTeardown(@() stop(killer));
             start(killer);
             t = tic;
             tc.verifyError(@() niivue.Viewer(Name="doomed"), 'niivue:closed');

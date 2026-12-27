@@ -118,12 +118,12 @@ classdef Bridge < handle
     methods (Access = private)
         function waitForReady(obj)
             t = tic;
-            while ~obj.Ready && toc(t) < obj.StartupTimeout
-                if ~obj.isAlive()
-                    error('niivue:closed', 'The viewer was closed while it was starting.');
-                end
+            while obj.isAlive() && ~obj.Ready && toc(t) < obj.StartupTimeout
                 drawnow
                 pause(0.001)
+            end
+            if ~obj.isAlive()
+                error('niivue:closed', 'The viewer was closed while it was starting.');
             end
             if ~obj.Ready
                 error('niivue:startupTimeout', ...
@@ -144,9 +144,10 @@ classdef Bridge < handle
                         obj.Ready = true;
                         return
                     end
-                    for k = 1:numel(obj.Listeners)
-                        if strcmp(obj.Listeners{k}{1}, d.name)
-                            obj.Listeners{k}{2}(d.payload);
+                    listeners = obj.Listeners;    % a listener may delete this object
+                    for k = 1:numel(listeners)
+                        if strcmp(listeners{k}{1}, d.name)
+                            listeners{k}{2}(d.payload);
                         end
                     end
             end

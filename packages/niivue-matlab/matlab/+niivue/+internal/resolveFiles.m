@@ -32,7 +32,7 @@ function files = resolveFiles(spec)
 
         if isfolder(item)
             files = [files, imagesIn(item)]; %#ok<AGROW>
-        elseif contains(item, ["*", "?"])
+        elseif contains(item, ["*", "?"]) && ~isfile(item)
             found = dir(item);
             if isempty(found)
                 error('niivue:noMatch', 'Nothing matched "%s".', item);
