@@ -8,7 +8,7 @@ import {
   type AppProps,
 } from '@niivue/react'
 import { computed } from '@preact/signals'
-import { useEffect } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 import { HomeScreen } from './components/HomeScreen'
 
 // Build metadata for the brand menu's About dialog (injected by vite.config.ts).
@@ -18,9 +18,16 @@ const appInfo = {
   repoUrl: __GIT_REPO_URL__,
 }
 
+// Developer switch to another GUI: `?gui=` in development builds and in builds
+// made with VITE_GUI_SWITCH=true. Other builds do not contain the other GUI.
+const hasGuiSwitch =
+  (import.meta.env.DEV || import.meta.env.VITE_GUI_SWITCH === 'true') &&
+  new URLSearchParams(window.location.search).has('gui')
+
 export const Pwa = ({ appProps }: { appProps: AppProps }) => {
   const nImages = computed(() => appProps.nvArray.value.length)
   const showHomeScreen = computed(() => nImages.value == 0)
+  const [guiSwitch, setGuiSwitch] = useState<typeof import('./gui/GuiSwitch') | null>(null)
 
   useEffect(() => {
     listenToMessages(appProps)
@@ -56,10 +63,14 @@ export const Pwa = ({ appProps }: { appProps: AppProps }) => {
       })
     }
 
+    if (hasGuiSwitch) {
+      import('./gui/GuiSwitch').then(setGuiSwitch, console.error)
+    }
+
     document.dispatchEvent(new Event('AppReady'))
   }, [])
 
-  return (
+  const ownGui = (
     <ImageDrop>
       <Menu {...appProps} appInfo={appInfo} />
       {showHomeScreen.value && <HomeScreen />}
@@ -67,4 +78,9 @@ export const Pwa = ({ appProps }: { appProps: AppProps }) => {
       {appProps.hideUI.value > 0 && <StatusBar {...appProps} />}
     </ImageDrop>
   )
+  if (!hasGuiSwitch) {
+    return ownGui
+  }
+  // Shown only inside the switch: moving it there later would remount its canvases.
+  return guiSwitch && <guiSwitch.GuiSwitch appProps={appProps}>{ownGui}</guiSwitch.GuiSwitch>
 }
