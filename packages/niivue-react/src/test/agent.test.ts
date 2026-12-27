@@ -1,6 +1,6 @@
 import { signal } from '@preact/signals'
 import { describe, expect, it, vi } from 'vitest'
-import { agentHandlers, handleAgentMessage } from '../agent'
+import { answer, handleAgentMessage } from '../agent'
 import type { AppProps } from '../components/AppProps'
 import { defaultSettings } from '../settings'
 
@@ -39,19 +39,20 @@ function fakeNv() {
   return nv
 }
 
-function appPropsWith(nvs: unknown[], selection: number[] = []): AppProps {
+function appPropsWith(nvs: unknown[]): AppProps {
   return {
     nvArray: signal(nvs),
-    selection: signal(selection),
     sliceType: signal(3),
     settings: signal(defaultSettings),
   } as unknown as AppProps
 }
 
+const reader = (appProps: AppProps) => (params: object) => answer(appProps, 'read_voxel', params)
+
 describe('read_voxel', () => {
   it('reads a voxel and leaves the crosshair there', async () => {
     const nv = fakeNv()
-    const { read_voxel } = agentHandlers(appPropsWith([nv]))
+    const read_voxel = reader(appPropsWith([nv]))
     expect(read_voxel({ vox: [1, 2, 3] })).toEqual({
       vox: [1, 2, 3],
       mm: [2, 4, 6],
@@ -62,7 +63,7 @@ describe('read_voxel', () => {
   })
 
   it('reads a point in millimetres', () => {
-    const { read_voxel } = agentHandlers(appPropsWith([fakeNv()]))
+    const read_voxel = reader(appPropsWith([fakeNv()]))
     expect(read_voxel({ mm: [2, 4, 6] })).toMatchObject({ vox: [1, 2, 3] })
   })
 
@@ -70,7 +71,7 @@ describe('read_voxel', () => {
     'refuses %o, outside the volume, rather than reading the edge',
     (params) => {
       const nv = fakeNv()
-      const { read_voxel } = agentHandlers(appPropsWith([nv]))
+      const read_voxel = reader(appPropsWith([nv]))
       expect(() => read_voxel(params)).toThrow('Outside the volume, which has 10 x 10 x 10 voxels.')
       expect(nv.crosshair).toEqual([5, 5, 5])
     },
@@ -80,16 +81,21 @@ describe('read_voxel', () => {
     const nv = fakeNv()
     nv.volumes.push({ id: 'o', name: 'lesion.nii', dimsRAS: [3, 4, 4, 4] })
     nv.overlayValues = [{ id: 'o', name: 'lesion.nii', value: 0, vox: [4, 0, 0] }]
-    expect(agentHandlers(appPropsWith([nv])).read_voxel({ vox: [8, 0, 0] })).toMatchObject({
+    expect(answer(appPropsWith([nv]), 'read_voxel', { vox: [8, 0, 0] })).toMatchObject({
       values: [{ value: 8 }, { name: 'lesion.nii', value: null, outside: true }],
     })
   })
+})
 
-  it('reads the selected tile', () => {
-    const [first, second] = [fakeNv(), fakeNv()]
-    agentHandlers(appPropsWith([first, second], [1])).read_voxel({ vox: [0, 0, 0] })
-    expect(first.crosshair).toEqual([5, 5, 5])
-    expect(second.crosshair).toEqual([0, 0, 0])
+describe('read_voxel in a volume measured in micrometres', () => {
+  it('takes and gives millimetres', () => {
+    const nv = fakeNv()
+    Object.assign(nv.volumes[0], { hdr: { xyzt_units: 3 } })
+    const read_voxel = reader(appPropsWith([nv]))
+    expect(read_voxel({ mm: [0.002, 0.004, 0.006] })).toMatchObject({
+      vox: [1, 2, 3],
+      mm: [0.002, 0.004, 0.006],
+    })
   })
 })
 
@@ -98,23 +104,80 @@ describe('set_view', () => {
     const appProps = appPropsWith([
       Object.assign(fakeNv(), { multiplanarType: 0, showRender: 0, mosaicString: '' }),
     ])
-    await agentHandlers(appProps).set_view({ slice: 'axial', colorbar: true })
+    await answer(appProps, 'set_view', { slice: 'axial', colorbar: true })
     expect(appProps.sliceType.value).toBe(0)
     expect(appProps.settings.value.colorbar).toBe(true)
     expect(appProps.settings.value.interpolation).toBe(defaultSettings.interpolation)
+  })
+
+  const layout = { multiplanarType: 0, showRender: 0, mosaicString: '' }
+
+  it('leaves the settings that the call does not name', async () => {
+    // A surface layer turns on the color bar of its own tile.
+    const appProps = appPropsWith([Object.assign(fakeNv(), layout, { isColorbarVisible: true })])
+    await answer(appProps, 'set_view', { radiological: true })
+    expect(appProps.settings.value.radiologicalConvention).toBe(true)
+    expect(appProps.settings.value.colorbar).toBe(defaultSettings.colorbar)
+  })
+
+  it('reports the render that a tile of surfaces only shows for multiplanar', async () => {
+    const appProps = appPropsWith([Object.assign(fakeNv(), layout, { volumes: [], sliceType: 0 })])
+    const result: any = await answer(appProps, 'set_view', { slice: 'multiplanar' })
+    expect(result.view.slice).toBe('render')
+    expect(appProps.sliceType.value).toBe(3)
   })
 })
 
 describe('wait_until_loaded', () => {
   it('fails when no file could be read', async () => {
     const nv = Object.assign(fakeNv(), { isLoaded: false })
-    const wait = agentHandlers(appPropsWith([nv])).wait_until_loaded({}) as Promise<unknown>
+    const wait = answer(appPropsWith([nv]), 'wait_until_loaded', {}) as Promise<unknown>
     const settled = vi.fn()
     wait.then(settled, settled)
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(settled).not.toHaveBeenCalled()
     nv.loadError = 'The file could not be read'
     await expect(wait).rejects.toThrow('The file could not be read')
+  })
+
+  const named = (name: string) => {
+    const nv = fakeNv()
+    nv.volumes[0].name = name
+    return nv
+  }
+
+  it('names the tile of the file', async () => {
+    const appProps = appPropsWith([named('a.nii'), named('b.nii')])
+    const result: any = await answer(appProps, 'wait_until_loaded', { name: 'b.nii' })
+    expect(result.tile).toBe(1)
+    expect(result.note).toBeUndefined()
+  })
+
+  it('says so when no tile shows the file any more', async () => {
+    const appProps = appPropsWith([named('b.nii')])
+    const result: any = await answer(appProps, 'wait_until_loaded', { name: 'a.nii' })
+    expect(result.note).toContain('No tile is called a.nii')
+  })
+})
+
+describe('a viewer with several tiles', () => {
+  it('answers for the tile that a call names', () => {
+    const [a, b] = [fakeNv(), fakeNv()]
+    answer(appPropsWith([a, b]), 'read_voxel', { vox: [1, 2, 3], tile: 1 })
+    expect([a.crosshair, b.crosshair]).toEqual([
+      [5, 5, 5],
+      [1, 2, 3],
+    ])
+  })
+
+  it('lists them when a call names none or a missing one', async () => {
+    const appProps = appPropsWith([fakeNv(), fakeNv()])
+    expect(() => answer(appProps, 'read_voxel')).toThrow(/several images.*"tile":1/)
+    expect(() => answer(appProps, 'read_voxel', { tile: 2 })).toThrow('no tile 2')
+    const reply = vi.fn()
+    const text = JSON.stringify({ id: 1, method: 'where_am_i', params: {} })
+    await handleAgentMessage({ connection: 'c', text }, appProps, reply)
+    expect(JSON.parse(reply.mock.calls[0][0].text).error).toContain('several images')
   })
 })
 

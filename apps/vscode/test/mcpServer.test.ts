@@ -178,23 +178,24 @@ describe('tools', () => {
     ])
   })
 
-  it('relays a call to the viewer used last and follows the person to another', async () => {
-    const a = openPanel(Uri.file('/ws/a.nii'))
-    a.ready()
+  it('relays a call to the viewer and tile it names', async () => {
+    const [a, b] = ['a', 'b'].map((name) => openPanel(Uri.file(`/ws/${name}.nii`)))
     const client = await connect(await start())
-    const b = openPanel(Uri.file('/ws/b.nii'))
+    a.ready()
     b.ready()
-    const read = () => client.callTool({ name: 'read_voxel', arguments: { vox: [1, 2, 3] } })
-    expect(textOf(await read())).toContain('"vox"')
-    const sent = (viewer: typeof a) =>
-      viewer.panel.webview.postMessage.mock.calls.filter(([m]) =>
-        m.body.text?.includes('read_voxel'),
-      )
-    expect([sent(a).length, sent(b).length]).toEqual([0, 1])
-    b.panel.active = false
-    a.viewState.fire(undefined)
-    await read()
-    expect([sent(a).length, sent(b).length]).toEqual([1, 1])
+    const { tabs } = JSON.parse(textOf(await client.callTool({ name: 'list_tabs', arguments: {} })))
+    const requests = (viewer: typeof a) =>
+      viewer.panel.webview.postMessage.mock.calls
+        .filter(([{ body }]) => body.text?.includes('"method"'))
+        .map(([{ body }]) => JSON.parse(body.text))
+    for (const name of ['read_voxel', 'where_am_i']) {
+      await client.callTool({ name, arguments: { tab: tabs[1].id, tile: 2 } })
+    }
+    expect(requests(a)).toEqual([])
+    expect(requests(b)).toMatchObject([
+      { method: 'read_voxel', params: { tile: 2 } },
+      { method: 'where_am_i', params: { tile: 2 } },
+    ])
   })
 
   it('opens a workspace file and waits for its viewer', async () => {
@@ -218,62 +219,61 @@ describe('tools', () => {
     })
     const client = await connect(await start())
     const result = await client.callTool({ name: 'open_file', arguments: { path: 'a.nii' } })
-    expect(textOf(result)).toContain('viewer-2')
+    expect(textOf(result)).toMatch(/viewer-\w+-2/)
   })
 
   describe('without a tab', () => {
-    const named = (name: string, active = false) => {
-      const viewer = openPanel(Uri.file(`/ws/${name}.nii`), { active })
+    const named = (name: string) => {
+      const viewer = openPanel(Uri.file(`/ws/${name}.nii`))
       viewer.ready()
       return viewer
     }
-    const use = (viewer: ReturnType<typeof named>) => {
-      viewer.panel.active = true
-      viewer.viewState.fire(undefined)
-      viewer.panel.active = false
-    }
     async function target(client: Client) {
       const result = await client.callTool({ name: 'where_am_i', arguments: {} })
-      return result.isError ? textOf(result) : /viewer-\d/.exec(textOf(result))?.[0]
+      return result.isError ? textOf(result) : /viewer-\w+-(\d)/.exec(textOf(result))?.[1]
     }
 
-    it('goes back to the viewer used before once the last one is closed', async () => {
+    it('asks the only viewer, and lists them rather than guess when there are several', async () => {
+      const a = named('a')
       const client = await connect(await start())
-      const [a, b, c, d] = 'abcd'.split('').map((name) => named(name))
-      for (const viewer of [b, a, d]) use(viewer)
-      c.disposed.fire()
-      expect(await target(client)).toBe('viewer-4')
-      d.disposed.fire()
-      expect(await target(client)).toBe('viewer-1')
+      expect(await target(client)).toBe('1')
+      named('b')
+      expect(await target(client)).toMatch(
+        /Several .*viewer-\w+-1 \(\/ws\/a.nii\), viewer-\w+-2 \(\/ws\/b.nii\)/,
+      )
+      a.disposed.fire()
+      expect(await target(client)).toBe('2')
     })
 
-    it('asks for one rather than guess among viewers the person has not used since', async () => {
+    it('refuses the id of an earlier run', async () => {
       named('a')
-      const b = named('b')
-      named('c')
-      const client = await connect(await start())
-      expect(await target(client)).toContain('viewer-1 (/ws/a.nii)')
-      use(b)
-      expect(await target(client)).toBe('viewer-2')
-      // Naming a tab is the agent's choice, not the person's.
-      await client.callTool({ name: 'where_am_i', arguments: { tab: 'viewer-3' } })
-      expect(await target(client)).toBe('viewer-2')
-      b.disposed.fire()
-      expect(await target(client)).toContain('name one with tab')
+      const list = async () => {
+        const client = await connect(await start())
+        const { tabs } = JSON.parse(
+          textOf(await client.callTool({ name: 'list_tabs', arguments: {} })),
+        )
+        return { client, id: tabs[0].id }
+      }
+      const { id } = await list()
+      server?.dispose()
+      const { client } = await list()
+      const result = await client.callTool({ name: 'where_am_i', arguments: { tab: id } })
+      expect(result.isError).toBe(true)
+      expect(textOf(result)).toContain(`No open viewer is ${id}`)
     })
 
-    it('waits for the viewer used before while it reloads', async () => {
+    it('waits for a viewer that is reloading, and counts it', async () => {
       const client = await connect(await start())
-      const [a, b] = [named('a'), named('b')]
-      named('c')
-      for (const viewer of [a, b]) use(viewer)
+      const a = named('a')
       const answer = a.panel.webview.postMessage.getMockImplementation()!
       a.panel.webview.postMessage.mockImplementation((message) => {
         setTimeout(() => answer(message), 50)
       })
       a.ready()
-      b.disposed.fire()
-      expect(await target(client)).toBe('viewer-1')
+      expect(await target(client)).toBe('1')
+      a.ready()
+      named('b')
+      expect(await target(client)).toContain('Several')
     })
   })
 
@@ -391,9 +391,9 @@ describe('workspaceFile', () => {
       expect((await workspaceFile('slice.dcm')).path).toBe('/ws/slice.dcm')
     })
 
-    it('takes a DICOM file whose folder cannot be listed', async () => {
+    it('refuses a DICOM file whose folder cannot be checked', async () => {
       workspace.fs.readDirectory.mockRejectedValue(new Error('no permission'))
-      expect((await workspaceFile('slice.dcm')).path).toBe('/ws/slice.dcm')
+      await expect(workspaceFile('slice.dcm')).rejects.toThrow('no permission')
     })
 
     it.each([
@@ -407,6 +407,16 @@ describe('workspaceFile', () => {
       workspace.fs.readFile.mockResolvedValue(header('other'))
       await expect(workspaceFile(path)).rejects.toThrow('missing or outside the workspace')
     })
+  })
+
+  it('asks which file is meant when several folders have it', async () => {
+    workspace.workspaceFolders = ['/a', '/b'].map((path) => ({ uri: new Uri('memfs', '', path) }))
+    await expect(workspaceFile('in.nii')).rejects.toThrow('/a/in.nii, /b/in.nii')
+    workspace.fs.stat.mockImplementation(async (uri) => {
+      if (uri.path.startsWith('/a')) throw new Error('missing')
+      return { size: 1, type: 1 } as any
+    })
+    expect((await workspaceFile('in.nii')).path).toBe('/b/in.nii')
   })
 
   it('refuses everything without a workspace', async () => {
@@ -427,6 +437,9 @@ describe('registerMcp', () => {
   beforeEach(() => {
     secrets = new Map()
     state = new Map()
+    workspace.workspaceFolders = [{ uri: Uri.file('/ws') }]
+    let draws = 0
+    vi.spyOn(Math, 'random').mockImplementation(() => (draws++ % 100) / 100)
     start = vi.spyOn(mcpServer, 'startMcpServer').mockResolvedValue(running)
   })
   afterEach(() => vi.restoreAllMocks())
@@ -456,6 +469,12 @@ describe('registerMcp', () => {
     await register({ isEnabled: () => false })
     expect(start).not.toHaveBeenCalled()
     expect(secrets.size).toBe(0)
+  })
+
+  it('starts nothing in a window without a folder', async () => {
+    workspace.workspaceFolders = undefined
+    await register()
+    expect(start).not.toHaveBeenCalled()
   })
 
   it('does not start when it is turned off while the token is read', async () => {

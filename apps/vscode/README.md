@@ -45,7 +45,7 @@ An AI agent such as Claude Code can work with the viewers you have open: open im
 
 - The agent opens only image files inside the workspace, but it can read every viewer you have open, also one with a file from elsewhere.
 - The server accepts connections from this computer only, and only with the token in the copied command. Treat that command like a password.
-- Each workspace has its own address and token, so connect the agent once per workspace.
+- Each workspace has its own address and token, so connect the agent once per workspace. If NiiVue reports that the port moved, run `claude mcp remove niivue` and connect again.
 - With SSH, WSL and containers the server runs on the remote side, so run the agent there too. In vscode.dev it is not available.
 
 ### Remote Development

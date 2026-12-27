@@ -19,7 +19,8 @@ export function registerMcp(context: vscode.ExtensionContext): void {
   const apply = async () => {
     server?.dispose()
     server = undefined
-    if (!isEnabled()) {
+    // Without a folder there is nothing to open, and no workspace to keep the token for.
+    if (!isEnabled() || !vscode.workspace.workspaceFolders?.length) {
       return
     }
     try {
@@ -45,7 +46,9 @@ export function registerMcp(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('niivue.copyMcpCommand', async () => {
       await lastChange
       if (!server) {
-        vscode.window.showWarningMessage('NiiVue: the MCP server is not running in this window.')
+        vscode.window.showWarningMessage(
+          'NiiVue: the MCP server is not running in this window. It needs an open folder and the setting "niivue.mcp.enabled".',
+        )
         return
       }
       const token = await connectionToken(context)
@@ -74,6 +77,9 @@ async function start(
   context: vscode.ExtensionContext,
   isWanted: () => boolean,
 ): Promise<RunningMcpServer | undefined> {
+  if (!globalThis.crypto || !globalThis.Request) {
+    throw new Error('it needs a newer version of VS Code.')
+  }
   // Loaded on demand: it is large, and needs Node, which the browser version (vscode.dev) lacks.
   const { startMcpServer } = await import('./mcpServer')
   const token = await connectionToken(context)
@@ -89,10 +95,11 @@ async function start(
         isWanted,
       })
       if (port !== known) {
-        await context.workspaceState.update(PORT_KEY, port)
+        // If it cannot be stored, the next start picks another port and nothing else is lost.
+        await context.workspaceState.update(PORT_KEY, port).then(undefined, console.error)
         if (known !== undefined) {
           vscode.window.showWarningMessage(
-            `NiiVue: port ${known} was taken, so the MCP server moved to ${port}. Connect your agent again with "NiiVue: Copy MCP Connection Command".`,
+            `NiiVue: port ${known} was taken, so the MCP server moved to ${port}. Remove the old connection from your agent (claude mcp remove niivue) and connect it again with "NiiVue: Copy MCP Connection Command".`,
           )
         }
       }

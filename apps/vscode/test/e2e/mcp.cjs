@@ -49,8 +49,15 @@ async function test(step) {
     const text = result.content.map((part) => part.text ?? '').join('\n')
     return { ...result, text }
   }
-  const valueAt = async (vox) => {
-    const { isError, text } = await call('read_voxel', { vox })
+  /** Opens a file and returns what later calls need to name it. */
+  const open = async (path) => {
+    const { isError, text } = await call('open_file', { path })
+    assert.ok(!isError, text)
+    const reply = JSON.parse(text.slice(text.indexOf('{')))
+    return { tab: reply.tab.id, tiles: reply.tiles }
+  }
+  const valueAt = async (vox, { tab } = {}) => {
+    const { isError, text } = await call('read_voxel', { vox, tab })
     return {
       text,
       value: isError ? null : JSON.parse(text.slice(text.indexOf('{'))).values[0].value,
@@ -65,9 +72,7 @@ async function test(step) {
   })
 
   await step('NIfTI: opens and reads the stored value', async () => {
-    const { isError, text } = await call('open_file', { path: 'volume.nii' })
-    assert.ok(!isError, text)
-    assert.equal((await valueAt([3, 4, 2])).value, 883)
+    assert.equal((await valueAt([3, 4, 2], await open('volume.nii'))).value, 883)
   })
 
   await step('sets the view and takes a picture of it', async () => {
@@ -81,17 +86,23 @@ async function test(step) {
   })
 
   await step('MHD: brings its data file', async () => {
-    const { isError, text } = await call('open_file', { path: 'volume.mhd' })
-    assert.ok(!isError, text)
-    assert.match((await valueAt([0, 0, 1])).text, /volume\.mhd/)
+    const volume = await open('volume.mhd')
+    // In MHD and DICOM x and y run the other way, so voxel (3, 4) counts from the far corner.
+    assert.equal((await valueAt([3, 4, 2], volume)).value, 12 + 20 * 11 + 400 * 2)
   })
 
   await step('DICOM: one slice brings the whole series', async () => {
-    const { isError, text } = await call('open_file', { path: 'series/slice2.dcm' })
-    assert.ok(!isError, text)
-    const { value, text: answer } = await valueAt([3, 4, 4])
-    assert.ok(value >= 1600, answer)
-    assert.match((await valueAt([0, 0, 5])).text, /16 x 16 x 5/)
+    const volume = await open('series/slice2.dcm')
+    assert.equal(volume.tiles.length, 1)
+    const { value, text: answer } = await valueAt([3, 4, 4], volume)
+    assert.equal(value, 12 + 20 * 11 + 400 * 4, answer)
+    assert.match((await valueAt([0, 0, 5], volume)).text, /16 x 16 x 5/)
+  })
+
+  await step('with several viewers open, a call that names none fails and lists them', async () => {
+    const { value, text } = await valueAt([3, 4, 2])
+    assert.equal(value, null)
+    assert.match(text, /Several viewers are open.*volume\.nii.*volume\.mhd.*slice2\.dcm/)
   })
 
   await step('a viewer is itself again after its page reloads', async () => {
@@ -99,9 +110,7 @@ async function test(step) {
     await vscode.commands.executeCommand('workbench.action.webview.reloadWebviewAction')
     await settle(3000)
     assert.deepEqual(await tabs(), before)
-    const { isError, text } = await call('open_file', { path: 'volume.nii' })
-    assert.ok(!isError, text)
-    assert.equal((await valueAt([3, 4, 2])).value, 883)
+    assert.equal((await valueAt([3, 4, 2], await open('volume.nii'))).value, 883)
   })
 
   await step('a file outside the workspace is refused', async () => {
