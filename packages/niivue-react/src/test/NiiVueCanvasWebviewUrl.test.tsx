@@ -43,6 +43,7 @@ vi.mock('@niivue/niivue', () => {
 
 import { NiiVueCanvas } from '../components/NiiVueCanvas'
 import { ExtendedNiivue } from '../events'
+import { openImage } from '../loading'
 import { defaultSettings } from '../settings'
 
 const resource = (name: string) => `https://file+.vscode-resource.vscode-cdn.net/d%3A/study/${name}`
@@ -52,19 +53,21 @@ const MHD_WITHOUT_TRANSFORM =
 function mountWithBody(body: object) {
   const nv = new ExtendedNiivue({}) as any
   nv.onVolumeUpdated = vi.fn()
-  nv.body = body
+  const nvArray = signal<any[]>([nv])
+  const sliceType = signal(3)
+  const settings = signal({ ...defaultSettings })
   render(
     <NiiVueCanvas
       nv={nv}
       width={100}
       height={100}
-      render={signal(0)}
-      nvArray={signal<any[]>([nv])}
-      sliceType={signal(3)}
-      settings={signal({ ...defaultSettings })}
+      nvArray={nvArray}
+      sliceType={sliceType}
+      settings={settings}
       {...({} as any)}
     />,
   )
+  openImage(nv, body, { nvArray, sliceType, settings })
   return nv
 }
 

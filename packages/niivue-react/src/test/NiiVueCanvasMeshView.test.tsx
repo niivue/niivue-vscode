@@ -34,17 +34,18 @@ vi.mock('@niivue/niivue', () => {
 
 import { NiiVueCanvas } from '../components/NiiVueCanvas'
 import { ExtendedNiivue } from '../events'
+import { openImage } from '../loading'
 import { defaultSettings } from '../settings'
 
 function mountMesh(view: number, { withVolume = false } = {}) {
   const nv = new ExtendedNiivue({}) as any
   nv.onVolumeUpdated = vi.fn()
-  nv.body = { uri: 'lh.pial', data: new ArrayBuffer(8) }
   if (withVolume) {
     nv.volumes.push({})
   }
   const sliceType = signal(view)
   const nvArray = signal<any[]>([nv])
+  const settings = signal({ ...defaultSettings })
   // Like Container: re-renders the tile when nvArray or the view changes.
   const Tile = () => {
     void nvArray.value
@@ -54,15 +55,15 @@ function mountMesh(view: number, { withVolume = false } = {}) {
         nv={nv}
         width={100}
         height={100}
-        render={signal(0)}
         nvArray={nvArray}
         sliceType={sliceType}
-        settings={signal({ ...defaultSettings })}
+        settings={settings}
         {...({} as any)}
       />
     )
   }
   render(<Tile />)
+  openImage(nv, { uri: 'lh.pial', data: new ArrayBuffer(8) }, { nvArray, sliceType, settings })
   return { nv, sliceType }
 }
 

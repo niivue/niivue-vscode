@@ -20,7 +20,6 @@ export interface VolumeProps {
   dropSwapIndex: Signal<number | null>
   width: number
   height: number
-  render: Signal<number>
 }
 
 export const Volume = (props: AppProps & VolumeProps) => {
@@ -343,7 +342,7 @@ export const Volume = (props: AppProps & VolumeProps) => {
           )}
         </div>
       ) : (
-        <NiiVueCanvas {...props} render={props.render} />
+        <NiiVueCanvas {...props} />
       )}
       {hideUI.value > 0 && !nv.loadError && (
         <>
