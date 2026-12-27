@@ -2,9 +2,12 @@
  * Draft of the commands on one open scene, for GUIs, hosts and agents alike.
  * They join `ViewerCommands` once a GUI implements them. All values are
  * structured-cloneable; a JSON transport encodes the bytes of a screenshot.
+ *
+ * Voxels and `dims` are in RAS order (i to the right, j anterior, k superior),
+ * whatever order the file stores, and voxels are counted from 0.
  */
 
-/** Names a scene as long as it is open. */
+/** Names a scene as long as it is open, also when others close. Never used again. */
 export type SceneId = string
 
 /**
@@ -17,7 +20,7 @@ export interface SceneOption {
 
 export type Vec3 = [number, number, number]
 
-/** A place in world space in millimeters, or a voxel of the first volume, counted from 0. */
+/** A place in world space in millimeters, or a voxel of the first volume. */
 export type ScenePoint = { mm: Vec3 } | { vox: Vec3 }
 
 /** What the crosshair is on. */
@@ -25,7 +28,7 @@ export interface SceneLocation {
   scene: SceneId
   /** World space, in millimeters also for a volume in micrometers. */
   mm: Vec3
-  /** Voxel of the first volume, counted from 0. */
+  /** Voxel of the first volume. */
   vox: Vec3
   /** One per volume, in the order of the scene. */
   values: LocationValue[]
@@ -34,11 +37,13 @@ export interface SceneLocation {
 export interface LocationValue {
   /** Name of the volume. */
   name: string
-  /** Null where the volume has no voxel. */
+  /** Of the frame that is shown; null where the volume has no voxel. */
   value: number | null
+  /** The frame that is shown, counted from 0, for a volume with several. */
+  frame?: number
   /** The region, for a volume of labels. */
   label?: string
-  /** Voxel of this volume, counted from 0; missing where it has none. */
+  /** Voxel of this volume; missing where it has none. */
   vox?: Vec3
 }
 
@@ -62,7 +67,7 @@ export interface SceneScreenshot {
 
 export interface SceneDescription {
   scene: SceneId
-  /** `dims` counts the voxels along x, y and z, then the frames if there are several. */
+  /** `dims` counts the voxels along i, j and k, then the frames if there are several. */
   volumes: { name: string; dims: number[] }[]
   meshes: { name: string }[]
   /** Why the scene's file could not be opened. */
