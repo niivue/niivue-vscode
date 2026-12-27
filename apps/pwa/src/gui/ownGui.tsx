@@ -18,7 +18,7 @@ export function createOwnGui(
   const { nvArray, selection } = appProps
   let stopLoadingHidden = () => {}
 
-  /** Files that the app's messages open while another GUI is shown load without a canvas. */
+  /** Files that the app's messages open while this GUI is not shown load without a canvas. */
   const loadHidden = () => {
     const seen = new Set<ExtendedNiivue>()
     stopLoadingHidden = nvArray.subscribe((viewers) => {
@@ -29,6 +29,9 @@ export function createOwnGui(
       }
     })
   }
+
+  // Also those that arrive before the first mount.
+  loadHidden()
 
   return {
     async mount(container, { scenes, services }) {

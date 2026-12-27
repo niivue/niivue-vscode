@@ -1,5 +1,7 @@
 import {
   createSceneCommands,
+  documentFile,
+  fetchIfRenamed,
   findScene,
   isNvdFile,
   sceneIdOf,
@@ -30,7 +32,13 @@ export const freeBrowseGui: ViewerGui<ExtendedNiivue> = {
       downloadDisabled: services.saveFile !== undefined,
     })
     await attached
-    const shown = () => (contentOf(nv).length > 0 ? [nv] : [])
+    const shown = () => {
+      if (contentOf(nv).length === 0) {
+        return []
+      }
+      nv.loadError = '' // of a file that another GUI could not open in it
+      return [nv]
+    }
 
     return {
       ...createSceneCommands({
@@ -44,6 +52,8 @@ export const freeBrowseGui: ViewerGui<ExtendedNiivue> = {
       async openFiles(files, { add = false, scene } = {}) {
         if (add) {
           findScene(shown(), { scene })
+        } else if (files.length === 0) {
+          return []
         }
         for (const [i, file] of files.entries()) {
           await openFile(nv, file, !add && i === 0)
@@ -63,11 +73,12 @@ const contentOf = (nv: ExtendedNiivue): unknown[] => [...nv.volumes, ...nv.meshe
 
 /** Add a file to the scene of `nv`, or put it in place of what the scene holds. */
 async function openFile(nv: ExtendedNiivue, file: SceneFile, isReplacing: boolean) {
-  const source = 'url' in file ? file.url : new File([file.data], file.name)
   if (isNvdFile(file.name)) {
-    await nv.loadDocument(source)
+    await nv.loadDocument(await documentFile(file))
     return
   }
+  const named = await fetchIfRenamed(file)
+  const source = 'url' in named ? named.url : new File([named.data], named.name)
   const before = new Set(contentOf(nv))
   const isAdded = (item: unknown) => !before.has(item)
   await (isReplacing ? nv.loadImage(source) : nv.addImage(source))
@@ -81,5 +92,12 @@ async function openFile(nv: ExtendedNiivue, file: SceneFile, isReplacing: boolea
   }
   if (isReplacing && !nv.meshes.some(isAdded)) {
     await nv.removeAllMeshes()
+  }
+  if (isReplacing) {
+    for (let i = nv.signals.length - 1; i >= 0; i--) {
+      if (!isAdded(nv.signals[i])) {
+        nv.removeSignal(i)
+      }
+    }
   }
 }

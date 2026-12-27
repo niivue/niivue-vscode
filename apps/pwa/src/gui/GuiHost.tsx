@@ -107,10 +107,10 @@ export function GuiHost({
     ]
   }
 
-  /** The scene the user works in, which the buttons of the toolbar mean. */
+  /** The scene the user works in, which the toolbar means; none if its file failed. */
   const activeScene = async () => {
     const scenes = await guiRef.current!.describeScenes()
-    return scenes.find(({ isActive }) => isActive)?.scene
+    return scenes.find(({ isActive, error }) => isActive && !error)?.scene
   }
 
   const readRadiological = async () => {

@@ -6,7 +6,7 @@ import { BASE_URL } from './utils'
 
 /**
  * The commands of the GUI on the page, called from the test. Bytes cross as
- * base64, and a subscription lasts until the page closes or it is disposed.
+ * base64.
  */
 async function commandsOf(page: Page): Promise<ViewerCommands> {
   const listeners = new Map<number, (payload: any) => void>()
@@ -17,7 +17,10 @@ async function commandsOf(page: Page): Promise<ViewerCommands> {
     JSON.stringify(value, (_, part) =>
       part instanceof ArrayBuffer ? { base64: Buffer.from(part).toString('base64') } : part,
     )
+  // A subscription is sent without waiting, so the calls after it wait.
+  let subscribing: Promise<unknown> = Promise.resolve()
   const call = async (method: string, args: unknown[]) => {
+    await subscribing
     const answer = await page.evaluate(
       async ([method, json]) => {
         const args = JSON.parse(json!, (_, part) =>
@@ -52,14 +55,20 @@ async function commandsOf(page: Page): Promise<ViewerCommands> {
   const on: ViewerCommands['on'] = (event, cb) => {
     const id = count++
     listeners.set(id, cb)
-    void page.evaluate(
+    const subscribe = page.evaluateHandle(
       ([event, id]) => {
         const w = window as any
-        w.viewerClient.on(event, (payload: unknown) => w.notifyContract(id, payload))
+        return w.viewerClient.on(event, (payload: unknown) => w.notifyContract(id, payload))
       },
       [event, id] as const,
     )
-    return { dispose: () => void listeners.delete(id) }
+    subscribing = Promise.all([subscribing, subscribe])
+    return {
+      dispose() {
+        const dispose = subscribe.then((handle) => handle.evaluate((it: any) => it.dispose()))
+        subscribing = Promise.all([subscribing, dispose])
+      },
+    }
   }
   return { ...commands, on } as unknown as ViewerCommands
 }

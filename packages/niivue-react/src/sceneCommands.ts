@@ -177,6 +177,9 @@ function readVoxel(
 }
 
 async function screenshot(nv: ExtendedNiivue, maxWidth = Infinity) {
+  if (!(maxWidth >= 1)) {
+    throw new Error('maxWidth must be at least 1')
+  }
   const png = await captureScreenshot([nv], nv.backgroundColor)
   if (!png) {
     throw new Error('The scene is not on screen')
@@ -185,12 +188,14 @@ async function screenshot(nv: ExtendedNiivue, maxWidth = Infinity) {
   const picture = await createImageBitmap(new Blob([png], { type: mimeType }))
   const { width, height } = picture
   if (width <= maxWidth) {
+    picture.close()
     return { data: png, mimeType, width, height }
   }
   const canvas = document.createElement('canvas')
-  canvas.width = Math.max(1, Math.floor(maxWidth))
+  canvas.width = Math.floor(maxWidth)
   canvas.height = Math.max(1, Math.round((height * canvas.width) / width))
   canvas.getContext('2d')?.drawImage(picture, 0, 0, canvas.width, canvas.height)
+  picture.close()
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, mimeType))
   if (!blob) {
     throw new Error('Could not encode the screenshot as PNG')
@@ -207,7 +212,12 @@ const EDIT_EVENTS = [
   'meshLoaded',
   'meshRemoved',
   'meshUpdated',
-  'sliceTypeChange',
+  'signalLoaded',
+  'signalRemoved',
+  'volumeOrderChanged',
+  'drawingChanged',
+  'annotationChanged',
+  'change',
 ]
 
 function listenTo<E extends ViewerEvent>(
@@ -216,13 +226,16 @@ function listenTo<E extends ViewerEvent>(
   cb: (payload: ViewerEventMap[E]) => void,
 ): () => void {
   const names = event === 'locationChanged' ? ['locationChange'] : EDIT_EVENTS
-  let sliceType = nv.sliceType
+  let view = JSON.stringify(getView(nv))
   const listener = (e: Event) => {
-    // NiiVue reports the view also when it is set to what it was.
-    if (e.type === 'sliceTypeChange' && nv.sliceType === sliceType) {
-      return
+    if (e.type === 'change') {
+      // Also reports the camera, and a property set to what it was.
+      const before = view
+      view = JSON.stringify(getView(nv))
+      if (view === before) {
+        return
+      }
     }
-    sliceType = nv.sliceType
     const payload =
       event === 'locationChanged'
         ? toSceneLocation(nv, (e as CustomEvent<NiiVueLocation>).detail)

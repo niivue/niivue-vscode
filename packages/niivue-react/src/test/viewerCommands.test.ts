@@ -103,8 +103,10 @@ describe('commands of the own GUI', () => {
 
   it('rejects when the tile is closed before it is loaded', async () => {
     const { props, commands } = makeViewer()
+    props.nvArray.subscribe((viewers) => {
+      if (viewers.length > 0) queueMicrotask(() => (props.nvArray.value = []))
+    })
     const opening = commands.openFiles([file('a.nrrd')])
-    props.nvArray.value = []
     await expect(opening).rejects.toThrow('closed while loading')
   })
 
@@ -126,6 +128,44 @@ describe('commands of the own GUI', () => {
     expect(await commands.readVoxel({ at: { vox: [1, 2, 3] } })).toEqual(location)
     expect(await commands.readVoxel()).toEqual(location)
     await expect(commands.readVoxel({ at: { vox: [4, 0, 0] } })).rejects.toThrow('4 x 5 x 6')
+  })
+
+  it('reports a changed view, but not one set to what it was', async () => {
+    const { props, commands } = makeViewer()
+    await commands.openFiles([file('a.nrrd')])
+    const cb = vi.fn()
+    commands.on('documentChanged', cb)
+    const nv = props.nvArray.value[0]
+    const change = () => nv.dispatchEvent(new CustomEvent('change', { detail: {} }))
+    change()
+    expect(cb).not.toHaveBeenCalled()
+    nv.isRadiological = true
+    change()
+    expect(cb).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not add to another scene when the one meant closes', async () => {
+    const { props, commands } = makeViewer()
+    const [scene] = await commands.openFiles([file('a.nrrd'), file('b.nrrd')])
+    const [first, second] = props.nvArray.value
+    vi.mocked(first.addVolume).mockImplementationOnce(async () => {
+      props.nvArray.value = [second]
+      return first
+    })
+    const adding = commands.openFiles([file('c.nrrd'), file('d.nrrd')], { add: true, scene })
+    await expect(adding).rejects.toThrow('was closed')
+    expect(second.volumes).toHaveLength(1)
+  })
+
+  it('fetches a URL that does not end in the name of the file', async () => {
+    const { props, commands } = makeViewer()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(new Uint8Array(64))),
+    )
+    await commands.openFiles([{ name: 'a.nrrd', url: 'https://data.example/download?id=1' }])
+    expect(props.nvArray.value[0].volumes[0].name).toBe('a.nrrd')
+    vi.unstubAllGlobals()
   })
 
   it('reports the crosshair of every scene until disposed', async () => {
