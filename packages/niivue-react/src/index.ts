@@ -18,23 +18,26 @@ export type { DocumentSource, FileSaver } from './document'
 export * from './events'
 export * from './nifti'
 export * from './hooks'
+export { createSceneCommands, findScene, sceneIdOf } from './sceneCommands'
+export type { ShownScenes } from './sceneCommands'
+export { adoptSceneSettings } from './sceneSettings'
 export * from './settings'
 export * from './utility'
-export { createViewerClient } from './viewer-client'
+export { createViewerCommands } from './viewerCommands'
 // Re-export the Viewer-Host Protocol contract so apps depend only on
 // @niivue/react (the adapter), not on @niivue/viewer-protocol directly.
 export type {
   Disposable,
   GuiContext,
-  HostCapabilities,
   HostServices,
-  JsonPatchOp,
   MountedGui,
+  SceneDescription,
   SceneDocument,
   SceneFile,
+  SceneId,
+  SceneLocation,
+  SceneView,
   Scenes,
-  ViewSettings,
-  ViewerClient,
   ViewerCommands,
   ViewerEvent,
   ViewerEventMap,

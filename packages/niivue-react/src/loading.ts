@@ -25,7 +25,7 @@ type LoadProps = Pick<AppProps, 'nvArray' | 'sliceType' | 'settings'>
  * Settles once the image can be used, or `nv.loadError` says why it cannot.
  */
 export function openImage(nv: ExtendedNiivue, body: any, props: LoadProps): Promise<void> {
-  return load(nv, props, 'file', async (isClosed) => {
+  return (nv.loaded = load(nv, props, 'file', async (isClosed) => {
     await loadVolume(nv, body, props.settings.value)
     if (isClosed()) return
     // NiiVue only logs a mesh it cannot read.
@@ -36,7 +36,7 @@ export function openImage(nv: ExtendedNiivue, body: any, props: LoadProps): Prom
     await showLabelColors(nv, 0)
     if (isClosed()) return
     syncMrsiSignals(nv)
-  })
+  }))
 }
 
 /** Load a NiiVue scene document (.nvd) into `nv`; settles as `openImage` does. */
@@ -46,7 +46,7 @@ export function openDocument(
   props: LoadProps,
 ): Promise<void> {
   nv.documentData = source
-  return load(nv, props, 'document', async (isClosed) => {
+  return (nv.loaded = load(nv, props, 'document', async (isClosed) => {
     // Reading the document (fetching a URL, completing a JSON document) fails
     // into the same on-canvas error as the load itself.
     await nv.loadDocument(await documentFile(source))
@@ -56,7 +56,7 @@ export function openDocument(
     nv.isViewModeHotKeyEnabled = false
     nv.isFrameHotKeyEnabled = false
     adoptSceneSettings(nv, props)
-  })
+  }))
 }
 
 async function load(
@@ -67,8 +67,13 @@ async function load(
 ): Promise<void> {
   // The nv of a closed tile is destroyed; nothing may load into it.
   const isClosed = () => !nvArray.peek().includes(nv)
+  let stop = () => {}
+  const closed = new Promise<void>((resolve) => {
+    stop = nvArray.subscribe(() => isClosed() && resolve())
+  })
   try {
-    await nv.canLoad
+    await Promise.race([nv.canLoad, closed])
+    stop()
     if (isClosed()) return
     await read(isClosed)
     if (isClosed()) return
@@ -170,7 +175,10 @@ async function loadDicomSeries(
 
 // Read just the leading bytes of a URL, then abort the rest of the download.
 // Used to inspect a NIfTI header without streaming the whole (multi-GB) file.
-async function fetchHeaderBytes(url: string, maxBytes = NIFTI_PEEK_BYTES): Promise<Uint8Array | null> {
+async function fetchHeaderBytes(
+  url: string,
+  maxBytes = NIFTI_PEEK_BYTES,
+): Promise<Uint8Array | null> {
   try {
     const response = await fetch(url)
     if (!response.ok || !response.body) {
@@ -439,7 +447,9 @@ async function loadVolume(nv: ExtendedNiivue, item: any, settings: NiiVueSetting
         colormap: settings.defaultVolumeColormap,
       })
     } else {
-      const volumeList = [{ url: await loadableSource(item.uri), colormap: settings.defaultVolumeColormap }]
+      const volumeList = [
+        { url: await loadableSource(item.uri), colormap: settings.defaultVolumeColormap },
+      ]
       await nv.loadVolumes(volumeList)
     }
   } else if (item.data) {

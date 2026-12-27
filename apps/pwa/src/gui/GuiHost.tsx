@@ -5,6 +5,7 @@ import {
   type Disposable,
   type HostServices,
   type MountedGui,
+  type SceneLocation,
   type Scenes,
   type ViewerGui,
 } from '@niivue/react'
@@ -40,9 +41,14 @@ const services: HostServices = {
   },
 }
 
+function describe({ mm, values }: SceneLocation): string {
+  const place = mm.map((value) => value.toFixed(1)).join(' x ')
+  return `${place} mm = ${values.map(({ value }) => value ?? '-').join(', ')}`
+}
+
 /**
  * Developer host for exchangeable GUIs: it owns the scenes and a small toolbar,
- * and drives whichever GUI is shown through the draft contract of
+ * and drives whichever GUI is shown through the contract of
  * `@niivue/viewer-protocol` only. `?gui=<id>` picks the GUI to start with, once
  * the images of the URL are loaded.
  */
@@ -93,27 +99,39 @@ export function GuiHost({
     container.className = 'h-full w-full'
     containerRef.current!.replaceChildren(container)
     guiRef.current = await gui.mount(container, { scenes, createViewer, services })
+    // For E2E tests, in place of the commands of the own GUI alone.
+    ;(window as any).viewerClient = guiRef.current
     subscriptionsRef.current = [
-      guiRef.current.on('locationChanged', (text) => (location.value = text)),
+      guiRef.current.on('locationChanged', (at) => (location.value = describe(at))),
       guiRef.current.on('documentChanged', () => (isModified.value = true)),
     ]
+  }
+
+  /** The scene the user works in, which the buttons of the toolbar mean. */
+  const activeScene = async () => {
+    const scenes = await guiRef.current!.describeScenes()
+    return scenes.find(({ isActive }) => isActive)?.scene
+  }
+
+  const readRadiological = async () => {
+    const scene = await activeScene()
+    isRadiological.value =
+      scene !== undefined && (await guiRef.current!.getView({ scene })).radiological
   }
 
   const show = async (index: number) => {
     // Loaded first, so that a failure leaves the GUI that is shown.
     const next = await guis[index]!.load()
     const old = guiRef.current!
-    const settings = await old.getSettings()
     subscriptionsRef.current.forEach((subscription) => subscription.dispose())
     const scenes = await old.unmount()
     await mount(next, scenes)
-    await guiRef.current!.setSettings(settings)
-    isRadiological.value = settings.radiological
     shown.value = index
+    await readRadiological()
   }
 
   const save = async () => {
-    const bytes = new Uint8Array(await guiRef.current!.getDocument())
+    const bytes = new Uint8Array(await guiRef.current!.getDocument({ scene: await activeScene() }))
     await services.saveFile!(bytes, 'scene.nvd', 'application/octet-stream')
     isModified.value = false
   }
@@ -127,12 +145,13 @@ export function GuiHost({
       ),
     )
     // A scene brings its own settings.
-    isRadiological.value = (await guiRef.current!.getSettings()).radiological
+    await readRadiological()
   }
 
   const setRadiological = async (radiological: boolean) => {
-    await guiRef.current!.setSettings({ radiological })
-    isRadiological.value = radiological
+    const scene = await activeScene()
+    const view = await guiRef.current!.setView({ radiological }, { scene })
+    isRadiological.value = view.radiological
   }
 
   useEffect(() => {
@@ -140,8 +159,6 @@ export function GuiHost({
     const start = guis.findIndex(({ id }) => id === params.get('gui'))
     run(async () => {
       await mount(await guis[0]!.load(), { viewers: [], active: 0 })
-      const settings = await guiRef.current!.getSettings()
-      isRadiological.value = settings.radiological
       if (start > 0) {
         if (params.has('images')) {
           await imagesLoaded(appProps)

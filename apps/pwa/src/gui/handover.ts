@@ -30,6 +30,11 @@ export async function releaseCanvas(nv: ExtendedNiivue): Promise<void> {
   }
   nv.canvas = null
   nv.attached = null
+  uploadOnAttach(nv)
+}
+
+/** Send what is loaded to the GPU once `nv` has a canvas, as attaching does not. */
+export function uploadOnAttach(nv: ExtendedNiivue): void {
   const upload = async () => {
     try {
       await nv.updateGLVolume()

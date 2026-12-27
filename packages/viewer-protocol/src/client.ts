@@ -1,52 +1,39 @@
 import type { SceneDocument } from './document'
+import type { SceneCommands, SceneId, SceneLocation, SceneOption } from './scene'
 
-/**
- * An RFC-6902 JSON Patch operation. The scene document is the source of truth;
- * live commands are deltas applied to it (VHP plan sections 5-6). A niivue-vscode
- * `addImage` becomes `{ op: 'add', path: '/volumes/-', value }`.
- *
- * v1 is facade-first: the adapter ships a thin pass-through that maps only the
- * additions niivue-vscode already emits; the full patch engine lands with the
- * live transport (Phase 1b+).
- */
-export interface JsonPatchOp {
-  op: 'add' | 'remove' | 'replace' | 'move' | 'copy' | 'test'
-  path: string
-  value?: unknown
-  from?: string
-}
-
-/** A cancellable subscription returned by `ViewerClient.on`. */
+/** A cancellable subscription returned by `ViewerCommands.on`. */
 export interface Disposable {
   dispose(): void
 }
 
 /** Events a viewer emits toward the host, with their payload types. */
 export interface ViewerEventMap {
-  /** The viewer is initialized and ready to receive documents / patches. */
+  /** The viewer takes commands. */
   ready: void
-  /** Crosshair / cursor moved; payload is the host-facing location string. */
-  locationChanged: string
-  /** The scene document changed (after `applyDocument` / `applyPatch`). */
-  documentChanged: void
-  /** The viewer asks the host to pick files (host-services flow; reserved for Phase 1b). */
-  requestFiles: { purpose?: string }
+  /** The crosshair moved or lies on other values; the same data as `readVoxel`. */
+  locationChanged: SceneLocation
+  /** A scene was opened or edited, so a saved copy is out of date. */
+  documentChanged: { scene: SceneId }
 }
 
 export type ViewerEvent = keyof ViewerEventMap
 
+/** A file to open: its bytes, or a URL for hosts whose page may fetch it. */
+export type SceneFile = { name: string; data: ArrayBuffer } | { name: string; url: string }
+
 /**
- * What every compliant viewer UI implements (VHP plan section 5). One protocol,
- * many transports: a `ViewerClient` is the UI-side surface a host drives.
- *
- * - `applyDocument` - one-shot whole-scene load (import `.nvd`, deep-link, restore)
- * - `applyPatch`    - incremental edits to the live scene
- * - `getDocument`   - serialize the current scene for save / export
- * - `on`            - subscribe to host-facing events
+ * What a host or an agent asks of the GUI that is shown. All values are
+ * structured-cloneable, so a transport can carry them between processes.
  */
-export interface ViewerClient {
-  applyDocument(doc: SceneDocument): Promise<void>
-  applyPatch(ops: JsonPatchOp[]): Promise<void>
-  getDocument(): Promise<SceneDocument>
+export interface ViewerCommands extends SceneCommands {
+  /**
+   * Open images, surfaces or scene documents, each as a scene of its own; a GUI
+   * that shows one scene loads them into it instead of what it held. With `add`,
+   * load them into the open scene that `scene` means. Resolves to the scenes once
+   * they can be used, and rejects with the reason when a file cannot be read.
+   */
+  openFiles(files: SceneFile[], options?: SceneOption & { add?: boolean }): Promise<SceneId[]>
+  /** The scene as the bytes of an `.nvd` file, which `openFiles` opens again. */
+  getDocument(options?: SceneOption): Promise<SceneDocument>
   on<E extends ViewerEvent>(event: E, cb: (payload: ViewerEventMap[E]) => void): Disposable
 }

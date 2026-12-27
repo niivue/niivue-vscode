@@ -1,7 +1,6 @@
 /*
- * Draft of the commands on one open scene, for GUIs, hosts and agents alike.
- * They join `ViewerCommands` once a GUI implements them. All values are
- * structured-cloneable; a JSON transport encodes the bytes of a screenshot.
+ * The commands on one open scene, for GUIs, hosts and agents alike. All values
+ * are structured-cloneable; a JSON transport encodes the bytes of a screenshot.
  *
  * Voxels and `dims` are in RAS order (i to the right, j anterior, k superior),
  * whatever order the file stores, and voxels are counted from 0.
@@ -15,7 +14,7 @@ export type SceneId = string
  * several, the command rejects and names them.
  */
 export interface SceneOption {
-  scene?: SceneId
+  scene?: SceneId | undefined
 }
 
 export type Vec3 = [number, number, number]
@@ -47,7 +46,8 @@ export interface LocationValue {
   vox?: Vec3
 }
 
-export type SliceName = 'axial' | 'coronal' | 'sagittal' | 'multiplanar' | 'render'
+/** `none` leaves the whole canvas to the graph of a time series or spectrum. */
+export type SliceName = 'axial' | 'coronal' | 'sagittal' | 'multiplanar' | 'render' | 'none'
 
 /** How a scene is shown. The viewer instance holds it, and the GUI follows. */
 export interface SceneView {
@@ -67,6 +67,8 @@ export interface SceneScreenshot {
 
 export interface SceneDescription {
   scene: SceneId
+  /** The scene the user works in: the selected one, else the first. */
+  isActive: boolean
   /** `dims` counts the voxels along i, j and k, then the frames if there are several. */
   volumes: { name: string; dims: number[] }[]
   meshes: { name: string }[]
@@ -75,7 +77,7 @@ export interface SceneDescription {
 }
 
 export interface SceneCommands {
-  /** All open scenes. The one command without a `scene`, as it tells their names. */
+  /** All open scenes that the GUI shows. The one command without a `scene`, as it tells their names. */
   describeScenes(): Promise<SceneDescription[]>
   getView(options?: SceneOption): Promise<SceneView>
   /**
