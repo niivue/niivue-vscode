@@ -1,22 +1,26 @@
 import { render } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
-import { App, listenToMessages, useAppState } from '@niivue/react'
-import type { AppProps } from '@niivue/react'
+import {
+  App,
+  captureScreenshot,
+  defaultSettings,
+  handleMessage,
+  initCanvas,
+  listenToMessages,
+  showLabelColors,
+  syncMrsiSignals,
+  useAppState,
+} from '@niivue/react'
+import type { AppProps, ExtendedNiivue } from '@niivue/react'
 import { SLICE_TYPE } from '@niivue/niivue'
+import type { NiiVueLocation, VolumeUpdate } from '@niivue/niivue'
 import './matlab.css'
 
 // MATLAB bridge.
 //
-// Control traffic uses the uihtml *event* channel (sendEventToHTMLSource /
-// sendEventToMATLAB, R2023a+) rather than the Data property. Data is a single
-// shared slot that only flushes when MATLAB yields, so consecutive writes
-// coalesce and all but the last are lost; events queue individually. Measured
-// on R2024b and R2026a: 500 events sent from a tight loop arrive as 500, in
-// both directions.
-//
-// Volume bytes never travel over that channel. MATLAB writes the file next to
-// this page and sends a URL; we fetch it from MATLAB's own connector at
-// ~70 MB/s. The alternative, base64 through a property, runs at ~1 MB/s.
+// Control messages use the uihtml event channel (R2023a+). The Data property is
+// one shared slot, so consecutive writes coalesce and all but the last are lost.
+// Image bytes are fetched from files MATLAB writes beside this page.
 
 interface MatlabEvent {
   Data: unknown
@@ -25,51 +29,6 @@ interface MatlabEvent {
 interface MatlabHTMLComponent {
   addEventListener: (event: string, handler: (event: MatlabEvent) => void) => void
   sendEventToMATLAB: (name: string, data: unknown) => void
-}
-
-/** The slice of NiiVue's surface this bridge touches. */
-interface NvVolume {
-  name?: string
-  hdr?: { dims?: number[]; pixDims?: number[]; cal_min?: number; cal_max?: number }
-  cal_min?: number
-  cal_max?: number
-  colormap?: string
-  opacity?: number
-  nFrame4D?: number
-  id?: string
-  getValue?: (...voxel: number[]) => number
-}
-
-interface NvLocation {
-  mm: number[]
-  vox: number[]
-  values: { name: string; value: number; label?: string }[]
-}
-
-interface NvInstance {
-  attached?: Promise<void> | null
-  isNew?: boolean
-  uri?: string
-  volumes: NvVolume[]
-  meshes: unknown[]
-  canvas: HTMLCanvasElement | null
-  view?: { render: () => void }
-  model: { removeVolume: (index: number) => void }
-  addVolume: (options: unknown) => Promise<unknown>
-  addMesh: (options: unknown) => Promise<unknown>
-  setVolume: (index: number, options: Record<string, unknown>) => Promise<unknown>
-  setFrame4D: (id: string, frame: number) => void
-  updateGLVolume: () => Promise<void>
-  drawScene: () => void
-  getCrosshairPos: () => number[]
-  setCrosshairPos: (mm: [number, number, number]) => void
-  mm2frac?: (mm: number[]) => number[]
-  frac2vox?: (frac: number[]) => number[]
-  createOnLocationChange?: () => void
-  addEventListener?: (name: string, fn: (e: { detail?: NvLocation }) => void) => void
-  crosshairWidth: number
-  isRadiological: boolean
-  isColorbarVisible: boolean
 }
 
 interface CallMessage {
@@ -95,36 +54,71 @@ function reply(id: number, ok: boolean, value: unknown, error?: string) {
   hostRef?.sendEventToMATLAB('nvresult', { id, ok, value, error: error ?? '' })
 }
 
-/** Resolve once the app has a canvas whose GPU pipeline is fully attached. */
-function getNv(timeoutMs = 20000): Promise<NvInstance> {
-  return new Promise((resolve, reject) => {
-    const started = Date.now()
-    const tick = () => {
-      const nv = appPropsGlobal?.nvArray.value[0]
-      // nv.attached is the promise NiiVueCanvas assigns when it *begins*
-      // attaching, not a boolean. Treating it as a flag lets a load start
-      // against a half-built pipeline, and updateGLVolume then throws
-      // "createBindGroup ... Required member is undefined" - intermittently,
-      // because it depends on how far attach got first.
-      if (nv && nv.attached) {
-        Promise.resolve(nv.attached).then(
-          () => {
-            const inst = nv as unknown as NvInstance
-            bindLocation(inst)
-            resolve(inst)
-          },
-          (err: unknown) => reject(err instanceof Error ? err : new Error(String(err))),
-        )
-        return
-      }
-      if (Date.now() - started > timeoutMs) {
-        reject(new Error('Timed out waiting for the NiiVue canvas to attach'))
-        return
-      }
-      setTimeout(tick, 25)
+function refresh(props: AppProps) {
+  props.nvArray.value = [...props.nvArray.value]
+}
+
+/** Let the app pass a changed signal on to NiiVue, so the next call sees it. */
+function appRendered() {
+  return new Promise((r) => setTimeout(r, 50))
+}
+
+function firstTile(props: AppProps): ExtendedNiivue {
+  const nv = props.nvArray.value[0]
+  if (!nv) {
+    throw new Error('No image is open')
+  }
+  return nv
+}
+
+function volumeAt(nv: ExtendedNiivue, index: unknown) {
+  const vol = nv.volumes[Number(index) - 1]
+  if (!vol) {
+    throw new Error(`No volume at index ${index}`)
+  }
+  return vol
+}
+
+/** The first tile, created if needed, once its GPU pipeline is attached. */
+async function attachedTile(props: AppProps, timeoutMs = 20000): Promise<ExtendedNiivue> {
+  if (props.nvArray.value.length === 0) {
+    initCanvas(props, 1)
+  }
+  const nv = props.nvArray.value[0]
+  nv.isNew = false // keeps files dropped meanwhile out of this tile
+  const deadline = Date.now() + timeoutMs
+  // NiiVueCanvas sets `attached` when it mounts; loads must wait for the promise.
+  while (!nv.attached) {
+    if (Date.now() > deadline) {
+      throw new Error('Timed out waiting for the NiiVue canvas to attach')
     }
-    tick()
-  })
+    await new Promise((r) => setTimeout(r, 10))
+  }
+  await nv.attached
+  return nv
+}
+
+/** Load into the first tile, and close a tile the failed load left empty. */
+async function loadIntoFirstTile<T>(
+  props: AppProps,
+  load: (nv: ExtendedNiivue) => Promise<T>,
+): Promise<T> {
+  const nv = await attachedTile(props)
+  try {
+    const result = await load(nv)
+    syncMrsiSignals(nv)
+    nv.isLoaded = true
+    return result
+  } finally {
+    closeIfEmpty(props, nv)
+    refresh(props)
+  }
+}
+
+function closeIfEmpty(props: AppProps, nv: ExtendedNiivue) {
+  if (nv.volumes.length === 0 && nv.meshes.length === 0) {
+    props.nvArray.value = props.nvArray.value.filter((other) => other !== nv)
+  }
 }
 
 async function fetchBytes(url: string): Promise<ArrayBuffer> {
@@ -138,84 +132,52 @@ async function fetchBytes(url: string): Promise<ArrayBuffer> {
   return res.arrayBuffer()
 }
 
-function volumeSummary(nv: NvInstance, index: number) {
-  const vol = nv.volumes[index]
-  if (!vol) {
-    throw new Error(`No volume at index ${index + 1}`)
-  }
-  // Every field is emitted, using null rather than undefined where NiiVue has
-  // not filled one in: JSON drops undefined, which would reach MATLAB as a
-  // missing struct field and turn "no window set" into an error at the call
-  // site.
+function volumeSummary(nv: ExtendedNiivue, index: number) {
+  const vol = volumeAt(nv, index)
+  // null rather than undefined: JSON drops undefined, and MATLAB would see a
+  // missing struct field.
   const num = (v: unknown) => (typeof v === 'number' && isFinite(v) ? v : null)
   return {
-    index: index + 1, // MATLAB is 1-based all the way to the wire
+    index,
     name: vol.name ?? '',
-    dims: Array.from(vol.hdr?.dims ?? []).slice(1, 5),
-    pixDims: Array.from(vol.hdr?.pixDims ?? []).slice(1, 5),
-    calMin: num(vol.cal_min) ?? num(vol.hdr?.cal_min),
-    calMax: num(vol.cal_max) ?? num(vol.hdr?.cal_max),
+    dims: Array.from(vol.hdr.dims).slice(1, 5),
+    pixDims: Array.from(vol.hdr.pixDims).slice(1, 5),
+    calMin: num(vol.calMin),
+    calMax: num(vol.calMax),
     colormap: vol.colormap ?? '',
     opacity: num(vol.opacity) ?? 1,
     nFrame4D: num(vol.nFrame4D) ?? 1,
   }
 }
 
-let boundNv: NvInstance | null = null
-let lastLocation: NvLocation | null = null
+const lastLocations = new WeakMap<ExtendedNiivue, NiiVueLocation>()
+const boundTiles = new WeakSet<ExtendedNiivue>()
 
-/** Attach once per instance so NiiVue's own location payload is available. */
-function bindLocation(nv: NvInstance) {
-  if (boundNv === nv || typeof nv.addEventListener !== 'function') {
+function bindLocation(nv: ExtendedNiivue) {
+  if (boundTiles.has(nv)) {
     return
   }
-  boundNv = nv
-  lastLocation = null
-  nv.addEventListener('locationChange', (e) => {
-    if (e.detail) {
-      lastLocation = e.detail
-    }
-  })
+  boundTiles.add(nv)
+  nv.addEventListener('locationChange', (e) => lastLocations.set(nv, e.detail))
+  nv.createOnLocationChange()
 }
 
-function sameSpot(a: number[], b: number[]) {
-  return a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 1e-3)
+function sameSpot(a: ArrayLike<number>, b: ArrayLike<number>) {
+  return [0, 1, 2].every((i) => Math.abs(a[i] - b[i]) < 1e-3)
 }
 
-// The crosshair position is read straight from the instance, so it is never
-// stale. Voxel indices and per-layer intensities come from NiiVue's own
-// locationChange payload - recomputing them here drifted - but only when that
-// payload describes the position we are actually reporting. With several
-// linked panels the events arrive from all of them, so an unchecked cache
-// would occasionally answer for the previous spot.
-function locationPayload(nv: NvInstance) {
+/** Position, voxel and intensities; the last two only while they match the position. */
+function locationPayload(nv: ExtendedNiivue) {
+  bindLocation(nv)
   const mm = Array.from(nv.getCrosshairPos())
-  if (lastLocation && sameSpot(Array.from(lastLocation.mm ?? []), mm)) {
-    return {
-      mm,
-      vox: Array.from(lastLocation.vox ?? []),
-      values: (lastLocation.values ?? []).map((v) => ({
-        name: v.name ?? '',
-        value: v.value,
-        label: v.label ?? '',
-      })),
-    }
+  const last = lastLocations.get(nv)
+  if (!last || !sameSpot(last.mm, mm)) {
+    return { mm, vox: [], values: [] }
   }
-  return { mm, vox: [], values: [] }
-}
-
-/** Force NiiVue to recompute and re-emit, then let the event land. */
-async function refreshLocation(nv: NvInstance) {
-  if (typeof nv.createOnLocationChange === 'function') {
-    nv.createOnLocationChange()
-  }
-  const mm = Array.from(nv.getCrosshairPos())
-  const deadline = Date.now() + 500
-  while (Date.now() < deadline) {
-    if (lastLocation && sameSpot(Array.from(lastLocation.mm ?? []), mm)) {
-      return
-    }
-    await new Promise((r) => setTimeout(r, 10))
+  return {
+    mm,
+    vox: Array.from(last.vox),
+    values: last.values.map(({ name, value, label }) => ({ name, value, label: label ?? '' })),
   }
 }
 
@@ -229,277 +191,207 @@ const LAYOUTS: Record<string, number> = {
 
 type Params = Record<string, unknown>
 
-const methods: Record<string, (p: Params, nvP: Promise<NvInstance>) => Promise<unknown>> = {
-  async loadVolume(p, nvP) {
-    const nv = await nvP
-    const buf = await fetchBytes(p.url as string)
-    // Pass the real filename, not the .bin the host wrote: NiiVue picks its
-    // reader from the extension.
-    const volName = String(p.name)
-    await nv.addVolume({ url: new File([buf], volName), name: volName })
-    const index = nv.volumes.length - 1
-    const opts: Record<string, unknown> = {}
-    if (p.colormap) {
-      opts.colormap = p.colormap
-    }
-    if (typeof p.opacity === 'number') {
-      opts.opacity = p.opacity
-    }
-    if (typeof p.calMin === 'number') {
-      opts.cal_min = p.calMin
-    }
-    if (typeof p.calMax === 'number') {
-      opts.cal_max = p.calMax
-    }
-    if (Object.keys(opts).length) {
-      await nv.setVolume(index, opts)
-    }
-    await nv.updateGLVolume()
-    appPropsGlobal!.nvArray.value = [...appPropsGlobal!.nvArray.value]
-    emit('volumeLoaded', volumeSummary(nv, index))
-    return volumeSummary(nv, index)
+function displayOptions(p: Params): VolumeUpdate {
+  const opts: VolumeUpdate = {}
+  if (typeof p.colormap === 'string') {
+    opts.colormap = p.colormap
+  }
+  if (typeof p.opacity === 'number') {
+    opts.opacity = p.opacity
+  }
+  if (typeof p.calMin === 'number') {
+    opts.calMin = p.calMin
+  }
+  if (typeof p.calMax === 'number') {
+    opts.calMax = p.calMax
+  }
+  return opts
+}
+
+const methods: Record<string, (p: Params, props: AppProps) => Promise<unknown>> = {
+  async loadVolume(p, props) {
+    // The real filename, not the .bin MATLAB wrote: NiiVue picks its reader by it.
+    const name = String(p.name)
+    const file = new File([await fetchBytes(String(p.url))], name)
+    const summary = await loadIntoFirstTile(props, async (nv) => {
+      const before = nv.volumes.length
+      await nv.addVolume({ url: file, name, ...displayOptions(p) })
+      if (nv.volumes.length === before) {
+        throw new Error(`Could not read ${name}`)
+      }
+      if (!p.colormap) {
+        await showLabelColors(nv, nv.volumes.length - 1)
+      }
+      return volumeSummary(nv, nv.volumes.length)
+    })
+    emit('volumeLoaded', summary)
+    return summary
   },
 
-  async openTiles(p, nvP) {
-    await nvP
-    const items = (p.items ?? []) as { url: string; name: string }[]
-    const props = appPropsGlobal!
-
-    // Go through the app's own addImage pipeline rather than loading straight
-    // into one instance: each addImage claims its own canvas, and Container
-    // wires broadcastTo across them, so the tiles come out linked with no
-    // extra work here. It also owns the attach-before-load sequencing.
-    //
-    // Start from an empty array so this call gets exactly as many fresh
-    // panels as it has images. Two earlier attempts were worse: asking for
-    // one panel per image on top of the existing ones left a stray empty
-    // tile, and reusing an already-mounted instance hung, because setting
-    // body again on a canvas that has already loaded once does not trigger
-    // another load.
-    props.nvArray.value = []
-    window.postMessage({ type: 'initCanvas', body: { n: items.length } }, '*')
-
+  async openTiles(p, props) {
+    // MATLAB sends a one-element array as the bare element.
+    const items = [p.items].flat() as { url: string; name: string }[]
+    const buffers = []
     for (const item of items) {
-      const buf = await fetchBytes(item.url)
-      window.postMessage({ type: 'addImage', body: { data: buf, uri: item.name } }, '*')
+      buffers.push(await fetchBytes(item.url))
     }
 
-    // Wait until every tile has either a volume or a recorded load error,
-    // so the MATLAB call does not return before there is anything to see.
+    props.nvArray.value = []
+    initCanvas(props, items.length)
+    for (const [i, item] of items.entries()) {
+      await handleMessage({ type: 'addImage', body: { data: buffers[i], uri: item.name } }, props)
+    }
+
     const deadline = Date.now() + 120000
-    for (;;) {
-      const arr = props.nvArray.value
-      const settled = arr.filter(
-        (nv) => (nv.volumes?.length ?? 0) > 0 || (nv as unknown as { loadError?: unknown }).loadError,
-      ).length
-      if (settled >= items.length) {
-        break
-      }
+    const isSettled = (nv: ExtendedNiivue) => nv.isLoaded || nv.loadError !== ''
+    while (!props.nvArray.value.every(isSettled)) {
       if (Date.now() > deadline) {
+        const settled = props.nvArray.value.filter(isSettled).length
         throw new Error(`Only ${settled} of ${items.length} images loaded before the timeout`)
       }
       await new Promise((r) => setTimeout(r, 50))
     }
 
-    const arr = props.nvArray.value
+    const tiles = props.nvArray.value
     return {
-      tiles: arr.length,
-      names: arr.map((nv) => (nv as unknown as { uri?: string }).uri ?? ''),
-      failed: arr
-        .map((nv, i) => ((nv as unknown as { loadError?: unknown }).loadError ? i + 1 : 0))
-        .filter((i) => i > 0),
+      tiles: tiles.length,
+      names: tiles.map((nv) => nv.uri),
+      failed: tiles.flatMap((nv, i) => (nv.loadError ? [i + 1] : [])),
     }
   },
 
-  async loadMesh(p, nvP) {
-    const nv = await nvP
-    const buf = await fetchBytes(p.url as string)
-    const meshName = String(p.name)
-    await nv.addMesh({ url: new File([buf], meshName), name: meshName })
-    appPropsGlobal!.nvArray.value = [...appPropsGlobal!.nvArray.value]
-    return { index: nv.meshes.length }
-  },
-
-  async setVolumeOptions(p, nvP) {
-    const nv = await nvP
-    const i = (p.index as number) - 1
-    const opts: Record<string, unknown> = {}
-    if (p.colormap) {
-      opts.colormap = p.colormap
-    }
-    if (typeof p.opacity === 'number') {
-      opts.opacity = p.opacity
-    }
-    if (typeof p.calMin === 'number') {
-      opts.cal_min = p.calMin
-    }
-    if (typeof p.calMax === 'number') {
-      opts.cal_max = p.calMax
-    }
-    await nv.setVolume(i, opts)
-    await nv.updateGLVolume()
-    appPropsGlobal!.nvArray.value = [...appPropsGlobal!.nvArray.value]
-    return volumeSummary(nv, i)
-  },
-
-  async removeVolume(p, nvP) {
-    const nv = await nvP
-    nv.model.removeVolume((p.index as number) - 1)
-    // Refreshing GL with an empty stack tears down the bind groups and every
-    // later load fails with "createBindGroup ... Required member is undefined".
-    if (nv.volumes.length > 0) {
-      await nv.updateGLVolume()
-    }
-    appPropsGlobal!.nvArray.value = [...appPropsGlobal!.nvArray.value]
-    return { count: nv.volumes.length }
-  },
-
-  async clear(_p, nvP) {
-    await nvP
-    const props = appPropsGlobal!
-    const all = props.nvArray.value as unknown as NvInstance[]
-    for (const inst of all) {
-      for (let i = inst.volumes.length - 1; i >= 0; i--) {
-        inst.model.removeVolume(i)
+  async loadMesh(p, props) {
+    const name = String(p.name)
+    const file = new File([await fetchBytes(String(p.url))], name)
+    return loadIntoFirstTile(props, async (nv) => {
+      const before = nv.meshes.length
+      await nv.addMesh({ url: file, name })
+      // NiiVue only logs a mesh it cannot read.
+      if (nv.meshes.length === before) {
+        throw new Error(`Could not read ${name}`)
       }
-      // Deliberately no updateGLVolume: with nothing loaded it destroys the
-      // bind groups and the next addVolume fails.
-      inst.drawScene()
-    }
-    // Collapse any extra panels openTiles created, so clear really does return
-    // the viewer to its opening state rather than leaving empty tiles behind.
-    if (props.nvArray.value.length > 1) {
-      props.nvArray.value = [props.nvArray.value[0]]
-    }
-    lastLocation = null
-    props.nvArray.value = [...props.nvArray.value]
+      return { index: nv.meshes.length }
+    })
+  },
+
+  async setVolumeOptions(p, props) {
+    const nv = firstTile(props)
+    volumeAt(nv, p.index)
+    const index = Number(p.index)
+    await nv.setVolume(index - 1, displayOptions(p))
+    refresh(props)
+    return volumeSummary(nv, index)
+  },
+
+  async removeVolume(p, props) {
+    const nv = firstTile(props)
+    volumeAt(nv, p.index)
+    await nv.removeVolume(Number(p.index) - 1)
+    syncMrsiSignals(nv)
+    const count = nv.volumes.length
+    closeIfEmpty(props, nv)
+    refresh(props)
+    return { count }
+  },
+
+  async clear(_p, props) {
+    props.nvArray.value = []
+    props.location.value = ''
     return { count: 0 }
   },
 
-  async setCrosshair(p, nvP) {
-    const nv = await nvP
+  async setCrosshair(p, props) {
+    const nv = firstTile(props)
     const mm = p.mm as [number, number, number]
-    // Set every panel, not just the first. Container has each instance
-    // broadcastTo the others, so a position written to one panel can be
-    // overwritten moments later by another panel broadcasting its own - which
-    // showed up as the crosshair snapping back to the origin, but only
-    // sometimes, because it is a race.
-    const all = appPropsGlobal!.nvArray.value as unknown as NvInstance[]
-    for (const inst of all) {
-      inst.setCrosshairPos(mm)
-      inst.drawScene()
+    // Every tile: the tiles broadcast to each other, so a position set on one
+    // could be overwritten by another broadcasting its own.
+    for (const tile of props.nvArray.value) {
+      if (tile.isLoaded) {
+        tile.setCrosshairPos(mm)
+      }
     }
-    await refreshLocation(nv)
     return locationPayload(nv)
   },
 
-  async getCrosshair(_p, nvP) {
-    const nv = await nvP
-    await refreshLocation(nv)
-    return locationPayload(nv)
+  async getCrosshair(_p, props) {
+    return locationPayload(firstTile(props))
   },
 
-  async getVolumeInfo(p, nvP) {
-    const nv = await nvP
-    return volumeSummary(nv, (p.index as number) - 1)
+  async getVolumeInfo(p, props) {
+    return volumeSummary(firstTile(props), Number(p.index))
   },
 
-  async count(_p, nvP) {
-    const nv = await nvP
-    return { volumes: nv.volumes.length, meshes: nv.meshes.length }
+  async count(_p, props) {
+    const nv = props.nvArray.value[0]
+    return { volumes: nv?.volumes.length ?? 0, meshes: nv?.meshes.length ?? 0 }
   },
 
-  async setLayout(p, nvP) {
-    const nv = await nvP
-    const key = String(p.layout).toLowerCase()
-    if (!(key in LAYOUTS)) {
-      throw new Error(`Unknown layout "${p.layout}"`)
+  async setLayout(p, props) {
+    const layout = String(p.layout)
+    if (!(layout in LAYOUTS)) {
+      throw new Error(`Unknown layout "${layout}"`)
     }
-    appPropsGlobal!.sliceType.value = LAYOUTS[key]
-    nv.drawScene()
-    return { layout: key }
+    props.sliceType.value = LAYOUTS[layout]
+    await appRendered()
+    return { layout }
   },
 
-  async setOptions(p, nvP) {
-    const nv = await nvP
-    if (typeof p.crosshairVisible === 'boolean') {
-      nv.crosshairWidth = p.crosshairVisible ? 1 : 0
+  async getLayout(_p, props) {
+    const entry = Object.entries(LAYOUTS).find(([, type]) => type === props.sliceType.value)
+    return { layout: entry?.[0] ?? '' }
+  },
+
+  async setOptions(p, props) {
+    // Through the app's settings, which the tiles re-apply to NiiVue.
+    const settings = { ...props.settings.value }
+    if (typeof p.crosshair === 'boolean') {
+      settings.showCrosshairs = p.crosshair
     }
     if (typeof p.radiological === 'boolean') {
-      nv.isRadiological = p.radiological
+      settings.radiologicalConvention = p.radiological
     }
     if (typeof p.colorbar === 'boolean') {
-      nv.isColorbarVisible = p.colorbar
+      settings.colorbar = p.colorbar
     }
-    nv.drawScene()
+    props.settings.value = settings
+    await appRendered()
     return {}
   },
 
-  async setFrame(p, nvP) {
-    const nv = await nvP
-    const i = (p.index as number) - 1
-    const id = nv.volumes[i]?.id
-    if (!id) {
-      throw new Error(`Volume ${p.index} cannot be scrubbed: it has no id`)
+  async setFrame(p, props) {
+    const nv = firstTile(props)
+    const { id, nFrame4D = 1 } = volumeAt(nv, p.index)
+    const frame = Number(p.frame)
+    if (!id || frame > nFrame4D) {
+      throw new Error(`Volume ${p.index} has ${nFrame4D} frame(s), so there is no frame ${frame}`)
     }
-    nv.setFrame4D(id, (p.frame as number) - 1)
-    return { frame: p.frame }
+    await nv.setFrame4D(id, frame - 1)
+    return { frame }
   },
 
-  async snapshot(_p, nvP) {
-    await nvP
-    const instances = (appPropsGlobal!.nvArray.value as unknown as NvInstance[]).filter(
-      (nv) => nv.canvas,
-    )
-    if (instances.length === 0) {
-      throw new Error('No canvas attached yet')
+  async snapshot(_p, props) {
+    const tiles = props.nvArray.value.filter((nv) => nv.canvas?.isConnected)
+    const png = await captureScreenshot(tiles, tiles[0]?.backgroundColor)
+    if (!png) {
+      throw new Error('No image is open')
     }
-
-    // Composite every panel in its on-screen position, so a tiled
-    // comparison captures as the grid the user is looking at rather than
-    // just the first tile.
-    const rects = instances.map((nv) => nv.canvas!.getBoundingClientRect())
-    const left = Math.min(...rects.map((r) => r.left))
-    const top = Math.min(...rects.map((r) => r.top))
-    const right = Math.max(...rects.map((r) => r.right))
-    const bottom = Math.max(...rects.map((r) => r.bottom))
-    const scale = window.devicePixelRatio || 1
-
-    const out = document.createElement('canvas')
-    out.width = Math.max(1, Math.round((right - left) * scale))
-    out.height = Math.max(1, Math.round((bottom - top) * scale))
-    const ctx = out.getContext('2d')
-    if (!ctx) {
-      throw new Error('Could not create a 2-D context for the capture')
-    }
-
-    instances.forEach((nv, i) => {
-      // Render and blit one panel at a time. The WebGL2 context is created
-      // without preserveDrawingBuffer, so a buffer is only readable in the
-      // same task as its draw - rendering all of them first and compositing
-      // afterwards would capture blanks.
-      nv.drawScene()
-      if (nv.view && typeof nv.view.render === 'function') {
-        nv.view.render()
-      }
-      const r = rects[i]
-      ctx.drawImage(
-        nv.canvas!,
-        Math.round((r.left - left) * scale),
-        Math.round((r.top - top) * scale),
-        Math.round(r.width * scale),
-        Math.round(r.height * scale),
-      )
-    })
-
-    const url = out.toDataURL('image/png')
-    return {
-      png: url.slice(url.indexOf(',') + 1),
-      panels: instances.length,
-      width: out.width,
-      height: out.height,
-    }
+    return { png: toBase64(png), panels: tiles.length }
   },
+}
+
+function toBase64(bytes: Uint8Array): string {
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  }
+  return btoa(binary)
+}
+
+/** Tell MATLAB once both the host and the app are there. */
+function emitReady() {
+  if (hostRef && appPropsGlobal) {
+    emit('ready', {})
+  }
 }
 
 async function dispatch(msg: CallMessage) {
@@ -510,7 +402,7 @@ async function dispatch(msg: CallMessage) {
     return
   }
   try {
-    const value = await fn(params ?? {}, getNv())
+    const value = await fn(params ?? {}, appPropsGlobal!)
     reply(id, true, value)
   } catch (err) {
     reply(id, false, null, err instanceof Error ? err.message : String(err))
@@ -522,23 +414,15 @@ window.setup = (htmlComponent: MatlabHTMLComponent) => {
   htmlComponent.addEventListener('nvcall', (event: MatlabEvent) => {
     void dispatch(event.Data as CallMessage)
   })
-  // The app mounts one canvas up front so the first call has somewhere to land.
-  window.postMessage({ type: 'initCanvas', body: { n: 1 } }, '*')
-  emit('ready', { href: location.href })
+  emitReady()
 }
 
 function MatlabApp() {
   const [isReady, setIsReady] = useState(false)
+  // uihtml ignores downloads, so the menu offers nothing that saves a file.
   const appProps = useAppState({
-    showCrosshairs: true,
-    interpolation: true,
-    colorbar: false,
-    radiologicalConvention: false,
-    zoomDragMode: false,
-    defaultVolumeColormap: 'gray',
-    defaultOverlayColormap: 'redyell',
-    defaultOverlayOpacity: 0.5,
-    defaultMeshOverlayColormap: 'hsv',
+    ...defaultSettings,
+    menuItems: { ...defaultSettings.menuItems!, saveScene: false, screenshot: false },
   })
 
   // One-time wiring. listenToMessages adds a window 'message' listener with no
@@ -549,6 +433,7 @@ function MatlabApp() {
     appPropsGlobal = appProps
     listenToMessages(appProps)
     setIsReady(true)
+    emitReady()
   }, [])
 
   // Forward crosshair movement. Volume.tsx updates `location` whenever NiiVue's
@@ -562,7 +447,7 @@ function MatlabApp() {
     if (!nv) {
       return
     }
-    emit('crosshairMoved', locationPayload(nv as unknown as NvInstance))
+    emit('crosshairMoved', locationPayload(nv))
   }, [locationValue])
 
   if (!isReady) {

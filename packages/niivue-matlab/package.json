@@ -1,6 +1,7 @@
 {
   "name": "@niivue/matlab",
   "version": "0.1.0",
+  "private": true,
   "type": "module",
   "description": "NiiVue integration for MATLAB via uihtml component",
   "author": "NiiVue Team",
@@ -22,17 +23,16 @@
     "type-check": "tsc --noEmit"
   },
   "dependencies": {
-    "@niivue/dicom-loader": "^1.0.0",
-    "@niivue/niivue": "1.0.0-rc.9",
+    "@niivue/niivue": "1.0.0-rc.335",
     "@niivue/react": "workspace:*",
-    "@preact/signals": "^2.9.0",
-    "preact": "^10.29.2"
+    "@preact/signals": "^2.11.2",
+    "preact": "^10.29.8"
   },
   "devDependencies": {
     "@niivue/dcm2niix": "^1.2.0",
-    "@preact/preset-vite": "^2.10.5",
+    "@preact/preset-vite": "^2.10.6",
     "@tailwindcss/postcss": "^4.3.0",
-    "@types/node": "^25.8.0",
+    "@types/node": "^26.1.2",
     "autoprefixer": "^10.5.0",
     "postcss": "^8.5.14",
     "tailwindcss": "^4.3.0",

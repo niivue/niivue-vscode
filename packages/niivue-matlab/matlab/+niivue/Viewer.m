@@ -32,7 +32,6 @@ classdef Viewer < handle
     properties (Access = private)
         Bridge
         OwnsFigure = false
-        LayoutCache = "multiplanar"
     end
 
     events
@@ -164,7 +163,7 @@ classdef Viewer < handle
                 obj
                 index (1,1) double {mustBeInteger, mustBePositive}
                 opts.Colormap (1,1) string = ""
-                opts.Opacity (1,1) double {mustBeInRange(opts.Opacity, 0, 1)} = NaN
+                opts.Opacity (1,1) double {mustBeInRange(opts.Opacity, 0, 1)}
                 opts.Threshold (1,2) double = [NaN NaN]
             end
             obj.assertAlive();
@@ -172,7 +171,7 @@ classdef Viewer < handle
             if strlength(opts.Colormap) > 0
                 params.colormap = char(opts.Colormap);
             end
-            if isfinite(opts.Opacity)
+            if isfield(opts, 'Opacity')
                 params.opacity = opts.Opacity;
             end
             if all(isfinite(opts.Threshold))
@@ -243,17 +242,20 @@ classdef Viewer < handle
             %SET Toggle viewer chrome.
             %
             %   v.set(Colorbar=true, Crosshair=false, Radiological=true)
+            %
+            %   Options that are left out keep their value.
             arguments
                 obj
-                opts.Colorbar (1,1) logical = false
-                opts.Crosshair (1,1) logical = true
-                opts.Radiological (1,1) logical = false
+                opts.Colorbar (1,1) logical
+                opts.Crosshair (1,1) logical
+                opts.Radiological (1,1) logical
             end
             obj.assertAlive();
-            obj.Bridge.call('setOptions', struct( ...
-                'colorbar', opts.Colorbar, ...
-                'crosshairVisible', opts.Crosshair, ...
-                'radiological', opts.Radiological));
+            params = struct();
+            for name = string(fieldnames(opts))'
+                params.(lower(name)) = opts.(name);
+            end
+            obj.Bridge.call('setOptions', params);
         end
 
         function [img, info] = snapshot(obj, filename)
@@ -268,6 +270,7 @@ classdef Viewer < handle
             %   black, because the GPU-composited surface is not in their path.
             %   This asks the viewer to render its own bitmap and sends the
             %   bytes back, so the result works with imwrite, imshow and print.
+            %   The image has twice the on-screen resolution.
             arguments
                 obj
                 filename (1,1) string = ""
@@ -285,8 +288,8 @@ classdef Viewer < handle
                 imwrite(img, filename);
             end
             info = struct('panels', double(res.panels), ...
-                          'width', double(res.width), ...
-                          'height', double(res.height));
+                          'width', size(img, 2), ...
+                          'height', size(img, 1));
             if nargout == 0
                 clear img info
             end
@@ -306,7 +309,8 @@ classdef Viewer < handle
         end
 
         function v = get.Layout(obj)
-            v = obj.LayoutCache;
+            obj.assertAlive();
+            v = string(obj.Bridge.call('getLayout').layout);
         end
 
         function set.Layout(obj, value)
@@ -318,7 +322,6 @@ classdef Viewer < handle
             end
             obj.assertAlive();
             obj.Bridge.call('setLayout', struct('layout', char(value)));
-            obj.LayoutCache = value;
         end
 
         function delete(obj)

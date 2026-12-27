@@ -4,7 +4,7 @@ classdef (ConstructOnLoad) CrosshairEvent < event.EventData
     properties
         %MILLIMETRES Cursor position in world mm, [x y z].
         Millimetres (1,3) double
-        %Voxel Nearest voxel index of the first volume, [i j k], or empty.
+        %Voxel Nearest voxel of the first volume, 0-based [i j k], or empty.
         Voxel double
         %Values Struct array of per-volume intensities at the cursor.
         Values

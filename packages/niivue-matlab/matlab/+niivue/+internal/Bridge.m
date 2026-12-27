@@ -30,12 +30,8 @@ classdef Bridge < handle
         Timeout = 30
 
         %STARTUPTIMEOUT Seconds to wait for the page to boot.
-        %   Much larger than Timeout on purpose. The bundle is ~2 MB of
-        %   JavaScript and the first component in a session also pays a cold
-        %   browser start plus GPU device creation: measured around 10 s warm
-        %   and far longer cold on a loaded machine. A generous limit costs
-        %   nothing when things work and avoids failing a viewer that was
-        %   merely slow to start.
+        %   Much larger than Timeout: the first component in a session also
+        %   pays for a cold browser start.
         StartupTimeout = 180
     end
 

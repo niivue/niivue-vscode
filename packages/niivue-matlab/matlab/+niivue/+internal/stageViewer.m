@@ -4,7 +4,7 @@ function sessionDir = stageViewer()
 %   MATLAB serves the folder containing HTMLSource to the embedded browser, so
 %   that folder is also where data files have to land. Serving the installed
 %   package directly would mean writing scratch files into the installation, so
-%   each viewer gets its own temporary copy instead. It is one ~2 MB file copy.
+%   each viewer gets its own temporary copy instead.
 
     sweepStaleSessions();
 

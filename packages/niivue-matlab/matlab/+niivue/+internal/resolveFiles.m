@@ -60,7 +60,7 @@ function out = imagesIn(folder)
     % Extensions NiiVue reads that are worth picking up from a bare folder.
     % Deliberately conservative: a folder of DICOM slices is a series, not a
     % list of images to tile, so it is not swept up here.
-    patterns = ["*.nii" "*.nii.gz" "*.mgz" "*.mgh" "*.nrrd" "*.mha" "*.mhd"];
+    patterns = ["*.nii" "*.nii.gz" "*.mgz" "*.mgh" "*.nrrd" "*.mha"];
     out = strings(1, 0);
     for p = patterns
         found = dir(fullfile(folder, p));

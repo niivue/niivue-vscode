@@ -31,9 +31,8 @@ classdef tViewer < matlab.unittest.TestCase
                 niivue.internal.writeNifti(tc.Fixture, int16(x + 100*y + 10000*z), [2 2 2]);
             end
 
-            % One viewer for the whole class. Starting one costs about ten
-            % seconds - a 2 MB bundle, a browser and a GPU device - so a fresh
-            % viewer per test would spend minutes doing nothing but booting.
+            % One viewer for the whole class. Starting one takes
+            % seconds, so a viewer per test would mostly wait for browsers.
             try
                 tc.Viewer = niivue.Viewer(Name="niivue tests");
             catch err
@@ -174,6 +173,62 @@ classdef tViewer < matlab.unittest.TestCase
             tc.verifyEqual(tc.Viewer.Layout, "multiplanar");
         end
 
+        function layoutChangesWhatIsDrawn(tc)
+            tc.Viewer.addVolume(tc.Fixture);
+            multiplanar = tc.Viewer.snapshot();
+            tc.Viewer.Layout = "axial";
+            tc.verifyNotEqual(tc.Viewer.snapshot(), multiplanar);
+        end
+
+        function setKeepsTheOptionsLeftOut(tc)
+            tc.addTeardown(@() tc.Viewer.set(Colorbar=false, Crosshair=true));
+            tc.Viewer.addVolume(tc.Fixture);
+            tc.Viewer.set(Crosshair=false);
+            hidden = tc.Viewer.snapshot();
+            tc.Viewer.set(Crosshair=true);
+            tc.verifyNotEqual(tc.Viewer.snapshot(), hidden);
+
+            tc.Viewer.set(Crosshair=false);
+            tc.Viewer.set(Colorbar=true);
+            tc.Viewer.set(Colorbar=false);
+            tc.verifyEqual(tc.Viewer.snapshot(), hidden);
+        end
+
+        function setVolumeChangesOnlyWhatIsGiven(tc)
+            tc.Viewer.addVolume(tc.Fixture, Opacity=0.5, Threshold=[100 5000]);
+            tc.Viewer.setVolume(1, Colormap="hot");
+            info = tc.Viewer.volumeInfo(1);
+            tc.verifyEqual(char(info.colormap), 'hot');
+            tc.verifyEqual(double([info.opacity info.calMin info.calMax]), [0.5 100 5000]);
+
+            tc.Viewer.setVolume(1, Threshold=[200 300]);
+            info = tc.Viewer.volumeInfo(1);
+            tc.verifyEqual(double([info.calMin info.calMax]), [200 300]);
+        end
+
+        function unreadableFileIsAnErrorAndLeavesNoLayer(tc)
+            d = tempname; mkdir(d);
+            tc.addTeardown(@() rmdir(d, 's'));
+            for name = ["broken.nii" "broken.gii"]
+                p = fullfile(d, name);
+                fid = fopen(p, 'w'); fwrite(fid, uint8(1:50)); fclose(fid);
+            end
+            tc.verifyError(@() tc.Viewer.addVolume(fullfile(d, "broken.nii")), 'niivue:viewerError');
+            tc.verifyError(@() tc.Viewer.addMesh(fullfile(d, "broken.gii")), 'niivue:viewerError');
+            tc.verifyEqual(tc.Viewer.numVolumes(), 0);
+        end
+
+        function setFrameShowsThatFrame(tc)
+            T = zeros(4, 4, 4, 3, 'single');
+            for t = 1:3
+                T(:, :, :, t) = 10 * t;
+            end
+            tc.Viewer.addVolume(T);
+            tc.Viewer.setFrame(3);
+            tc.verifyEqual(double(tc.Viewer.intensityAt([0 0 0]).value), 30);
+            tc.verifyError(@() tc.Viewer.setFrame(4), 'niivue:viewerError');
+        end
+
         function layoutRejectsUnknownNames(tc)
             tc.verifyError(@() setLayout(tc.Viewer), 'niivue:badLayout');
             function setLayout(v), v.Layout = "sideways"; end
@@ -274,9 +329,16 @@ classdef tViewer < matlab.unittest.TestCase
             tc.verifyEmpty(result.failed);
         end
 
+        function openTilesOpensASingleImage(tc)
+            files = tc.threeFixtures();
+            result = tc.Viewer.openTiles(files(1));
+            tc.verifyEqual(double(result.tiles), 1);
+            tc.verifyEqual(tc.Viewer.numVolumes(), 1);
+        end
+
         function openTilesLeavesNoEmptyPanel(tc)
-            % Regression: the bridge already opens one panel at startup, so
-            % asking for one per image left an unused "No image loaded" tile.
+            % Regression: a call on an already used viewer must not leave an
+            % unused tile behind.
             result = tc.Viewer.openTiles(tc.threeFixtures());
             tc.verifyEqual(double(result.tiles), 3);
         end
