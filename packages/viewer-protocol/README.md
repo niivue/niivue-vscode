@@ -14,12 +14,16 @@ NiiVue, no framework. It is the shared vocabulary; adapters (e.g.
 | `document.ts`    | `SceneDocument` (NiiVue `NVDocument` / `.nvd`, adopted as-is)  |
 | `client.ts`      | `ViewerClient`, `JsonPatchOp`, `ViewerEventMap`, `Disposable`  |
 | `gui.ts` (draft) | `ViewerGui`, `MountedGui`, `ViewerCommands`, `HostServices`    |
+| `scene.ts` (draft) | `SceneCommands` and the types of their values               |
 
 `gui.ts` is a draft for exchangeable GUIs. `ViewerGui` mounts a GUI on live
 viewer instances and works only inside one page. `ViewerCommands` and
 `HostServices` use plain data only, so they can also cross a process boundary.
 Only the developer switch of the PWA (`?gui=`) uses it; nothing uses `pickFiles`
 yet.
+
+`scene.ts` drafts the commands on one open scene: describe, get and set the view,
+read a voxel, screenshot. Nothing implements them yet.
 
 ## Scope (v1, facade-first)
 
