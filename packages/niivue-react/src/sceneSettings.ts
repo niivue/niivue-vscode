@@ -35,6 +35,7 @@ const SETTING_OF: Record<string, (nv: NiiVue) => Partial<NiiVueSettings>> = {
 function adoptSliceType(nv: NiiVue, { sliceType }: SharedView) {
   if (nv.sliceType !== tileSliceType(nv, sliceType.peek())) {
     sliceType.value = nv.sliceType
+    nv.sliceType = tileSliceType(nv, nv.sliceType)
   }
 }
 

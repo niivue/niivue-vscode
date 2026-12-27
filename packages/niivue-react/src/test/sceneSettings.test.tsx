@@ -207,6 +207,17 @@ describe('settings set on a loaded instance', () => {
     expect(nv[property]).toBe(value)
   })
 
+  it('show surfaces alone as a render also when set to Multiplanar', async () => {
+    const app = mountApp()
+    const nv = await openScene(app, { volumes: [], meshes: [{ layers: [] }], sliceType: 4 })
+
+    nv.sliceType = 3
+    nv.dispatchEvent(new CustomEvent('change', { detail: { property: 'sliceType', value: 3 } }))
+
+    expect(nv.sliceType).toBe(4)
+    expect(app.sliceType.value).toBe(3)
+  })
+
   it('do not undo settings that the host changes together', async () => {
     const app = mountApp()
     const nv = await openScene(app, { crosshairWidth: 1 })
