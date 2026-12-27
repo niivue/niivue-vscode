@@ -13,6 +13,13 @@ NiiVue, no framework. It is the shared vocabulary; adapters (e.g.
 | `capabilities.ts`| `HostCapabilities`, `defaultBrowserCapabilities`              |
 | `document.ts`    | `SceneDocument` (NiiVue `NVDocument` / `.nvd`, adopted as-is)  |
 | `client.ts`      | `ViewerClient`, `JsonPatchOp`, `ViewerEventMap`, `Disposable`  |
+| `gui.ts` (draft) | `ViewerGui`, `MountedGui`, `ViewerCommands`, `HostServices`    |
+
+`gui.ts` is a draft for exchangeable GUIs. `ViewerGui` mounts a GUI on live
+viewer instances and works only inside one page. `ViewerCommands` and
+`HostServices` use plain data only, so they can also cross a process boundary.
+Only the developer switch of the PWA (`?gui=`) uses it; nothing uses `pickFiles`
+yet.
 
 ## Scope (v1, facade-first)
 

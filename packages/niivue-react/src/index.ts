@@ -25,10 +25,18 @@ export { createViewerClient } from './viewer-client'
 // @niivue/react (the adapter), not on @niivue/viewer-protocol directly.
 export type {
   Disposable,
+  GuiContext,
   HostCapabilities,
+  HostServices,
   JsonPatchOp,
+  MountedGui,
   SceneDocument,
+  SceneFile,
+  Scenes,
+  ViewSettings,
   ViewerClient,
+  ViewerCommands,
   ViewerEvent,
   ViewerEventMap,
+  ViewerGui,
 } from '@niivue/viewer-protocol'

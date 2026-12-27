@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
 import { expect, test } from './fixtures'
 import { BASE_URL, waitForImageLoad } from './utils'
 
@@ -36,7 +37,7 @@ test('the scene survives the change to FreeBrowse and back', async ({ page }) =>
   const before = await scene(page)
 
   await page.getByTestId('gui-switch').click()
-  await expect(page.getByTestId('freebrowse-gui').locator('canvas')).toHaveCount(1)
+  await expect(page.getByTestId('gui-freebrowse').locator('canvas')).toHaveCount(1)
   await expect.poll(async () => (await scene(page))[0].isOnPage).toBe(true)
   expect((await scene(page))[1].isOnPage).toBe(false)
   await page.getByRole('radio', { name: 'Coronal' }).click()
@@ -48,3 +49,36 @@ test('the scene survives the change to FreeBrowse and back', async ({ page }) =>
   expect(first).toMatchObject({ colormap: 'Hot', calMax: 2, sliceType: 1 })
   expect(second).toMatchObject({ ...before[1], sliceType: 1 })
 })
+
+for (const gui of ['niivue', 'freebrowse']) {
+  test(`the host opens, saves and reopens a scene in ${gui}`, async ({ page }) => {
+    await page.goto(`${BASE_URL}?gui=${gui}`)
+    const host = page.getByTestId('gui-host')
+    const files = page.getByTestId('gui-host-files')
+    await expect(page.getByTestId(`gui-${gui}`)).toBeVisible()
+    await expect(page.getByTestId('gui-switch')).toBeEnabled()
+
+    const image = await (await page.request.get(BASE_URL + 'lesion.nii.gz')).body()
+    await files.setInputFiles({ name: 'lesion.nii.gz', mimeType: '', buffer: image })
+    await expect(page.getByTestId('gui-host-status')).toContainText('(modified)')
+    await expect(page.getByTestId('gui-switch')).toBeEnabled()
+    await host.getByRole('checkbox').check()
+
+    const download = page.waitForEvent('download')
+    await host.getByRole('button', { name: 'Save' }).click()
+    const saved = await readFile(await (await download).path())
+    expect(saved.length).toBeGreaterThan(1000)
+    await expect(page.getByTestId('gui-host-status')).not.toContainText('(modified)')
+
+    await files.setInputFiles({ name: 'scene.nvd', mimeType: '', buffer: saved })
+    await expect(page.getByTestId('gui-host-status')).toContainText('(modified)')
+
+    await files.setInputFiles({
+      name: 'broken.nii.gz',
+      mimeType: '',
+      buffer: Buffer.from('no image'),
+    })
+    await expect(page.getByTestId('gui-host-status')).toContainText('NIFTI')
+    await expect(page.getByTestId('gui-switch')).toBeEnabled()
+  })
+}

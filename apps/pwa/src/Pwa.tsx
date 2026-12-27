@@ -25,9 +25,7 @@ const hasGuiSwitch =
   new URLSearchParams(window.location.search).has('gui')
 
 export const Pwa = ({ appProps }: { appProps: AppProps }) => {
-  const nImages = computed(() => appProps.nvArray.value.length)
-  const showHomeScreen = computed(() => nImages.value == 0)
-  const [guiSwitch, setGuiSwitch] = useState<typeof import('./gui/GuiSwitch') | null>(null)
+  const [guiHost, setGuiHost] = useState<typeof import('./gui/GuiHost') | null>(null)
 
   useEffect(() => {
     listenToMessages(appProps)
@@ -64,13 +62,23 @@ export const Pwa = ({ appProps }: { appProps: AppProps }) => {
     }
 
     if (hasGuiSwitch) {
-      import('./gui/GuiSwitch').then(setGuiSwitch, console.error)
+      import('./gui/GuiHost').then(setGuiHost, console.error)
     }
 
     document.dispatchEvent(new Event('AppReady'))
   }, [])
 
-  const ownGui = (
+  if (hasGuiSwitch) {
+    return guiHost && <guiHost.GuiHost appProps={appProps} Page={Page} />
+  }
+  return <Page appProps={appProps} />
+}
+
+const Page = ({ appProps }: { appProps: AppProps }) => {
+  const nImages = computed(() => appProps.nvArray.value.length)
+  const showHomeScreen = computed(() => nImages.value == 0)
+
+  return (
     <ImageDrop>
       <Menu {...appProps} appInfo={appInfo} />
       {showHomeScreen.value && <HomeScreen />}
@@ -78,9 +86,4 @@ export const Pwa = ({ appProps }: { appProps: AppProps }) => {
       {appProps.hideUI.value > 0 && <StatusBar {...appProps} />}
     </ImageDrop>
   )
-  if (!hasGuiSwitch) {
-    return ownGui
-  }
-  // Shown only inside the switch: moving it there later would remount its canvases.
-  return guiSwitch && <guiSwitch.GuiSwitch appProps={appProps}>{ownGui}</guiSwitch.GuiSwitch>
 }
