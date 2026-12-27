@@ -1,5 +1,5 @@
 import { render } from 'preact'
-import { handleAgentMessage } from './agent'
+import { handleAgentRequest } from './agent'
 import { App } from './components/App'
 import { useAppState } from './components/AppProps'
 import { addImageFromURLParams, handleMessage } from './events'
@@ -10,9 +10,6 @@ import '@fontsource/inter/600.css'
 import '@fontsource/jetbrains-mono/400.css'
 import { readyStateManager } from './readyState'
 import { defaultSettings } from './settings'
-
-/** False in the other hosts' bundles, which leave the agent's code out. */
-declare const __VSCODE_WEBVIEW__: boolean
 
 // Message queue for messages received before App is ready
 let messageQueue: any[] = []
@@ -54,10 +51,13 @@ function processQueuedMessages() {
 
 // Handle app-specific messages (imported from events.ts logic)
 function handleAppMessage(message: any, appProps: any) {
-  if (__VSCODE_WEBVIEW__ && message.type === 'agent') {
-    handleAgentMessage(message.body, appProps, (body) =>
-      window.vscode?.postMessage({ type: 'agent', body }),
-    ).catch((error) => console.error('Agent message failed:', error))
+  if (message.type === 'agent') {
+    const { vscode } = window
+    if (vscode) {
+      handleAgentRequest(message.body, appProps, (body) =>
+        vscode.postMessage({ type: 'agent', body }),
+      ).catch((error) => console.error('Agent request failed:', error))
+    }
     return
   }
   handleMessage(message, appProps).catch((error) => console.error('Message failed:', error))

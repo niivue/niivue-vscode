@@ -14,7 +14,6 @@ const appTarget = APP_TARGETS.includes(process.env.BUILD_TARGET ?? '')
   : null
 
 export default defineConfig(({ mode }) => ({
-  define: { __VSCODE_WEBVIEW__: JSON.stringify(appTarget === 'vscode') },
   server: {
     host: '0.0.0.0', // Allow connections from any host
     port: 4000,

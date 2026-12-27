@@ -30,6 +30,39 @@ function post({ url, token }, method, params) {
   })
 }
 
+class NotOffered extends Error {}
+
+/** The viewer commands of `@niivue/viewer-protocol` over the agent's tools. */
+function commandsOver(ask, open) {
+  const point = ({ at = {}, ...options } = {}) => ({ ...at, ...options })
+  const view = async (tool, args) => {
+    const { image, ...answer } = await ask(tool, args)
+    return answer
+  }
+  return {
+    async openFiles(files, { add } = {}) {
+      if (add) throw new NotOffered('no tool adds a file to a scene')
+      const opened = []
+      for (const file of files) {
+        opened.push(...(await open(file)))
+      }
+      return opened.map(({ scene }) => scene)
+    },
+    async describeScenes() {
+      const { scenes } = await ask('list_scenes')
+      return scenes.map(({ file, ...scene }) => scene)
+    },
+    getView: (options) => view('get_view', options),
+    setView: (change, options) => view('set_view', { ...change, ...options }),
+    readVoxel: (options) => view('read_voxel', point(options)),
+    async screenshot({ maxWidth, ...options } = {}) {
+      const { image, ...size } = await ask('screenshot', { max_width: maxWidth, ...options })
+      const data = Uint8Array.from(Buffer.from(image.data, 'base64'))
+      return { data, mimeType: image.mimeType, ...size }
+    },
+  }
+}
+
 async function test(step) {
   await step('nothing runs while the setting is off', async () => {
     assert.equal(await copiedCommand(), null)
@@ -49,69 +82,79 @@ async function test(step) {
     const text = result.content.map((part) => part.text ?? '').join('\n')
     return { ...result, text }
   }
-  /** Opens a file and returns what later calls need to name it. */
-  const open = async (path) => {
-    const { isError, text } = await call('open_file', { path })
-    assert.ok(!isError, text)
-    const reply = JSON.parse(text.slice(text.indexOf('{')))
-    return { tab: reply.tab.id, tiles: reply.tiles }
+  /** The answer of a tool, and its picture if it has one; an error is thrown. */
+  const ask = async (name, args) => {
+    const { isError, text, content } = await call(name, args)
+    if (isError) throw new Error(text)
+    return { ...JSON.parse(text), image: content.find((part) => part.type === 'image') }
   }
-  const valueAt = async (vox, { tab } = {}) => {
-    const { isError, text } = await call('read_voxel', { vox, tab })
-    return {
-      text,
-      value: isError ? null : JSON.parse(text.slice(text.indexOf('{'))).values[0].value,
-    }
-  }
-  /** Sorted, since the viewers come back from a reload in any order. */
-  const tabs = async () =>
-    JSON.parse((await call('list_tabs')).text).tabs.sort((a, b) => a.id.localeCompare(b.id))
+  const open = async (path) => (await ask('open_file', { path })).scenes
+  const valueAt = async (vox, { scene } = {}) =>
+    (await ask('read_voxel', { vox, scene })).values[0].value
 
   await step('a client without the token is refused', async () => {
     assert.equal((await post({ url }, 'tools/list', {})).status, 401)
   })
 
   await step('NIfTI: opens and reads the stored value', async () => {
-    assert.equal((await valueAt([3, 4, 2], await open('volume.nii'))).value, 883)
-  })
-
-  await step('sets the view and takes a picture of it', async () => {
-    const view = await call('set_view', { slice: 'axial' })
-    assert.ok(!view.isError, view.text)
-    const { content, text } = await call('screenshot', { max_width: 400 })
-    const image = content.find((part) => part.type === 'image')
-    assert.ok(image, text)
-    // An empty canvas packs into far less.
-    assert.ok(image.data.length > 1500, `only ${image.data.length} characters: ${text}`)
+    await open('volume.nii')
+    assert.equal(await valueAt([3, 4, 2]), 883)
   })
 
   await step('MHD: brings its data file', async () => {
-    const volume = await open('volume.mhd')
+    const [scene] = await open('volume.mhd')
     // In MHD and DICOM x and y run the other way, so voxel (3, 4) counts from the far corner.
-    assert.equal((await valueAt([3, 4, 2], volume)).value, 12 + 20 * 11 + 400 * 2)
+    assert.equal(await valueAt([3, 4, 2], scene), 12 + 20 * 11 + 400 * 2)
   })
 
   await step('DICOM: one slice brings the whole series', async () => {
-    const volume = await open('series/slice2.dcm')
-    assert.equal(volume.tiles.length, 1)
-    const { value, text: answer } = await valueAt([3, 4, 4], volume)
-    assert.equal(value, 12 + 20 * 11 + 400 * 4, answer)
-    assert.match((await valueAt([0, 0, 5], volume)).text, /16 x 16 x 5/)
+    const [scene, ...others] = await open('series/slice2.dcm')
+    assert.equal(others.length, 0)
+    assert.deepEqual(scene.volumes[0].dims, [16, 16, 5])
+    assert.equal(await valueAt([3, 4, 4], scene), 12 + 20 * 11 + 400 * 4)
   })
 
-  await step('with several viewers open, a call that names none fails and lists them', async () => {
-    const { value, text } = await valueAt([3, 4, 2])
-    assert.equal(value, null)
-    assert.match(text, /Several viewers are open.*volume\.nii.*volume\.mhd.*slice2\.dcm/)
+  await step('DICOM: two series of a folder are two scenes', async () => {
+    const scenes = await open('two-series/series1-slice1.dcm')
+    assert.equal(scenes.length, 2)
+    for (const scene of scenes) {
+      assert.equal(await valueAt([3, 4, 4], scene), 12 + 20 * 11 + 400 * 4)
+    }
   })
 
-  await step('a viewer is itself again after its page reloads', async () => {
-    const before = await tabs()
+  await step('with several scenes open, a call that names none fails and lists them', () =>
+    assert.rejects(
+      valueAt([3, 4, 2]),
+      /Several scenes are open.*volume\.nii.*volume\.mhd.*slice2\.dcm/,
+    ),
+  )
+
+  await step('after its page reloads, a viewer has its image under a new name', async () => {
+    const [before] = await open('volume.nii')
     await vscode.commands.executeCommand('workbench.action.webview.reloadWebviewAction')
     await settle(3000)
-    assert.deepEqual(await tabs(), before)
-    assert.equal((await valueAt([3, 4, 2], await open('volume.nii'))).value, 883)
+    await assert.rejects(valueAt([3, 4, 2], before), /There is no scene/)
+    const [after] = await open('volume.nii')
+    assert.equal(await valueAt([3, 4, 2], after), 883)
   })
+
+  const { viewerContract } = require(process.env.NIIVUE_E2E_CONTRACT)
+  const [folder] = vscode.workspace.workspaceFolders
+  for (const [i, { name, needs, run }] of viewerContract.entries()) {
+    const commands = commandsOver(ask, async (file) => {
+      const path = `contract-${i}/${file.name}`
+      const uri = vscode.Uri.joinPath(folder.uri, path)
+      await vscode.workspace.fs.writeFile(uri, new Uint8Array(file.data))
+      return open(path)
+    })
+    const missing = needs.filter((method) => !(method in commands))
+    if (missing.length > 0) {
+      log(`skipped contract: ${name} (no tool for ${missing.join(', ')})`)
+      continue
+    }
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors')
+    await step(`contract: ${name}`, () => run(commands))
+  }
 
   await step('a file outside the workspace is refused', async () => {
     const { isError, text } = await call('open_file', { path: '../outside.nii' })
@@ -135,6 +178,10 @@ exports.run = async () => {
         await body()
         log(`ok      ${name} (${Date.now() - start} ms)`)
       } catch (error) {
+        if (error instanceof NotOffered) {
+          log(`skipped ${name} (${error.message})`)
+          return
+        }
         log(`FAILED  ${name}: ${error.message}`)
         throw error
       }

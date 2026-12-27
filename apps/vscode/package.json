@@ -68,11 +68,11 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.30.0",
-    "@niivue/nv-mcp": "1.0.0-rc.337",
     "@niivue/react": "workspace:*",
     "zod": "^4.6.5"
   },
   "devDependencies": {
+    "@niivue/viewer-protocol": "workspace:*",
     "@types/vscode": "1.70.0",
     "@vitest/coverage-v8": "^4.1.6",
     "@vscode/test-electron": "^2.5.2",

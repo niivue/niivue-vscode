@@ -81,27 +81,35 @@ async function connect(url: string) {
   return client
 }
 
-/** A panel whose viewer answers every request with its method and parameters. */
-function openPanel(uri: Uri, { active = true, viewType = 'niiVue.default' } = {}) {
+const VIEW = { slice: 'axial', crosshair: true }
+
+/** A panel whose viewer shows `scenes` and answers other calls with its first scene. */
+function openPanel(uri: Uri, { active = true, viewType = 'niiVue.default', scenes = 1 } = {}) {
   const fromViewer = new EventEmitter<unknown>()
-  const viewState = new EventEmitter<unknown>()
   const disposed = new EventEmitter<void>()
+  const described = Array.from({ length: scenes }, (_, i) => ({
+    scene: `scene-${i + 1}`,
+    isActive: i === 0,
+    volumes: [],
+    meshes: [],
+  }))
+  const calls: { method: string; args: any[] }[] = []
   const panel = {
     active,
     viewType,
     title: 'panel',
-    onDidChangeViewState: viewState.event,
     onDidDispose: disposed.event,
     webview: {
       onDidReceiveMessage: fromViewer.event,
-      postMessage: vi.fn(({ body }: any) => {
-        const message = body.hello ? body : JSON.parse(body.text)
-        if (message.welcome) return
-        const answer = message.hello
-          ? { hello: { ...message.hello, state: { volume: null, crosshair: null, plane: null } } }
-          : { id: message.id, result: { method: message.method, params: message.params } }
-        const reply = { connection: body.connection, text: JSON.stringify(answer) }
-        fromViewer.fire({ type: 'agent', body: reply })
+      postMessage: vi.fn(({ body: { connection, id, method, args } }: any) => {
+        const isListing = method === 'describeScenes' || method === 'whenLoaded'
+        if (!isListing) calls.push({ method, args })
+        const result = isListing
+          ? described
+          : method === 'readVoxel'
+            ? { scene: args[0].scene, values: [] }
+            : VIEW
+        fromViewer.fire({ type: 'agent', body: { connection, id, result } })
       }),
     },
   }
@@ -109,7 +117,7 @@ function openPanel(uri: Uri, { active = true, viewType = 'niiVue.default' } = {}
     NiiVueEditorProvider.readyPanels.set(panel as any, uri as any)
     ;(NiiVueEditorProvider as any).panelReady.fire(panel)
   }
-  return { panel, ready, viewState, disposed, fromViewer }
+  return { panel, ready, disposed, fromViewer, calls, described: described as any[] }
 }
 
 const textOf = (result: any): string => result.content.map((c: any) => c.text).join('\n')
@@ -164,37 +172,72 @@ describe('who may connect', () => {
 })
 
 describe('tools', () => {
-  it('offers the pilot tools and none that loads an address', async () => {
+  const call = async (client: Client, name: string, args = {}) => {
+    const result = await client.callTool({ name, arguments: args })
+    const text = textOf(result)
+    return result.isError ? { error: text } : JSON.parse(text)
+  }
+  const named = (name: string, options = {}) => {
+    const viewer = openPanel(Uri.file(`/ws/${name}.nii`), options)
+    viewer.ready()
+    return viewer
+  }
+
+  it('offers the scene commands and none that loads an address', async () => {
     const client = await connect(await start())
     const { tools } = await client.listTools()
     expect(tools.map((tool) => tool.name).sort()).toEqual([
-      'describe_volume',
-      'list_tabs',
+      'get_view',
+      'list_scenes',
       'open_file',
       'read_voxel',
       'screenshot',
       'set_view',
-      'where_am_i',
     ])
   })
 
-  it('relays a call to the viewer and tile it names', async () => {
-    const [a, b] = ['a', 'b'].map((name) => openPanel(Uri.file(`/ws/${name}.nii`)))
+  it('relays a call to the scene it names, in whichever viewer', async () => {
+    const [a, b] = [named('a'), named('b', { active: false, scenes: 2 })]
     const client = await connect(await start())
-    a.ready()
-    b.ready()
-    const { tabs } = JSON.parse(textOf(await client.callTool({ name: 'list_tabs', arguments: {} })))
-    const requests = (viewer: typeof a) =>
-      viewer.panel.webview.postMessage.mock.calls
-        .filter(([{ body }]) => body.text?.includes('"method"'))
-        .map(([{ body }]) => JSON.parse(body.text))
-    for (const name of ['read_voxel', 'where_am_i']) {
-      await client.callTool({ name, arguments: { tab: tabs[1].id, tile: 2 } })
-    }
-    expect(requests(a)).toEqual([])
-    expect(requests(b)).toMatchObject([
-      { method: 'read_voxel', params: { tile: 2 } },
-      { method: 'where_am_i', params: { tile: 2 } },
+    const { scenes } = await call(client, 'list_scenes')
+    expect(scenes.map(({ file, isActive }: any) => [file, isActive])).toEqual([
+      ['/ws/a.nii', true],
+      ['/ws/b.nii', false],
+      ['/ws/b.nii', false],
+    ])
+    const { scene } = scenes[2]
+    expect(await call(client, 'read_voxel', { scene, vox: [1, 2, 3] })).toMatchObject({ scene })
+    expect(await call(client, 'set_view', { scene, slice: 'axial' })).toEqual(VIEW)
+    expect(await call(client, 'get_view', { scene })).toEqual(VIEW)
+    expect(a.calls).toEqual([])
+    expect(b.calls).toEqual([
+      { method: 'readVoxel', args: [{ scene: 'scene-2', at: { vox: [1, 2, 3] } }] },
+      { method: 'setView', args: [{ slice: 'axial' }, { scene: 'scene-2' }] },
+      { method: 'getView', args: [{ scene: 'scene-2' }] },
+    ])
+  })
+
+  it('takes a voxel or a point, not both', async () => {
+    const viewer = named('a')
+    const client = await connect(await start())
+    const both = { vox: [0, 0, 0], mm: [0, 0, 0] }
+    expect((await call(client, 'read_voxel', both)).error).toContain('not both')
+    expect(viewer.calls).toEqual([])
+  })
+
+  it('gives a screenshot as an image', async () => {
+    const viewer = named('a')
+    const client = await connect(await start())
+    const answer = viewer.panel.webview.postMessage.getMockImplementation()!
+    viewer.panel.webview.postMessage.mockImplementation((message) => {
+      const { connection, id, method } = message.body
+      if (method !== 'screenshot') return answer(message)
+      const result = { data: new Uint8Array([1, 2]), mimeType: 'image/png', width: 4, height: 3 }
+      viewer.fromViewer.fire({ type: 'agent', body: { connection, id, result } })
+    })
+    expect((await client.callTool({ name: 'screenshot', arguments: {} })).content).toEqual([
+      { type: 'text', text: '{"width":4,"height":3}' },
+      { type: 'image', data: 'AQI=', mimeType: 'image/png' },
     ])
   })
 
@@ -205,8 +248,8 @@ describe('tools', () => {
       setTimeout(openPanel(uri as Uri).ready, 5)
     })
     const client = await connect(await start())
-    const result = await client.callTool({ name: 'open_file', arguments: { path: 'sub/a.nii' } })
-    expect(textOf(result)).toContain('wait_until_loaded')
+    const { scenes } = await call(client, 'open_file', { path: 'sub/a.nii' })
+    expect(scenes).toMatchObject([{ file: expect.stringMatching(/sub.a\.nii$/) }])
     expect(String(commands.executeCommand.mock.calls[0][1])).toBe('memfs:/ws/sub/a.nii')
   })
 
@@ -218,79 +261,77 @@ describe('tools', () => {
       openPanel(uri as Uri).ready()
     })
     const client = await connect(await start())
-    const result = await client.callTool({ name: 'open_file', arguments: { path: 'a.nii' } })
-    expect(textOf(result)).toMatch(/viewer-\w+-2/)
+    const { scenes } = await call(client, 'open_file', { path: 'a.nii' })
+    expect(scenes[0].scene).toMatch(/viewer-\w+-2/)
   })
 
-  describe('without a tab', () => {
-    const named = (name: string) => {
-      const viewer = openPanel(Uri.file(`/ws/${name}.nii`))
-      viewer.ready()
-      return viewer
-    }
+  it('says why the file could not be read', async () => {
+    workspace.workspaceFolders = [{ uri: new Uri('memfs', '', '/ws') }]
+    workspace.fs.stat.mockResolvedValue({ size: 1, type: 1 } as any)
+    const viewer = openPanel(new Uri('memfs', '', '/ws/a.nii'))
+    viewer.described[0].error = 'Not an image'
+    viewer.ready()
+    const client = await connect(await start())
+    expect(await call(client, 'open_file', { path: 'a.nii' })).toEqual({ error: 'Not an image' })
+  })
+
+  describe('without a scene', () => {
     async function target(client: Client) {
-      const result = await client.callTool({ name: 'where_am_i', arguments: {} })
-      return result.isError ? textOf(result) : /viewer-\w+-(\d)/.exec(textOf(result))?.[1]
+      const { scene, error } = await call(client, 'read_voxel')
+      return error ?? /viewer-\w+-(\d)/.exec(scene)?.[1]
     }
 
-    it('asks the only viewer, and lists them rather than guess when there are several', async () => {
+    it('means the only one, and lists them rather than guess when there are several', async () => {
       const a = named('a')
       const client = await connect(await start())
       expect(await target(client)).toBe('1')
       named('b')
       expect(await target(client)).toMatch(
-        /Several .*viewer-\w+-1 \(\/ws\/a.nii\), viewer-\w+-2 \(\/ws\/b.nii\)/,
+        /Several .*viewer-\w+-1\/scene-1 \(\/ws\/a.nii\), viewer-\w+-2\/scene-1 \(\/ws\/b.nii\)/,
       )
       a.disposed.fire()
       expect(await target(client)).toBe('2')
     })
 
-    it('refuses the id of an earlier run', async () => {
-      named('a')
-      const list = async () => {
-        const client = await connect(await start())
-        const { tabs } = JSON.parse(
-          textOf(await client.callTool({ name: 'list_tabs', arguments: {} })),
-        )
-        return { client, id: tabs[0].id }
-      }
-      const { id } = await list()
-      server?.dispose()
-      const { client } = await list()
-      const result = await client.callTool({ name: 'where_am_i', arguments: { tab: id } })
-      expect(result.isError).toBe(true)
-      expect(textOf(result)).toContain(`No open viewer is ${id}`)
-    })
-
-    it('waits for a viewer that is reloading, and counts it', async () => {
-      const client = await connect(await start())
-      const a = named('a')
-      const answer = a.panel.webview.postMessage.getMockImplementation()!
-      a.panel.webview.postMessage.mockImplementation((message) => {
-        setTimeout(() => answer(message), 50)
-      })
-      a.ready()
-      expect(await target(client)).toBe('1')
-      a.ready()
-      named('b')
-      expect(await target(client)).toContain('Several')
+    it('does not guess among the scenes of one viewer', async () => {
+      named('a', { scenes: 2 })
+      expect(await target(await connect(await start()))).toContain('Several')
     })
   })
 
-  it('ignores a late answer to an earlier server', async () => {
-    const viewer = openPanel(Uri.file('/ws/a.nii'))
-    viewer.ready()
+  it('refuses a scene of an earlier run', async () => {
+    named('a')
+    const list = async () => {
+      const client = await connect(await start())
+      return { client, scene: (await call(client, 'list_scenes')).scenes[0].scene }
+    }
+    const { scene } = await list()
+    server?.dispose()
+    const { client } = await list()
+    expect((await call(client, 'get_view', { scene })).error).toContain(`no scene ${scene}`)
+  })
+
+  it('fails a call that a reload cuts off, and names the scenes anew', async () => {
+    const viewer = named('a')
     const client = await connect(await start())
-    const postMessage = viewer.panel.webview.postMessage
+    const { scene } = (await call(client, 'list_scenes')).scenes[0]
+    viewer.panel.webview.postMessage.mockImplementationOnce(() => viewer.ready())
+    expect((await call(client, 'get_view', { scene })).error).toContain('reloaded')
+    expect((await call(client, 'get_view', { scene })).error).toContain(`no scene ${scene}`)
+    expect(await call(client, 'get_view')).toEqual(VIEW)
+  })
+
+  it('ignores a late answer to an earlier server', async () => {
+    const viewer = named('a')
+    const client = await connect(await start())
+    const { postMessage } = viewer.panel.webview
     const answer = postMessage.getMockImplementation()!
     postMessage.mockImplementation((message) => {
-      const { id } = JSON.parse(message.body.text)
-      const text = JSON.stringify({ id, result: { stale: true } })
-      viewer.fromViewer.fire({ type: 'agent', body: { connection: 'earlier', text } })
+      const stale = { ...message.body, connection: 'earlier', result: [] }
+      viewer.fromViewer.fire({ type: 'agent', body: stale })
       answer(message)
     })
-    const result = await client.callTool({ name: 'where_am_i', arguments: {} })
-    expect(textOf(result)).not.toContain('stale')
+    expect((await call(client, 'list_scenes')).scenes).toHaveLength(1)
   })
 
   it('opens nothing once it is turned off', async () => {
@@ -309,9 +350,7 @@ describe('tools', () => {
 
   it('says so when no viewer is open', async () => {
     const client = await connect(await start())
-    const result = await client.callTool({ name: 'where_am_i', arguments: {} })
-    expect(result.isError).toBe(true)
-    expect(textOf(result)).toContain('open_file')
+    expect((await call(client, 'get_view')).error).toContain('open_file')
   })
 })
 

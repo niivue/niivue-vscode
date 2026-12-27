@@ -66,13 +66,13 @@ function element(group, number, vr, value) {
   return Buffer.concat([head, bytes])
 }
 
-function dicomSlice(k) {
+function dicomSlice(k, series = 1) {
   const uid = (tail) => `1.2.826.0.1.3680043.8.498.${tail}`
   const mrImage = '1.2.840.10008.5.1.4.1.1.4'
   const meta = Buffer.concat([
     element(0x2, 0x1, 'OB', Buffer.from([0, 1])),
     element(0x2, 0x2, 'UI', mrImage),
-    element(0x2, 0x3, 'UI', uid(`3.${k + 1}`)),
+    element(0x2, 0x3, 'UI', uid(`3.${series}.${k + 1}`)),
     element(0x2, 0x10, 'UI', '1.2.840.10008.1.2.1'),
   ])
   const metaLength = Buffer.alloc(4)
@@ -84,7 +84,7 @@ function dicomSlice(k) {
     meta,
     element(0x8, 0x8, 'CS', 'ORIGINAL\\PRIMARY\\M'),
     element(0x8, 0x16, 'UI', mrImage),
-    element(0x8, 0x18, 'UI', uid(`3.${k + 1}`)),
+    element(0x8, 0x18, 'UI', uid(`3.${series}.${k + 1}`)),
     element(0x8, 0x20, 'DA', '20200101'),
     element(0x8, 0x30, 'TM', '120000'),
     element(0x8, 0x60, 'CS', 'MR'),
@@ -94,8 +94,8 @@ function dicomSlice(k) {
     element(0x18, 0x50, 'DS', '1'),
     element(0x18, 0x88, 'DS', '1'),
     element(0x20, 0xd, 'UI', uid('1')),
-    element(0x20, 0xe, 'UI', uid('2')),
-    element(0x20, 0x11, 'IS', '1'),
+    element(0x20, 0xe, 'UI', uid(`2.${series}`)),
+    element(0x20, 0x11, 'IS', String(series)),
     element(0x20, 0x12, 'IS', '1'),
     element(0x20, 0x13, 'IS', String(k + 1)),
     element(0x20, 0x32, 'DS', `0\\0\\${k}`),
@@ -116,11 +116,16 @@ function dicomSlice(k) {
 
 export function writeSampleFiles(workspace, outside) {
   fs.mkdirSync(path.join(workspace, 'series'), { recursive: true })
+  fs.mkdirSync(path.join(workspace, 'two-series'))
   fs.writeFileSync(path.join(workspace, 'volume.nii'), nifti())
   fs.writeFileSync(path.join(workspace, 'volume.mhd'), MHD)
   fs.writeFileSync(path.join(workspace, 'volume.raw'), voxels())
   for (let k = 0; k < NZ; k++) {
     fs.writeFileSync(path.join(workspace, 'series', `slice${k + 1}.dcm`), dicomSlice(k))
+    for (const series of [1, 2]) {
+      const name = `series${series}-slice${k + 1}.dcm`
+      fs.writeFileSync(path.join(workspace, 'two-series', name), dicomSlice(k, series))
+    }
   }
   fs.writeFileSync(outside, nifti())
 }

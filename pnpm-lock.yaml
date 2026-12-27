@@ -440,9 +440,6 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: ^1.30.0
         version: 1.32.3(zod@4.6.7)
-      '@niivue/nv-mcp':
-        specifier: 1.0.0-rc.337
-        version: 1.0.0-rc.337(@niivue/niivue@1.0.0-rc.335(@webgpu/types@0.1.74))(@niivue/uikit@1.0.0-rc.264(@webgpu/types@0.1.74))
       '@niivue/react':
         specifier: workspace:*
         version: link:../../packages/niivue-react
@@ -450,6 +447,9 @@ importers:
         specifier: ^4.6.5
         version: 4.6.7
     devDependencies:
+      '@niivue/viewer-protocol':
+        specifier: workspace:*
+        version: link:../../packages/viewer-protocol
       '@tailwindcss/cli':
         specifier: ^4.3.0
         version: 4.3.5
@@ -501,9 +501,6 @@ importers:
       '@niivue/niivue':
         specifier: 1.0.0-rc.335
         version: 1.0.0-rc.335(@webgpu/types@0.1.74)
-      '@niivue/nv-mcp':
-        specifier: 1.0.0-rc.337
-        version: 1.0.0-rc.337(@niivue/niivue@1.0.0-rc.335(@webgpu/types@0.1.74))(@niivue/uikit@1.0.0-rc.264(@webgpu/types@0.1.74))
       '@niivue/viewer-gui':
         specifier: workspace:*
         version: link:../viewer-gui
@@ -2424,17 +2421,6 @@ packages:
       '@niivue/niivue': ^1.0.0-rc.335
     peerDependenciesMeta:
       '@niivue/dcm2niix':
-        optional: true
-
-  '@niivue/nv-mcp@1.0.0-rc.337':
-    resolution: {integrity: sha512-NqoHQ6i4f7HK5bWwfmbrMvpeBpHyZ6rKMzJmuDZ5ztx6AGlOE/1YjOoGYThqQqpQTrUQDCqVy0u/4cQjcqra4g==}
-    peerDependencies:
-      '@niivue/niivue': 1.0.0-rc.335
-      '@niivue/uikit': 1.0.0-rc.264
-    peerDependenciesMeta:
-      '@niivue/niivue':
-        optional: true
-      '@niivue/uikit':
         optional: true
 
   '@niivue/uikit@1.0.0-rc.264':
@@ -10732,17 +10718,6 @@ snapshots:
       '@niivue/niivue': 1.0.0-rc.335(@webgpu/types@0.1.74)
       '@niivue/nv-ext-microscopy': 1.0.0-rc.17(@niivue/niivue@1.0.0-rc.335(@webgpu/types@0.1.74))
       '@niivue/zarrita-rs': 0.7.5-rc.2
-
-  '@niivue/nv-mcp@1.0.0-rc.337(@niivue/niivue@1.0.0-rc.335(@webgpu/types@0.1.74))(@niivue/uikit@1.0.0-rc.264(@webgpu/types@0.1.74))':
-    dependencies:
-      '@modelcontextprotocol/sdk': 1.32.3(zod@4.6.7)
-      zod: 4.6.7
-    optionalDependencies:
-      '@niivue/niivue': 1.0.0-rc.335(@webgpu/types@0.1.74)
-      '@niivue/uikit': 1.0.0-rc.264(@webgpu/types@0.1.74)
-    transitivePeerDependencies:
-      - '@cfworker/json-schema'
-      - supports-color
 
   '@niivue/uikit@1.0.0-rc.264(@webgpu/types@0.1.74)':
     dependencies:
