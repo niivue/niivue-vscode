@@ -13,14 +13,32 @@ export async function releaseCanvas(nv: ExtendedNiivue): Promise<void> {
   if (!nv.canvas) {
     return
   }
+  nv.cancelPendingFrame()
   nv.view?.destroy()
   nv.view = null
   nv.model.clearAllGPUResources()
   nv.resizeObserver?.disconnect()
+  nv._dprMediaQuery?.mql.removeEventListener('change', nv._dprMediaQuery.handler)
+  nv._dprMediaQuery = null
+  // Those of the canvas go with it; the next attach adds these again.
+  for (const name of ['keydown', 'paste']) {
+    const listener = nv._eventListeners[name]
+    if (listener) {
+      window.removeEventListener(name, listener)
+      nv._eventListeners[name] = null
+    }
+  }
   nv.canvas = null
   nv.attached = null
-  const upload = () => {
-    nv.updateGLVolume().catch((error) => console.error('Upload after GUI change failed:', error))
+  const upload = async () => {
+    try {
+      await nv.updateGLVolume()
+      if (nv.drawingVolume) {
+        nv.refreshDrawing()
+      }
+    } catch (error) {
+      console.error('Upload after GUI change failed:', error)
+    }
   }
   nv.addEventListener('viewAttached', upload, { once: true })
 }

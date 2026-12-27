@@ -24,10 +24,22 @@ export function instanceCommands(nv: ExtendedNiivue): ViewerCommands {
         const source = 'url' in file ? file.url : new File([file.data], file.name)
         if (isNvdFile(file.name)) {
           await nv.loadDocument(source)
-        } else if (add || i > 0) {
-          await nv.addImage(source)
-        } else {
-          await nv.loadImage(source)
+          continue
+        }
+        const before = new Set<unknown>([...nv.volumes, ...nv.meshes, ...nv.signals])
+        const isAdded = (item: unknown) => !before.has(item)
+        const isReplacing = !add && i === 0
+        await (isReplacing ? nv.loadImage(source) : nv.addImage(source))
+        // NiiVue only logs a mesh it cannot read.
+        if (![...nv.volumes, ...nv.meshes, ...nv.signals].some(isAdded)) {
+          throw new Error(`${file.name} could not be read`)
+        }
+        // It replaces volumes by volumes and meshes by meshes only.
+        if (isReplacing && !nv.volumes.some(isAdded)) {
+          await nv.removeAllVolumes()
+        }
+        if (isReplacing && !nv.meshes.some(isAdded)) {
+          await nv.removeAllMeshes()
         }
       }
     },
@@ -87,8 +99,15 @@ export function onInstanceEvent<E extends ViewerEvent>(
       : event === 'documentChanged'
         ? EDIT_EVENTS
         : []
-  const listener = (e: Event) =>
+  let sliceType = nv.sliceType
+  const listener = (e: Event) => {
+    // NiiVue reports the view also when it is set to what it was.
+    if (e.type === 'sliceTypeChange' && nv.sliceType === sliceType) {
+      return
+    }
+    sliceType = nv.sliceType
     notify(event === 'locationChanged' ? (e as CustomEvent).detail.string : undefined)
+  }
   names.forEach((name) => nv.addEventListener(name, listener))
   return {
     dispose: () => names.forEach((name) => nv.removeEventListener(name, listener)),

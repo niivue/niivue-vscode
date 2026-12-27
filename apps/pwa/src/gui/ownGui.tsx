@@ -51,7 +51,14 @@ export function createOwnGui(
       const { active } = scenes
       const activeViewer = scenes.viewers[active]
       const viewers = scenes.viewers.filter((nv) => {
-        nv.isLoaded ||= nv.volumes.length > 0 || nv.meshes.length > 0
+        nv.isLoaded = nv.volumes.length > 0 || nv.meshes.length > 0 || nv.signals.length > 0
+        if (nv.isLoaded) {
+          nv.loadError = ''
+        }
+        // The app handles the hotkeys itself; a document may have turned NiiVue's on.
+        nv.isKeyboardShortcutEnabled = false
+        nv.isViewModeHotKeyEnabled = false
+        nv.isFrameHotKeyEnabled = false
         // Kept too: an instance whose image is still to be loaded.
         return nv.isLoaded || nv.body || nv.documentData || nv.loadError
       })
@@ -76,9 +83,9 @@ export function createOwnGui(
             const body =
               'url' in file ? { uri: file.url, data: '' } : { uri: file.name, data: file.data }
             const target = nvArray.value[activeIndex()]
-            if (add && target) {
-              const type = target.volumes.length > 0 ? 'overlay' : 'addMeshOverlay'
-              await handleMessage({ type, body: { ...body, index: activeIndex() } }, appProps)
+            if (add && target?.isLoaded) {
+              const overlay = { ...body, index: activeIndex() }
+              await handleMessage({ type: 'overlay', body: overlay }, appProps)
             } else {
               await openMessage('addImage', body)
             }

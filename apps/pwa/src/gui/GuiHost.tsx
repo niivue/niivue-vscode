@@ -10,7 +10,7 @@ import {
 } from '@niivue/react'
 import { useSignal } from '@preact/signals'
 import type { ComponentType } from 'preact'
-import { useEffect, useRef } from 'preact/hooks'
+import { useEffect, useMemo, useRef } from 'preact/hooks'
 import { createOwnGui } from './ownGui'
 
 interface GuiEntry {
@@ -57,9 +57,10 @@ export function GuiHost({
   const inputRef = useRef<HTMLInputElement | null>(null)
   const guiRef = useRef<MountedGui<ExtendedNiivue> | null>(null)
   const subscriptionsRef = useRef<Disposable[]>([])
+  const ownGui = useMemo(() => createOwnGui(appProps, Page), [])
   const guisRef = useRef<GuiEntry[] | null>(null)
   const guis = (guisRef.current ??= [
-    { id: 'niivue', label: 'Own GUI', load: async () => createOwnGui(appProps, Page) },
+    { id: 'niivue', label: 'Own GUI', load: async () => ownGui },
     {
       id: 'freebrowse',
       label: 'FreeBrowse GUI',
@@ -107,6 +108,7 @@ export function GuiHost({
     const scenes = await old.unmount()
     await mount(next, scenes)
     await guiRef.current!.setSettings(settings)
+    isRadiological.value = settings.radiological
     shown.value = index
   }
 
@@ -124,6 +126,8 @@ export function GuiHost({
         files.map(async (file) => ({ name: file.name, data: await file.arrayBuffer() })),
       ),
     )
+    // A scene brings its own settings.
+    isRadiological.value = (await guiRef.current!.getSettings()).radiological
   }
 
   const setRadiological = async (radiological: boolean) => {

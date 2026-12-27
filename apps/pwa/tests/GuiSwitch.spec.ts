@@ -11,7 +11,7 @@ test.skip(process.env.VITE_GUI_SWITCH !== 'true', 'needs a build with VITE_GUI_S
 
 function scene(page: Page) {
   return page.evaluate(() =>
-    (window as any).appProps.nvArray.value.map((nv: any) => ({
+    ((window as any).scenes ?? (window as any).appProps.nvArray.value).map((nv: any) => ({
       isOnPage: !!nv.canvas?.isConnected && !!nv.view,
       colormap: nv.volumes[0]?.colormap,
       calMax: nv.volumes[0]?.calMax,
@@ -35,6 +35,11 @@ test('the scene survives the change to FreeBrowse and back', async ({ page }) =>
     (window as any).appProps.nvArray.value[0].setVolume(0, { colormap: 'Hot', calMax: 2 }),
   )
   const before = await scene(page)
+  // The app's list is empty while the other GUI has the scenes.
+  await page.evaluate(() => {
+    const w = window as any
+    w.scenes = [...w.appProps.nvArray.value]
+  })
 
   await page.getByTestId('gui-switch').click()
   await expect(page.getByTestId('gui-freebrowse').locator('canvas')).toHaveCount(1)
@@ -45,6 +50,12 @@ test('the scene survives the change to FreeBrowse and back', async ({ page }) =>
   await page.getByTestId('gui-switch').click()
   await expect(page.getByTestId('image-drop').locator('canvas')).toHaveCount(2)
   await expect.poll(async () => (await scene(page)).every((nv: any) => nv.isOnPage)).toBe(true)
+  expect(
+    await page.evaluate(() => {
+      const w = window as any
+      return w.scenes.every((nv: any, i: number) => nv === w.appProps.nvArray.value[i])
+    }),
+  ).toBe(true)
   const [first, second] = await scene(page)
   expect(first).toMatchObject({ colormap: 'Hot', calMax: 2, sliceType: 1 })
   expect(second).toMatchObject({ ...before[1], sliceType: 1 })
@@ -72,6 +83,8 @@ for (const gui of ['niivue', 'freebrowse']) {
 
     await files.setInputFiles({ name: 'scene.nvd', mimeType: '', buffer: saved })
     await expect(page.getByTestId('gui-host-status')).toContainText('(modified)')
+
+    await expect(page.getByTestId('gui-switch')).toBeEnabled()
 
     await files.setInputFiles({
       name: 'broken.nii.gz',
