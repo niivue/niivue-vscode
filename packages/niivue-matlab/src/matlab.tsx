@@ -417,7 +417,9 @@ async function dispatch(msg: CallMessage) {
   }
 }
 
+const reportStartup = window.setup
 window.setup = (htmlComponent: MatlabHTMLComponent) => {
+  reportStartup?.(htmlComponent)
   hostRef = htmlComponent
   htmlComponent.addEventListener('nvcall', (event: MatlabEvent) => {
     void dispatch(event.Data as CallMessage)

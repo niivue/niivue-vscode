@@ -38,7 +38,7 @@ classdef tViewer < matlab.unittest.TestCase
             catch err
                 tc.assumeFail(sprintf( ...
                     'This session cannot host the viewer (%s). Run niivue.diagnose.', ...
-                    err.identifier));
+                    err.message));
             end
             tc.addTeardown(@() delete(tc.Viewer));
         end

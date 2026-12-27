@@ -23,6 +23,8 @@ classdef Bridge < handle
         Pending             % containers.Map: id -> result struct
         Listeners = {}      % {name, function_handle}
         Cleanup
+        Browser = "none, the page did not load"
+        PageErrors = strings(1, 0)      % reported by the page while it starts
     end
 
     properties
@@ -130,7 +132,8 @@ classdef Bridge < handle
                     ['The NiiVue page did not start within %g s. This usually ' ...
                      'means the viewer bundle is missing or the embedded browser ' ...
                      'could not create a WebGL context. Run niivue.diagnose for ' ...
-                     'details.'], obj.StartupTimeout);
+                     'details.\nBrowser: %s\nPage errors: %s'], obj.StartupTimeout, ...
+                    obj.Browser, strjoin(obj.PageErrors, "; "));
             end
         end
 
@@ -140,9 +143,18 @@ classdef Bridge < handle
                 case 'nvresult'
                     obj.Pending(d.id) = d;
                 case 'nvevent'
-                    if strcmp(d.name, 'ready')
-                        obj.Ready = true;
-                        return
+                    switch d.name
+                        case 'ready'
+                            obj.Ready = true;
+                            return
+                        case 'page'
+                            obj.Browser = string(d.payload);
+                            return
+                        case 'pageError'
+                            if ~obj.Ready
+                                obj.PageErrors(end+1) = string(d.payload);
+                            end
+                            return
                     end
                     listeners = obj.Listeners;    % a listener may delete this object
                     for k = 1:numel(listeners)
