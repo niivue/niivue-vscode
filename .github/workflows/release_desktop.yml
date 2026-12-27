@@ -157,6 +157,9 @@ jobs:
   release:
     needs: build
     runs-on: ubuntu-latest
+    # A second run waits, and then finds the release published.
+    concurrency:
+      group: release-desktop-${{ inputs.version || 'stable' }}
     permissions:
       contents: write
 
@@ -200,6 +203,28 @@ jobs:
             mv "$file" "release/${name// /.}"
           done
           node apps/desktop-tauri/scripts/release-files.mjs release "$VERSION"
+
+      # The release step overwrites files. Installed apps update from a published
+      # stable release, so it never changes. An unfinished one is still a draft
+      # and can be completed from the commit of its tag.
+      - name: Refuse to change a published release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: '@niivue/tauri@${{ steps.release.outputs.version }}'
+          PRERELEASE: ${{ steps.release.outputs.prerelease }}
+        run: |
+          tagged=$(git ls-remote origin "refs/tags/$TAG" "refs/tags/$TAG^{}" | tail -n 1 | cut -f 1)
+          if [ -n "$tagged" ] && [ "$tagged" != "$(git rev-parse HEAD)" ]; then
+            echo "::error::$TAG exists at $tagged, which is not the commit of this run."
+            exit 1
+          fi
+          published=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select(.draft == false) | .tag_name')
+          if [ "$PRERELEASE" = false ] && grep -qxF "$TAG" <<< "$published"; then
+            echo "::error::$TAG is already published."
+            exit 1
+          fi
 
       # Desktop is the only app released on GitHub, so its latest stable is the
       # repository's latest release.
