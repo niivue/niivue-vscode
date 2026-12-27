@@ -369,11 +369,56 @@ classdef tViewer < matlab.unittest.TestCase
             tc.verifyGreaterThan(numel(unique(img(:))), 1, 'the capture must not be blank');
         end
 
+        function opensAnImageAfterOneThatFailed(tc)
+            p = [tempname '.nii'];
+            fid = fopen(p, 'w'); fwrite(fid, uint8(1:50)); fclose(fid);
+            tc.addTeardown(@() delete(p));
+            tc.verifyWarning(@() tc.Viewer.openTiles(p), 'niivue:someImagesFailed');
+            tc.Viewer.addVolume(tc.Fixture);
+            tc.verifyEqual(tc.Viewer.numVolumes(), 1);
+            [~, info] = tc.Viewer.snapshot();
+            tc.verifyEqual(info.panels, 1);
+        end
 
-        function usingAClosedViewerSaysSo(tc)
+        function compareLeavesNoWindowBehindOnError(tc)
+            before = numel(findall(groot, 'Type', 'figure'));
+            tc.verifyError(@() niivue.compare("no-such-file.nii"), 'niivue:fileNotFound');
+            tc.verifyError(@() niivue.compare(tc.Fixture, Layout="sideways"), 'niivue:badLayout');
+            tc.verifyEqual(numel(findall(groot, 'Type', 'figure')), before);
+        end
+
+        function embeddedViewerFillsItsParentAndLeavesItOnDelete(tc)
+            f = uifigure(Position=[100 100 700 500]);
+            tc.addTeardown(@() delete(f));
+            p = uipanel(f, Position=[0 0 600 400], BorderType="none");
+            v = niivue.Viewer(p);
+            v.addVolume(tc.Fixture);
+            html = findall(p, 'Type', 'uihtml');
+            settle(1);
+            tc.verifyEqual(html.Position(3:4), [600 400], 'AbsTol', 5);
+            delete(v);
+            tc.verifyTrue(isvalid(p));
+            tc.verifyEmpty(p.Children);
+        end
+
+        function closingTheWindowRemovesTheSessionFolder(tc)
+            pages = @() numel(dir(fullfile(tempdir, '*_niivue')));
+            before = pages();
             v = niivue.Viewer(Name="doomed");
+            tc.verifyEqual(pages(), before + 1);
             delete(v.Figure);
             tc.verifyError(@() v.numVolumes(), 'niivue:closed');
+            tc.verifyEqual(pages(), before);
+        end
+
+        function closingTheWindowDuringStartupStopsTheWait(tc)
+            old = findall(groot, 'Type', 'figure');
+            killer = timer(StartDelay=0.5, TimerFcn=@(~, ~) delete(setdiff(findall(groot, 'Type', 'figure'), old)));
+            tc.addTeardown(@() delete(killer));
+            start(killer);
+            t = tic;
+            tc.verifyError(@() niivue.Viewer(Name="doomed"), 'niivue:closed');
+            tc.verifyLessThan(toc(t), 30);
         end
     end
 end

@@ -36,7 +36,7 @@ classdef Bridge < handle
     end
 
     methods
-        function obj = Bridge(parent, position)
+        function obj = Bridge(parent)
             obj.Pending = containers.Map('KeyType', 'double', 'ValueType', 'any');
             obj.SessionDir = niivue.internal.stageViewer();
             % Capture the path, not obj: an anonymous function holding obj would
@@ -46,12 +46,17 @@ classdef Bridge < handle
 
             page = fullfile(obj.SessionDir, 'index.html');
             obj.Html = uihtml(parent, 'HTMLSource', page);
-            if nargin > 1 && ~isempty(position)
-                obj.Html.Position = position;
-            end
             obj.Html.HTMLEventReceivedFcn = @(~, e) obj.onEvent(e);
 
             obj.waitForReady();
+            addlistener(obj.Html, 'ObjectBeingDestroyed', @(~, ~) delete(obj));
+        end
+
+        function delete(obj)
+            obj.Listeners = {};
+            if obj.isAlive()
+                delete(obj.Html);
+            end
         end
 
         function addListener(obj, name, fcn)
@@ -70,7 +75,14 @@ classdef Bridge < handle
             sendEventToHTMLSource(obj.Html, 'nvcall', msg);
 
             t = tic;
-            while ~obj.Pending.isKey(id)
+            while true
+                % Closing the window during drawnow deletes this object.
+                if ~isvalid(obj) || ~obj.isAlive()
+                    error('niivue:closed', 'The viewer was closed while it was working.');
+                end
+                if obj.Pending.isKey(id)
+                    break
+                end
                 if toc(t) > obj.Timeout
                     error('niivue:timeout', ...
                         ['The viewer did not answer "%s" within %g s. If the ' ...
@@ -107,6 +119,9 @@ classdef Bridge < handle
         function waitForReady(obj)
             t = tic;
             while ~obj.Ready && toc(t) < obj.StartupTimeout
+                if ~obj.isAlive()
+                    error('niivue:closed', 'The viewer was closed while it was starting.');
+                end
                 drawnow
                 pause(0.001)
             end

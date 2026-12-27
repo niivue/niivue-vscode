@@ -4,8 +4,9 @@ function ref = publish(sessionDir, src, opts)
 %   ref = PUBLISH(sessionDir, filepath) copies an existing file.
 %   ref = PUBLISH(sessionDir, array, VoxelSize=..., Name=...) writes a NIfTI.
 %
-%   Returns a struct with `url` (relative, for the page) and `name` (the real
-%   filename, which is what NiiVue picks its reader from).
+%   Returns a struct with `url` (relative, for the page), `file` (the real
+%   filename, which is what NiiVue picks its reader from) and `name` (the name
+%   to show).
 %
 %   Everything is staged with a .bin extension because MATLAB's static route
 %   serves only an allowlist: .bin and .json return 200, while .nii, .nii.gz
@@ -43,9 +44,6 @@ function ref = publish(sessionDir, src, opts)
         copyfile(srcPath, dst);
     elseif isnumeric(src) || islogical(src)
         name = 'volume.nii';
-        if strlength(opts.Name) > 0
-            name = char(opts.Name);
-        end
         niivue.internal.writeNifti(dst, src, opts.VoxelSize);
     else
         error('niivue:unsupportedInput', ...
@@ -53,8 +51,8 @@ function ref = publish(sessionDir, src, opts)
              'To display an spm_vol struct, pass its .fname.'], class(src));
     end
 
+    ref = struct('url', [stem '.bin'], 'file', name, 'name', name);
     if strlength(opts.Name) > 0
-        name = char(opts.Name);
+        ref.name = char(opts.Name);
     end
-    ref = struct('url', [stem '.bin'], 'name', name);
 end

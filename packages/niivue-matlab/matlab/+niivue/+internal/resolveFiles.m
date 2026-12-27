@@ -14,13 +14,11 @@ function files = resolveFiles(spec)
 
     if isstruct(spec)
         % dir() output: name + folder
-        if ~all(isfield(spec, {'name', 'folder'}))
-            error('niivue:badFileSpec', ...
-                'A struct input must come from dir(), with name and folder fields.');
+        if ~all(isfield(spec, {'name', 'folder', 'isdir'}))
+            error('niivue:badFileSpec', 'A struct input must come from dir().');
         end
-        files = string(fullfile({spec.folder}, {spec.name}));
-        files = files(~[spec.isdir]);
-        return
+        spec = spec(~[spec.isdir]);
+        spec = fullfile({spec.folder}, {spec.name});
     end
 
     spec = string(spec);

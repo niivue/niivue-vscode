@@ -63,8 +63,13 @@ function appRendered() {
   return new Promise((r) => setTimeout(r, 50))
 }
 
+/** The first tile that did not fail to load. */
+function usableTile(props: AppProps) {
+  return props.nvArray.value.find((nv) => !nv.loadError)
+}
+
 function firstTile(props: AppProps): ExtendedNiivue {
-  const nv = props.nvArray.value[0]
+  const nv = usableTile(props)
   if (!nv) {
     throw new Error('No image is open')
   }
@@ -79,12 +84,14 @@ function volumeAt(nv: ExtendedNiivue, index: unknown) {
   return vol
 }
 
-/** The first tile, created if needed, once its GPU pipeline is attached. */
+/** The first usable tile, created if needed, once its GPU pipeline is attached. */
 async function attachedTile(props: AppProps, timeoutMs = 20000): Promise<ExtendedNiivue> {
-  if (props.nvArray.value.length === 0) {
+  let nv = usableTile(props)
+  if (!nv) {
+    props.nvArray.value = []
     initCanvas(props, 1)
+    nv = props.nvArray.value[0]
   }
-  const nv = props.nvArray.value[0]
   nv.isNew = false // keeps files dropped meanwhile out of this tile
   const deadline = Date.now() + timeoutMs
   // NiiVueCanvas sets `attached` when it mounts; loads must wait for the promise.
@@ -210,9 +217,9 @@ function displayOptions(p: Params): VolumeUpdate {
 
 const methods: Record<string, (p: Params, props: AppProps) => Promise<unknown>> = {
   async loadVolume(p, props) {
-    // The real filename, not the .bin MATLAB wrote: NiiVue picks its reader by it.
     const name = String(p.name)
-    const file = new File([await fetchBytes(String(p.url))], name)
+    // The real filename, not the .bin MATLAB wrote: NiiVue picks its reader by it.
+    const file = new File([await fetchBytes(String(p.url))], String(p.file))
     const summary = await loadIntoFirstTile(props, async (nv) => {
       const before = nv.volumes.length
       await nv.addVolume({ url: file, name, ...displayOptions(p) })
@@ -262,7 +269,8 @@ const methods: Record<string, (p: Params, props: AppProps) => Promise<unknown>> 
 
   async loadMesh(p, props) {
     const name = String(p.name)
-    const file = new File([await fetchBytes(String(p.url))], name)
+    // NiiVue takes the mesh reader from this name too.
+    const file = new File([await fetchBytes(String(p.url))], String(p.file))
     return loadIntoFirstTile(props, async (nv) => {
       const before = nv.meshes.length
       await nv.addMesh({ url: file, name })
@@ -322,7 +330,7 @@ const methods: Record<string, (p: Params, props: AppProps) => Promise<unknown>> 
   },
 
   async count(_p, props) {
-    const nv = props.nvArray.value[0]
+    const nv = usableTile(props)
     return { volumes: nv?.volumes.length ?? 0, meshes: nv?.meshes.length ?? 0 }
   },
 
@@ -419,10 +427,11 @@ window.setup = (htmlComponent: MatlabHTMLComponent) => {
 
 function MatlabApp() {
   const [isReady, setIsReady] = useState(false)
-  // uihtml ignores downloads, so the menu offers nothing that saves a file.
+  // uihtml ignores downloads, and the reset entry (`home`) reloads the page,
+  // which cuts it off from MATLAB.
   const appProps = useAppState({
     ...defaultSettings,
-    menuItems: { ...defaultSettings.menuItems!, saveScene: false, screenshot: false },
+    menuItems: { ...defaultSettings.menuItems!, home: false, saveScene: false, screenshot: false },
   })
 
   // One-time wiring. listenToMessages adds a window 'message' listener with no
@@ -443,7 +452,7 @@ function MatlabApp() {
     if (!locationValue) {
       return
     }
-    const nv = appProps.nvArray.value[0]
+    const nv = usableTile(appProps)
     if (!nv) {
       return
     }

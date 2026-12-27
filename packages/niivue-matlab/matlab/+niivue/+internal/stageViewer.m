@@ -21,15 +21,8 @@ function sweepStaleSessions()
 %   always run - MATLAB exiting under -batch, or a hard stop, leaves the folder
 %   behind. Sweeping on the way in is the reliable half of the pair.
 %
-%   Only folders older than an hour are touched, and failure is ignored: a
-%   folder belonging to a live viewer in another MATLAB still has its page open,
-%   so the delete fails and it is correctly left alone.
-
-    persistent swept
-    if ~isempty(swept)
-        return      % once per session is enough
-    end
-    swept = true;
+%   Only folders older than a week are touched, since a younger one may belong
+%   to a viewer that is still open.
 
     try
         entries = dir(fullfile(tempdir, '*_niivue'));
@@ -37,7 +30,7 @@ function sweepStaleSessions()
         return
     end
 
-    cutoff = now - 1/24; %#ok<TNOW1>  datenum hours; matches dir().datenum
+    cutoff = now - 7; %#ok<TNOW1>  days; matches dir().datenum
     for k = 1:numel(entries)
         e = entries(k);
         if ~e.isdir || e.datenum > cutoff

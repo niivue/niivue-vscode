@@ -20,9 +20,15 @@ function v = compare(files, opts)
         opts.Name (1,1) string = "NiiVue - compare"
     end
 
+    files = niivue.internal.resolveFiles(files);
     v = niivue.Viewer(Name=opts.Name);
-    v.openTiles(files);
-    v.Layout = opts.Layout;
+    try
+        v.openTiles(files);
+        v.Layout = opts.Layout;
+    catch err
+        delete(v);
+        rethrow(err);
+    end
     if nargout == 0
         clear v
     end

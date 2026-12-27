@@ -84,6 +84,21 @@ classdef tData < matlab.unittest.TestCase
             tc.verifyEqual(ref.name, 'brain.nii.gz', ...
                 'the real filename must survive: NiiVue picks its reader from it');
             tc.verifyTrue(isfile(fullfile(tc.TempDir, ref.url)));
+
+            ref = niivue.internal.publish(tc.TempDir, src, Name="Subject 1");
+            tc.verifyEqual(ref.name, 'Subject 1');
+            tc.verifyEqual(ref.file, 'brain.nii.gz');
+        end
+
+        function qformAndSformAgreeOnTheOrigin(tc)
+            p = fullfile(tc.TempDir, 'v.nii');
+            niivue.internal.writeNifti(p, single(zeros(3, 5, 7)), [2 2 2]);
+            fid = fopen(p, 'r', 'l');
+            tc.addTeardown(@() fclose(fid));
+            fseek(fid, 268, 'bof');
+            tc.verifyEqual(fread(fid, 3, 'single')', [-2 -4 -6]);
+            srow = fread(fid, [4 3], 'single');
+            tc.verifyEqual(srow(4, :), [-2 -4 -6]);
         end
 
         function publishWritesArraysAsNifti(tc)
@@ -111,17 +126,16 @@ classdef tData < matlab.unittest.TestCase
             old = fullfile(tempdir, ['zz' char(randi([97 122], 1, 8)) '_niivue']);
             mkdir(old);
             tc.addTeardown(@() rmdirIfPresent(old));
-            % Backdate it past the one-hour cutoff.
-            java.io.File(old).setLastModified(int64((now - 2/24 - 719529) * 86400 * 1000)); %#ok<TNOW1>
+            java.io.File(old).setLastModified(java.lang.System.currentTimeMillis() - 8*86400*1000);
 
             recent = fullfile(tempdir, ['zz' char(randi([97 122], 1, 8)) '_niivue']);
             mkdir(recent);
             tc.addTeardown(@() rmdirIfPresent(recent));
 
-            % stageViewer sweeps once per session; call the sweep through it.
             d = niivue.internal.stageViewer();
             tc.addTeardown(@() rmdirIfPresent(d));
 
+            tc.verifyFalse(isfolder(old), 'an old session folder must go');
             tc.verifyTrue(isfolder(recent), 'a fresh session folder must survive');
         end
 
@@ -156,6 +170,8 @@ classdef tData < matlab.unittest.TestCase
                 'niivue:noMatch');
             tc.verifyError(@() niivue.internal.resolveFiles("definitely-not-here.nii"), ...
                 'niivue:fileNotFound');
+            tc.verifyError(@() niivue.internal.resolveFiles(dir(fullfile(tc.TempDir, 'nope*'))), ...
+                'niivue:noFiles');
         end
 
         function viewerPageResolves(tc)

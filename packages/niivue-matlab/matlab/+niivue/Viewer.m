@@ -2,7 +2,7 @@ classdef Viewer < handle
     %NIIVUE.VIEWER Interactive 3-D medical image viewer in a MATLAB figure.
     %
     %   v = niivue.Viewer() opens an empty viewer.
-    %   v = niivue.Viewer(parent) embeds it in an existing uifigure or panel.
+    %   v = niivue.Viewer(parent) fills an existing uifigure, panel or grid cell.
     %
     %   Coordinates are world millimetres throughout, matching the image
     %   header. Volume indices are 1-based, matching MATLAB.
@@ -31,7 +31,7 @@ classdef Viewer < handle
 
     properties (Access = private)
         Bridge
-        OwnsFigure = false
+        Root    % what this viewer created: its figure, a grid or nothing
     end
 
     events
@@ -53,18 +53,20 @@ classdef Viewer < handle
 
             if isempty(parent)
                 obj.Figure = uifigure(Name=opts.Name, Position=opts.Position);
-                obj.Figure.AutoResizeChildren = 'off';
-                obj.OwnsFigure = true;
-                container = obj.Figure;
-                pos = [0 0 opts.Position(3) opts.Position(4)];
-                obj.Figure.SizeChangedFcn = @(~, ~) obj.fitToFigure();
+                obj.Root = obj.Figure;
+                parent = obj.Figure;
             else
-                container = parent;
                 obj.Figure = ancestor(parent, 'figure');
-                pos = [];
+            end
+            % A grid keeps the page as large as its parent.
+            if ~isa(parent, 'matlab.ui.container.GridLayout')
+                parent = uigridlayout(parent, [1 1], Padding=[0 0 0 0]);
+                if isempty(obj.Root)
+                    obj.Root = parent;
+                end
             end
 
-            obj.Bridge = niivue.internal.Bridge(container, pos);
+            obj.Bridge = niivue.internal.Bridge(parent);
             obj.Bridge.addListener('crosshairMoved', @(p) obj.onCrosshair(p));
             obj.Bridge.addListener('volumeLoaded',  @(p) obj.onVolumeLoaded(p));
         end
@@ -93,7 +95,8 @@ classdef Viewer < handle
             ref = niivue.internal.publish(obj.Bridge.SessionDir, src, ...
                 Name=opts.Name, VoxelSize=opts.VoxelSize);
 
-            params = struct('url', ref.url, 'name', ref.name, 'opacity', opts.Opacity);
+            params = struct('url', ref.url, 'file', ref.file, 'name', ref.name, ...
+                'opacity', opts.Opacity);
             if strlength(opts.Colormap) > 0
                 params.colormap = char(opts.Colormap);
             end
@@ -152,7 +155,8 @@ classdef Viewer < handle
             end
             obj.assertAlive();
             ref = niivue.internal.publish(obj.Bridge.SessionDir, src, Name=opts.Name);
-            info = obj.Bridge.call('loadMesh', struct('url', ref.url, 'name', ref.name));
+            info = obj.Bridge.call('loadMesh', struct( ...
+                'url', ref.url, 'file', ref.file, 'name', ref.name));
         end
 
         function setVolume(obj, index, opts)
@@ -325,8 +329,11 @@ classdef Viewer < handle
         end
 
         function delete(obj)
-            if obj.OwnsFigure && ~isempty(obj.Figure) && isvalid(obj.Figure)
-                delete(obj.Figure);
+            if ~isempty(obj.Bridge) && isvalid(obj.Bridge)
+                delete(obj.Bridge);
+            end
+            if ~isempty(obj.Root) && isvalid(obj.Root)
+                delete(obj.Root);
             end
         end
     end
@@ -339,16 +346,9 @@ classdef Viewer < handle
         end
 
         function assertAlive(obj)
-            if isempty(obj.Bridge) || ~obj.Bridge.isAlive()
+            if isempty(obj.Bridge) || ~isvalid(obj.Bridge)
                 error('niivue:closed', ...
                     'This viewer has been closed. Create a new one with niivue.Viewer.');
-            end
-        end
-
-        function fitToFigure(obj)
-            if obj.Bridge.isAlive() && isvalid(obj.Figure)
-                p = obj.Figure.Position;
-                obj.Bridge.Html.Position = [0 0 p(3) p(4)];
             end
         end
 

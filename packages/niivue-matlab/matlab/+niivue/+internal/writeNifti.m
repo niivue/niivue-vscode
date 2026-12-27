@@ -61,13 +61,13 @@ function writeNifti(path, data, voxelSize)
     fwrite(fid, zeros(1, 80), 'uint8');        % descrip
     fwrite(fid, zeros(1, 24), 'uint8');        % aux_file
 
+    % Scaled identity, origin at the volume centre so the crosshair opens
+    % somewhere sensible rather than at a corner.
+    origin = -voxelSize(:)' .* (sz(1:3) - 1) / 2;
     fwrite(fid, 1, 'int16');                   % qform_code
     fwrite(fid, 1, 'int16');                   % sform_code
     fwrite(fid, [0 0 0], 'single');            % quatern_b, c, d
-    fwrite(fid, [0 0 0], 'single');            % qoffset_x, y, z
-    % srow: scaled identity, origin at the volume centre so the crosshair opens
-    % somewhere sensible rather than at a corner.
-    origin = -voxelSize(:)' .* (sz(1:3) - 1) / 2;
+    fwrite(fid, origin, 'single');             % qoffset_x, y, z
     fwrite(fid, [voxelSize(1) 0 0 origin(1)], 'single');
     fwrite(fid, [0 voxelSize(2) 0 origin(2)], 'single');
     fwrite(fid, [0 0 voxelSize(3) origin(3)], 'single');
