@@ -58,14 +58,16 @@ pnpm dev:vscode
 ### MCP Server (experimental)
 
 With `niivue.mcp.enabled` on (user settings only, off by default), the extension host serves
-`http://127.0.0.1:4243/mcp`, so an AI agent can open workspace files, change the view, read voxels
+`http://127.0.0.1:<port>/mcp`, so an AI agent can open workspace files, change the view, read voxels
 and take screenshots. *NiiVue: Copy MCP Connection Command* gives the command that connects one.
 
-- `src/mcp.ts` follows the setting and keeps the token; `src/mcpServer.ts` holds the server and
-  tools. `packages/niivue-react/src/agent.ts` answers in the webview.
+- `src/mcp.ts` follows the setting and keeps each workspace's token and port. `src/mcpServer.ts`
+  holds the server and tools; it is a bundle of its own, loaded only while the setting is on. `packages/niivue-react/src/agent.ts` answers in the webview.
 - The bridge and most tools come from `@niivue/nv-mcp`, whose version must be the one that names the
   installed `@niivue/niivue` as its peer dependency. Its own server needs Bun and is not used.
 - The webview opens no connection: requests travel as `agent` messages between it and the extension.
+- `pnpm run build && pnpm run test:e2e` (in `apps/vscode`) drives it in a real VS Code with a temporary
+  profile. It uses the clipboard and restores its text. Set `VSCODE_PATH` to use an installed VS Code.
 
 ## Debugging Tips
 

@@ -305,6 +305,13 @@ jobs:
           if-no-files-found: ignore
           retention-days: 1
 
+      # The webview bundle is not among the restored artifacts.
+      - name: Build the extension
+        run: pnpm --filter=niivue build
+
+      - name: Run the agent interface in VS Code
+        run: xvfb-run -a pnpm --filter=niivue test:e2e
+
   test-streamlit:
     needs: [changes, build]
     if: needs.changes.outputs.streamlit == 'true'

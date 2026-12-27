@@ -1,7 +1,12 @@
 import * as vscode from 'vscode'
+import { NiiVueEditorProvider } from './editorProvider'
 import type { RunningMcpServer } from './mcpServer'
 
 const TOKEN_KEY = 'niivue.mcp.token'
+const PORT_KEY = 'niivue.mcp.port'
+/** Below the ports that systems hand out for outgoing connections. */
+const PORTS = { first: 20_000, count: 12_000 }
+const PORT_TRIES = 10
 
 /** Runs the MCP server while `niivue.mcp.enabled` is on. */
 export function registerMcp(context: vscode.ExtensionContext): void {
@@ -17,31 +22,15 @@ export function registerMcp(context: vscode.ExtensionContext): void {
     if (!isEnabled()) {
       return
     }
-    const port = vscode.workspace.getConfiguration('niivue.mcp').get<number>('port', 4243)
     try {
-      // Loaded on demand: it needs Node, which the browser version (vscode.dev) lacks.
-      const { startMcpServer } = await import('./mcpServer')
-      const token = await connectionToken(context)
-      // It may have been turned off meanwhile.
+      server = await start(context, isEnabled)
       if (!isEnabled()) {
-        return
-      }
-      server = await startMcpServer({
-        port,
-        token,
-        version: context.extension.packageJSON.version,
-        isWanted: isEnabled,
-      })
-      if (!isEnabled()) {
-        server.dispose()
+        server?.dispose()
         server = undefined
       }
     } catch (error) {
-      const inUse = (error as { code?: unknown }).code === 'EADDRINUSE'
       vscode.window.showWarningMessage(
-        inUse
-          ? `NiiVue: port ${port} is in use, so agents cannot reach this window. Another VS Code window may already serve them.`
-          : `NiiVue: the MCP server did not start: ${error instanceof Error ? error.message : String(error)}`,
+        `NiiVue: the MCP server did not start: ${error instanceof Error ? error.message : String(error)}`,
       )
     }
   }
@@ -75,6 +64,53 @@ export function registerMcp(context: vscode.ExtensionContext): void {
     },
   )
   applyInTurn()
+}
+
+/**
+ * Starts the server on the workspace's own port, so that an agent finds it again
+ * and two windows do not compete. Takes another port only if that one is taken.
+ */
+async function start(
+  context: vscode.ExtensionContext,
+  isWanted: () => boolean,
+): Promise<RunningMcpServer | undefined> {
+  // Loaded on demand: it is large, and needs Node, which the browser version (vscode.dev) lacks.
+  const { startMcpServer } = await import('./mcpServer')
+  const token = await connectionToken(context)
+  const known = context.workspaceState.get<number>(PORT_KEY)
+  let port = known ?? randomPort()
+  for (let tries = 1; isWanted(); tries++) {
+    try {
+      const server = await startMcpServer({
+        editor: NiiVueEditorProvider,
+        port,
+        token,
+        version: context.extension.packageJSON.version,
+        isWanted,
+      })
+      if (port !== known) {
+        await context.workspaceState.update(PORT_KEY, port)
+        if (known !== undefined) {
+          vscode.window.showWarningMessage(
+            `NiiVue: port ${known} was taken, so the MCP server moved to ${port}. Connect your agent again with "NiiVue: Copy MCP Connection Command".`,
+          )
+        }
+      }
+      return server
+    } catch (error) {
+      // Windows reports a port it has reserved as EACCES.
+      const isTaken = ['EADDRINUSE', 'EACCES'].includes((error as { code?: string }).code ?? '')
+      if (!isTaken || tries === PORT_TRIES) {
+        throw error
+      }
+      port = randomPort()
+    }
+  }
+  return undefined
+}
+
+function randomPort(): number {
+  return PORTS.first + Math.floor(Math.random() * PORTS.count)
 }
 
 /**

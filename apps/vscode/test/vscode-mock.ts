@@ -123,6 +123,10 @@ export const commands = {
   })),
 }
 
+export const env = {
+  clipboard: { writeText: vi.fn<(text: string) => Promise<void>>() },
+}
+
 export const ViewColumn = { One: 1 }
 
 /** FileType: vscode.FileType bitmask used by readDirectory results. */
@@ -196,6 +200,7 @@ export function __resetMock() {
   workspace.getConfiguration.mockReset()
   commands.executeCommand.mockReset()
   commands.registerCommand.mockClear()
+  env.clipboard.writeText.mockReset()
   window.registerCustomEditorProvider.mockReset()
   window.createWebviewPanel.mockReset()
   window.showOpenDialog.mockReset()

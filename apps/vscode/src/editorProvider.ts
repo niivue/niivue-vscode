@@ -753,6 +753,13 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
     return vscode.Uri.joinPath(parentDir, basename)
   }
 
+  /** The voxel file an MHD or NHDR file names, null if it has none the viewer would load. */
+  static async pairedDataFile(uri: vscode.Uri): Promise<vscode.Uri | null> {
+    const header = new TextDecoder().decode(await NiiVueEditorProvider.readBytes(uri))
+    const ref = NiiVueEditorProvider.getMhdPairedRawRef(header)
+    return ref ? NiiVueEditorProvider.resolveMhdPairedRawUri(uri, ref) : null
+  }
+
   private static isWebUri(uri: vscode.Uri): boolean {
     return uri.scheme === 'http' || uri.scheme === 'https'
   }
