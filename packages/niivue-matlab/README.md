@@ -28,13 +28,14 @@ and put in an App Designer app, and everything in it is scriptable from the comm
 
 | | |
 |---|---|
-| MATLAB | **R2023a or newer** |
+| MATLAB | **R2023b or newer** |
 | Platform | Windows, macOS or Linux, with a graphical session |
 | Toolboxes | none |
 
-R2023a is the floor because the viewer talks to MATLAB over `sendEventToHTMLSource`. Earlier
-releases offer only a single shared property, which silently drops commands sent back to back.
-Tested on Windows with R2024b and R2026a; macOS and Linux have not been tried yet.
+R2023b is the oldest release the tests pass on. In R2023a, MATLAB's `uihtml` component did not load
+any page on the test machine, not even a one-line one. Releases before that lack
+`sendEventToHTMLSource`, which the viewer uses to talk to MATLAB.
+Tested on Windows with R2023b, R2024a, R2024b and R2026a; macOS and Linux have not been tried yet.
 
 Not sure whether your session can run it? Ask:
 
@@ -264,7 +265,7 @@ most likely over remote desktop, in a VM, or on a headless server with no GPU.
 
 **"This viewer has been closed."** The figure was closed; make a new `niivue.Viewer`.
 
-**Commands seem to do nothing on an old MATLAB.** Releases before R2023a are not supported, and the
+**Commands seem to do nothing on an old MATLAB.** Releases before R2023b are not supported, and the
 package refuses to start on them rather than failing quietly. Check with `niivue.diagnose`.
 
 ## Tests

@@ -12,8 +12,8 @@ classdef tViewer < matlab.unittest.TestCase
 
     methods (TestClassSetup)
         function openSharedViewer(tc)
-            tc.assumeFalse(isMATLABReleaseOlderThan("R2023a"), ...
-                'Needs R2023a for sendEventToHTMLSource.');
+            tc.assumeFalse(isMATLABReleaseOlderThan("R2023b"), ...
+                'Needs R2023b.');
             tc.assumeTrue(usejava('jvm'), 'Needs a graphical session.');
             try
                 niivue.internal.viewerPage();

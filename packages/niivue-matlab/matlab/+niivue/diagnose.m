@@ -8,7 +8,7 @@ function report = diagnose()
 
     report = struct();
     report.Release = string(matlabRelease.Release);
-    report.Supported = ~isMATLABReleaseOlderThan("R2023a");
+    report.Supported = ~isMATLABReleaseOlderThan("R2023b");
     report.HasDisplay = usejava('desktop') || usejava('jvm');
 
     try
@@ -24,7 +24,7 @@ function report = diagnose()
     if nargout == 0
         fprintf('\nNiiVue for MATLAB - diagnostics\n');
         fprintf('  MATLAB release        : %s\n', report.Release);
-        fprintf('  Meets R2023a minimum  : %s\n', tf(report.Supported));
+        fprintf('  Meets R2023b minimum  : %s\n', tf(report.Supported));
         fprintf('  Graphical session     : %s\n', tf(report.HasDisplay));
         fprintf('  Viewer bundle present : %s\n', tf(report.BundleFound));
         if report.BundleFound

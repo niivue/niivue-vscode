@@ -35,15 +35,14 @@ function out = build_toolbox(outFile)
     copyfile(bundle, fullfile(toolboxDir, 'dist', 'index.html'));
 
     % ToolboxOptions builds the packaging definition in code, so there is no
-    % .prj to keep in sync with the folder layout. R2023a+, which matches the
-    % package's own minimum.
+    % .prj to keep in sync with the folder layout. Needs R2023a+.
     opts = matlab.addons.toolbox.ToolboxOptions(toolboxDir, 'niivue-matlab-0001');
     opts.ToolboxName = "NiiVue for MATLAB";
     opts.ToolboxVersion = readVersion(pkgRoot);
     opts.Description = "GPU-accelerated viewer for NIfTI, DICOM, meshes and tractography.";
     opts.Summary = "Interactive 3-D medical image viewer inside a MATLAB figure.";
     opts.AuthorName = "NiiVue contributors";
-    opts.MinimumMatlabRelease = "R2023a";
+    opts.MinimumMatlabRelease = "R2023b";
     opts.OutputFile = fullfile(outFile);    % native separators; others are refused
 
     matlab.addons.toolbox.packageToolbox(opts);
