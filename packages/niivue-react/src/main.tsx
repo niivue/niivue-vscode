@@ -11,6 +11,9 @@ import '@fontsource/jetbrains-mono/400.css'
 import { readyStateManager } from './readyState'
 import { defaultSettings } from './settings'
 
+/** False in the other hosts' bundles, which leave the agent's code out. */
+declare const __VSCODE_WEBVIEW__: boolean
+
 // Message queue for messages received before App is ready
 let messageQueue: any[] = []
 let appProps: any = null
@@ -51,9 +54,9 @@ function processQueuedMessages() {
 
 // Handle app-specific messages (imported from events.ts logic)
 function handleAppMessage(message: any, appProps: any) {
-  if (message.type === 'agent') {
-    handleAgentMessage(message.body, appProps, (text) =>
-      window.vscode?.postMessage({ type: 'agent', body: text }),
+  if (__VSCODE_WEBVIEW__ && message.type === 'agent') {
+    handleAgentMessage(message.body, appProps, (body) =>
+      window.vscode?.postMessage({ type: 'agent', body }),
     ).catch((error) => console.error('Agent message failed:', error))
     return
   }

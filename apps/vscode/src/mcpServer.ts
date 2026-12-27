@@ -7,7 +7,7 @@ import {
   registerCoreTools,
   toolContext,
 } from '@niivue/nv-mcp/server'
-import { createHash, timingSafeEqual } from 'crypto'
+import { createHash, randomUUID, timingSafeEqual } from 'crypto'
 import { type IncomingMessage, type ServerResponse, createServer } from 'http'
 import type { AddressInfo } from 'net'
 import { isAbsolute } from 'path'
@@ -21,13 +21,7 @@ const OPEN_TIMEOUT_MS = 30_000
 const CALL_TIMEOUT_MS = 60_000
 
 /** The tools taken from nv-mcp. Its loaders are left out: they fetch any address. */
-const CORE_TOOLS = new Set([
-  'list_tabs',
-  'where_am_i',
-  'set_view',
-  'screenshot',
-  'describe_volume',
-])
+const CORE_TOOLS = new Set(['where_am_i', 'set_view', 'screenshot', 'describe_volume'])
 
 const INSTRUCTIONS =
   'NiiVue is a viewer for medical images in VS Code. Each open viewer is a tab. A call goes to ' +
@@ -39,6 +33,8 @@ export interface McpServerOptions {
   /** A client must send it as `Authorization: Bearer <token>`. */
   token: string
   version: string
+  /** Asked once the port is open; the viewers are left alone if it was turned off meanwhile. */
+  isWanted: () => boolean
 }
 
 export interface RunningMcpServer extends vscode.Disposable {
@@ -56,17 +52,16 @@ export async function startMcpServer(options: McpServerOptions): Promise<Running
       res.end()
     })
   })
-  try {
-    await new Promise<void>((resolve, reject) => {
-      http.once('error', reject)
-      http.listen(options.port, HOST, resolve)
-    })
-  } catch (error) {
-    viewers.dispose()
-    throw error
+  await new Promise<void>((resolve, reject) => {
+    http.once('error', reject)
+    http.listen(options.port, HOST, resolve)
+  })
+  if (options.isWanted()) {
+    viewers.connectAll()
   }
+  const { address, port } = http.address() as AddressInfo
   return {
-    url: `http://${HOST}:${(http.address() as AddressInfo).port}/mcp`,
+    url: `http://${address}:${port}/mcp`,
     dispose: () => {
       viewers.dispose()
       http.close()
@@ -165,6 +160,19 @@ function buildServer(viewers: Viewers, version: string): McpServer {
   registerCoreTools(coreOnly as unknown as McpServer, context)
 
   server.registerTool(
+    'list_tabs',
+    {
+      title: 'List the open viewers',
+      description: 'The open viewers, each with its id, its file and whether calls go to it now.',
+      annotations: { readOnlyHint: true },
+    },
+    () => {
+      const tabs = viewers.bridge.list().map(({ id, title, bound }) => ({ id, file: title, bound }))
+      return context.reply({ tabs })
+    },
+  )
+
+  server.registerTool(
     'open_file',
     {
       title: 'Open a file',
@@ -227,15 +235,44 @@ export async function workspaceFile(path: string): Promise<vscode.Uri> {
     if (stat && (stat.type & vscode.FileType.File) !== 0) {
       const name = uri.path.split('/').pop() ?? ''
       if (
-        NiiVueEditorProvider.hasKnownExtension(name.toLowerCase()) ||
-        NiiVueEditorProvider.isDicomCandidateName(name)
+        // A scene document can link files anywhere.
+        !/\.nvd(\.json)?$/i.test(name) &&
+        (NiiVueEditorProvider.hasKnownExtension(name.toLowerCase()) ||
+          NiiVueEditorProvider.isDicomCandidateName(name))
       ) {
+        await refuseLinksOut(uri, folders)
         return uri
       }
       throw new Error(`${path} is not a format the viewer opens.`)
     }
   }
   throw new Error(`${path} is not a file in the workspace.`)
+}
+
+/**
+ * The formats that bring other files of their folder, a DICOM series and a
+ * detached header, are refused next to a linked file outside the workspace.
+ */
+async function refuseLinksOut(uri: vscode.Uri, folders: vscode.Uri[]): Promise<void> {
+  const name = uri.path.split('/').pop() ?? ''
+  if (!/\.(mhd|nhdr)$/i.test(name) && !NiiVueEditorProvider.isDicomCandidateName(name)) {
+    return
+  }
+  const isSeries = NiiVueEditorProvider.isDicomCandidateName(name)
+  const folder = vscode.Uri.joinPath(uri, '..')
+  const isRoot = folders.some((root) => vscode.Uri.joinPath(root, '.').path === folder.path)
+  if (!isRoot && !(await NiiVueEditorProvider.isInsideRoots(folder, folders))) {
+    throw new Error(`The folder of ${name} is outside the workspace.`)
+  }
+  for (const [sibling, type] of await vscode.workspace.fs.readDirectory(folder)) {
+    if (
+      type === (vscode.FileType.File | vscode.FileType.SymbolicLink) &&
+      (!isSeries || NiiVueEditorProvider.isDicomCandidateName(sibling)) &&
+      !(await NiiVueEditorProvider.isInsideRoots(vscode.Uri.joinPath(folder, sibling), folders))
+    ) {
+      throw new Error(`The folder of ${name} has a link that leads out of the workspace.`)
+    }
+  }
 }
 
 /**
@@ -256,11 +293,14 @@ class Viewers {
     noTabHint: 'Open a file with open_file.',
   })
   private readonly connections = new Map<vscode.WebviewPanel, Connection>()
+  /** Ids of the viewers the person has used, the last one last. */
+  private used: string[] = []
   private readonly waiting = new Set<() => void>()
-  private readonly subscription: vscode.Disposable
+  private subscription: vscode.Disposable | undefined
   private nextId = 1
+  private isDisposed = false
 
-  constructor() {
+  connectAll(): void {
     this.subscription = NiiVueEditorProvider.onPanelReady((panel) => this.connect(panel))
     for (const panel of NiiVueEditorProvider.readyPanels.keys()) {
       this.connect(panel)
@@ -269,11 +309,13 @@ class Viewers {
 
   /** Shows the file and returns the id of its tab, once the viewer there answers. */
   async open(uri: vscode.Uri): Promise<string> {
+    this.refuseIfDisposed()
     await vscode.commands.executeCommand('vscode.openWith', uri, 'niiVue.default', {
       preview: false,
     })
     const deadline = Date.now() + OPEN_TIMEOUT_MS
     for (;;) {
+      this.refuseIfDisposed()
       const id = this.idOf(uri)
       if (id) {
         return id
@@ -295,9 +337,17 @@ class Viewers {
   }
 
   dispose(): void {
-    this.subscription.dispose()
+    this.isDisposed = true
+    this.subscription?.dispose()
+    this.waiting.forEach((wake) => wake())
     for (const panel of [...this.connections.keys()]) {
       this.disconnect(panel)
+    }
+  }
+
+  private refuseIfDisposed(): void {
+    if (this.isDisposed) {
+      throw new Error('The MCP server was turned off.')
     }
   }
 
@@ -305,7 +355,9 @@ class Viewers {
     const connected = this.bridge.list().map((tab) => tab.id)
     for (const [panel, { id }] of this.connections) {
       const opened = NiiVueEditorProvider.readyPanels.get(panel)
-      if (opened?.toString() === uri.toString() && connected.includes(id)) {
+      // A compare panel is listed under its first file only.
+      const isEditor = panel.viewType === 'niiVue.default'
+      if (isEditor && opened && isSameFile(opened, uri) && connected.includes(id)) {
         return id
       }
     }
@@ -316,19 +368,29 @@ class Viewers {
     // A reloaded viewer keeps its id, so the agent is told that its scene started over.
     const id = this.connections.get(panel)?.id ?? `viewer-${this.nextId++}`
     this.disconnect(panel)
-    const post = (body: unknown) => void panel.webview.postMessage({ type: 'agent', body })
+    // Tells a late answer to an earlier server, which numbered its requests alike, apart.
+    const connection = randomUUID()
+    const post = (body: object) =>
+      void panel.webview.postMessage({ type: 'agent', body: { ...body, connection } })
     const socket: AppSocket = { send: (text) => post({ text }) }
     const subscriptions = [
       panel.webview.onDidReceiveMessage((message) => {
-        if (message.type !== 'agent' || typeof message.body !== 'string') {
+        if (message.type !== 'agent' || message.body?.connection !== connection) {
           return
         }
-        this.bridge.receive(socket, message.body)
+        this.bridge.receive(socket, String(message.body.text))
         this.follow(panel, id)
         this.waiting.forEach((wake) => wake())
       }),
       panel.onDidChangeViewState(() => this.follow(panel, id)),
-      panel.onDidDispose(() => this.disconnect(panel)),
+      panel.onDidDispose(() => {
+        const wasUsed = this.bridge.list().some((tab) => tab.id === id && tab.bound)
+        this.disconnect(panel)
+        this.used = this.used.filter((other) => other !== id)
+        if (wasUsed) {
+          this.fallBack()
+        }
+      }),
     ]
     this.connections.set(panel, { id, socket, subscriptions })
     const uri = NiiVueEditorProvider.readyPanels.get(panel)
@@ -340,6 +402,16 @@ class Viewers {
   private follow(panel: vscode.WebviewPanel, id: string): void {
     if (panel.active && this.bridge.list().some((tab) => tab.id === id)) {
       this.bridge.use(id)
+      this.used = [...this.used.filter((other) => other !== id), id]
+    }
+  }
+
+  /** Once the viewer used last is closed, calls go to the one used before it. */
+  private fallBack(): void {
+    const open = this.bridge.list().map((tab) => tab.id)
+    const next = [...open, ...this.used.filter((id) => open.includes(id))].pop()
+    if (next) {
+      this.bridge.use(next)
     }
   }
 
@@ -351,6 +423,13 @@ class Viewers {
       this.bridge.detach(connection.socket)
     }
   }
+}
+
+function isSameFile(a: vscode.Uri, b: vscode.Uri): boolean {
+  const [first, second] = [a.toString(), b.toString()]
+  return process.platform === 'win32'
+    ? first.toLowerCase() === second.toLowerCase()
+    : first === second
 }
 
 interface Connection {

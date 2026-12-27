@@ -8,25 +8,33 @@ export function registerMcp(context: vscode.ExtensionContext): void {
   let server: RunningMcpServer | undefined
   let isDisposed = false
   let lastChange: Promise<void> = Promise.resolve()
+  const isEnabled = () =>
+    !isDisposed && vscode.workspace.getConfiguration('niivue.mcp').get<boolean>('enabled', false)
 
   const apply = async () => {
     server?.dispose()
     server = undefined
-    const config = vscode.workspace.getConfiguration('niivue.mcp')
-    if (isDisposed || !config.get<boolean>('enabled', false)) {
+    if (!isEnabled()) {
       return
     }
-    const port = config.get<number>('port', 4243)
+    const port = vscode.workspace.getConfiguration('niivue.mcp').get<number>('port', 4243)
     try {
       // Loaded on demand: it needs Node, which the browser version (vscode.dev) lacks.
       const { startMcpServer } = await import('./mcpServer')
+      const token = await connectionToken(context)
+      // It may have been turned off meanwhile.
+      if (!isEnabled()) {
+        return
+      }
       server = await startMcpServer({
         port,
-        token: await connectionToken(context),
+        token,
         version: context.extension.packageJSON.version,
+        isWanted: isEnabled,
       })
-      if (isDisposed) {
+      if (!isEnabled()) {
         server.dispose()
+        server = undefined
       }
     } catch (error) {
       const inUse = (error as { code?: unknown }).code === 'EADDRINUSE'
@@ -44,10 +52,6 @@ export function registerMcp(context: vscode.ExtensionContext): void {
       if (e.affectsConfiguration('niivue.mcp')) {
         applyInTurn()
       }
-    }),
-    vscode.commands.registerCommand('niivue.mcpConnection', async () => {
-      await lastChange
-      return server && { url: server.url, token: await connectionToken(context) }
     }),
     vscode.commands.registerCommand('niivue.copyMcpCommand', async () => {
       await lastChange
@@ -73,14 +77,19 @@ export function registerMcp(context: vscode.ExtensionContext): void {
   applyInTurn()
 }
 
-/** The secret a client must present, made once and kept in VS Code's secret storage. */
+/**
+ * The secret a client must present, kept in VS Code's secret storage. Each
+ * workspace has its own, so a client never reaches the images of another one
+ * whose window has taken over the port.
+ */
 async function connectionToken(context: vscode.ExtensionContext): Promise<string> {
-  const stored = await context.secrets.get(TOKEN_KEY)
+  const key = `${TOKEN_KEY}:${context.storageUri?.toString() ?? ''}`
+  const stored = await context.secrets.get(key)
   if (stored) {
     return stored
   }
   const bytes = globalThis.crypto.getRandomValues(new Uint8Array(32))
   const token = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
-  await context.secrets.store(TOKEN_KEY, token)
+  await context.secrets.store(key, token)
   return token
 }

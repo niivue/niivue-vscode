@@ -7,6 +7,7 @@ import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NiiVueEditorProvider } from '../src/editorProvider'
 import { registerMcp } from '../src/mcp'
+import * as mcpServer from '../src/mcpServer'
 import { startMcpServer, workspaceFile, type RunningMcpServer } from '../src/mcpServer'
 import { __resetMock, commands, EventEmitter, Uri, workspace } from './vscode-mock'
 
@@ -15,7 +16,11 @@ const INITIALIZE = JSON.stringify({
   jsonrpc: '2.0',
   id: 1,
   method: 'initialize',
-  params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } },
+  params: {
+    protocolVersion: '2025-06-18',
+    capabilities: {},
+    clientInfo: { name: 't', version: '1' },
+  },
 })
 
 let server: RunningMcpServer | undefined
@@ -30,7 +35,7 @@ afterEach(() => {
 })
 
 async function start() {
-  server = await startMcpServer({ port: 0, token: TOKEN, version: '1.0.0' })
+  server = await startMcpServer({ port: 0, token: TOKEN, version: '1.0.0', isWanted: () => true })
   return server.url
 }
 
@@ -68,12 +73,13 @@ async function connect(url: string) {
 }
 
 /** A panel whose viewer answers every request with its method and parameters. */
-function openPanel(uri: Uri, active = true) {
+function openPanel(uri: Uri, { active = true, viewType = 'niiVue.default' } = {}) {
   const fromViewer = new EventEmitter<unknown>()
   const viewState = new EventEmitter<unknown>()
   const disposed = new EventEmitter<void>()
   const panel = {
     active,
+    viewType,
     title: 'panel',
     onDidChangeViewState: viewState.event,
     onDidDispose: disposed.event,
@@ -85,7 +91,8 @@ function openPanel(uri: Uri, active = true) {
         const answer = message.hello
           ? { hello: { ...message.hello, state: { volume: null, crosshair: null, plane: null } } }
           : { id: message.id, result: { method: message.method, params: message.params } }
-        fromViewer.fire({ type: 'agent', body: JSON.stringify(answer) })
+        const reply = { connection: body.connection, text: JSON.stringify(answer) }
+        fromViewer.fire({ type: 'agent', body: reply })
       }),
     },
   }
@@ -93,7 +100,7 @@ function openPanel(uri: Uri, active = true) {
     NiiVueEditorProvider.readyPanels.set(panel as any, uri as any)
     ;(NiiVueEditorProvider as any).panelReady.fire(panel)
   }
-  return { panel, ready, viewState, disposed }
+  return { panel, ready, viewState, disposed, fromViewer }
 }
 
 const textOf = (result: any): string => result.content.map((c: any) => c.text).join('\n')
@@ -121,9 +128,19 @@ describe('who may connect', () => {
 
   it('fails on a port in use instead of taking another', async () => {
     const port = Number(new URL(await start()).port)
-    await expect(startMcpServer({ port, token: TOKEN, version: '1.0.0' })).rejects.toMatchObject({
-      code: 'EADDRINUSE',
-    })
+    const options = { port, token: TOKEN, version: '1.0.0', isWanted: () => true }
+    await expect(startMcpServer(options)).rejects.toMatchObject({ code: 'EADDRINUSE' })
+    server?.dispose()
+    const viewer = openPanel(Uri.file('/ws/a.nii'))
+    viewer.ready()
+    expect(viewer.panel.webview.postMessage).not.toHaveBeenCalled()
+  })
+
+  it('leaves the viewers alone when it was turned off while starting', async () => {
+    const viewer = openPanel(Uri.file('/ws/a.nii'))
+    viewer.ready()
+    server = await startMcpServer({ port: 0, token: TOKEN, version: '1', isWanted: () => false })
+    expect(viewer.panel.webview.postMessage).not.toHaveBeenCalled()
   })
 
   it('listens on loopback only', async () => {
@@ -155,7 +172,9 @@ describe('tools', () => {
     const read = () => client.callTool({ name: 'read_voxel', arguments: { vox: [1, 2, 3] } })
     expect(textOf(await read())).toContain('"vox"')
     const sent = (viewer: typeof a) =>
-      viewer.panel.webview.postMessage.mock.calls.filter(([m]) => m.body.text?.includes('read_voxel'))
+      viewer.panel.webview.postMessage.mock.calls.filter(([m]) =>
+        m.body.text?.includes('read_voxel'),
+      )
     expect([sent(a).length, sent(b).length]).toEqual([0, 1])
     a.viewState.fire(undefined)
     await read()
@@ -172,6 +191,63 @@ describe('tools', () => {
     const result = await client.callTool({ name: 'open_file', arguments: { path: 'sub/a.nii' } })
     expect(textOf(result)).toContain('wait_until_loaded')
     expect(String(commands.executeCommand.mock.calls[0][1])).toBe('memfs:/ws/sub/a.nii')
+  })
+
+  it('does not take a compare panel for the viewer of its first file', async () => {
+    workspace.workspaceFolders = [{ uri: new Uri('memfs', '', '/ws') }]
+    workspace.fs.stat.mockResolvedValue({ size: 1, type: 1 } as any)
+    openPanel(new Uri('memfs', '', '/ws/a.nii'), { viewType: 'niivue.compare' }).ready()
+    commands.executeCommand.mockImplementation(async (_command, uri) => {
+      openPanel(uri as Uri).ready()
+    })
+    const client = await connect(await start())
+    const result = await client.callTool({ name: 'open_file', arguments: { path: 'a.nii' } })
+    expect(textOf(result)).toContain('viewer-2')
+  })
+
+  it('goes back to the viewer used before once the last one is closed', async () => {
+    const [a, b, c, d] = 'abcd'.split('').map((name) => openPanel(Uri.file(`/ws/${name}.nii`)))
+    const client = await connect(await start())
+    for (const viewer of [a, b, c, d]) viewer.ready()
+    for (const viewer of [b, a, d]) viewer.viewState.fire(undefined)
+    const target = async () => {
+      const result = await client.callTool({ name: 'where_am_i', arguments: {} })
+      return /viewer-\d/.exec(textOf(result))?.[0]
+    }
+    c.disposed.fire()
+    expect(await target()).toBe('viewer-4')
+    d.disposed.fire()
+    expect(await target()).toBe('viewer-1')
+  })
+
+  it('ignores a late answer to an earlier server', async () => {
+    const viewer = openPanel(Uri.file('/ws/a.nii'))
+    viewer.ready()
+    const client = await connect(await start())
+    const postMessage = viewer.panel.webview.postMessage
+    const answer = postMessage.getMockImplementation()!
+    postMessage.mockImplementation((message) => {
+      const { id } = JSON.parse(message.body.text)
+      const text = JSON.stringify({ id, result: { stale: true } })
+      viewer.fromViewer.fire({ type: 'agent', body: { connection: 'earlier', text } })
+      answer(message)
+    })
+    const result = await client.callTool({ name: 'where_am_i', arguments: {} })
+    expect(textOf(result)).not.toContain('stale')
+  })
+
+  it('opens nothing once it is turned off', async () => {
+    workspace.workspaceFolders = [{ uri: new Uri('memfs', '', '/ws') }]
+    workspace.fs.stat.mockImplementation(async () => {
+      server?.dispose()
+      return { size: 1, type: 1 } as any
+    })
+    const client = await connect(await start())
+    await client
+      .callTool({ name: 'open_file', arguments: { path: 'a.nii' } })
+      .catch(() => undefined)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(commands.executeCommand).not.toHaveBeenCalled()
   })
 
   it('says so when no viewer is open', async () => {
@@ -196,10 +272,13 @@ describe('workspaceFile', () => {
   })
   afterEach(() => rm(root, { recursive: true, force: true }))
 
-  it.skipIf(process.platform === 'win32')('finds a file by relative and absolute path', async () => {
-    expect((await workspaceFile('in.nii')).path).toBe(join(root, 'ws/in.nii'))
-    expect((await workspaceFile(join(root, 'ws/in.nii'))).path).toBe(join(root, 'ws/in.nii'))
-  })
+  it.skipIf(process.platform === 'win32')(
+    'finds a file by relative and absolute path',
+    async () => {
+      expect((await workspaceFile('in.nii')).path).toBe(join(root, 'ws/in.nii'))
+      expect((await workspaceFile(join(root, 'ws/in.nii'))).path).toBe(join(root, 'ws/in.nii'))
+    },
+  )
 
   it.each(['../out.nii', '../ws-other/near.nii', '//server/share/a.nii'])(
     'refuses %s without touching it',
@@ -231,10 +310,27 @@ describe('workspaceFile', () => {
     },
   )
 
-  it('refuses a workspace file that is no image', async () => {
-    workspace.workspaceFolders = [{ uri: new Uri('memfs', '', '/ws') }]
-    await expect(workspaceFile('.env')).rejects.toThrow('is not a format the viewer opens')
-  })
+  it.each(['.env', 'scene.nvd', 'scene.nvd.json'])(
+    'refuses %s, which is no image or can link files elsewhere',
+    async (path) => {
+      workspace.workspaceFolders = [{ uri: new Uri('memfs', '', '/ws') }]
+      await expect(workspaceFile(path)).rejects.toThrow('is not a format the viewer opens')
+    },
+  )
+
+  it.each(['slice.dcm', 'scan.mhd', 'scan.nhdr'])(
+    'refuses %s next to a link that leads out, which it could bring along',
+    async (path) => {
+      workspace.workspaceFolders = [{ uri: new Uri('memfs', '', '/ws') }]
+      workspace.fs.readDirectory.mockResolvedValue([['other', 1 | 64]])
+      const inside = vi.spyOn(NiiVueEditorProvider, 'isInsideRoots')
+      inside.mockImplementation(async (uri) => !uri.path.endsWith('/other'))
+      await expect(workspaceFile(path)).rejects.toThrow('leads out of the workspace')
+      workspace.fs.readDirectory.mockResolvedValue([['other', 2 | 64]])
+      expect((await workspaceFile(path)).path).toBe(`/ws/${path}`)
+      inside.mockRestore()
+    },
+  )
 
   it('refuses everything without a workspace', async () => {
     workspace.workspaceFolders = undefined
@@ -243,15 +339,46 @@ describe('workspaceFile', () => {
 })
 
 describe('registerMcp', () => {
+  function register(isEnabled: () => boolean, readToken = vi.fn(async () => TOKEN)) {
+    workspace.getConfiguration.mockImplementation(() => ({
+      get: (key: string, fallback: unknown) => (key === 'enabled' ? isEnabled() : fallback),
+    }))
+    const start = vi.spyOn(mcpServer, 'startMcpServer').mockResolvedValue({ url: '', dispose() {} })
+    registerMcp({
+      subscriptions: [],
+      secrets: { get: readToken },
+      extension: { packageJSON: { version: '1.0.0' } },
+    } as any)
+    return { start, readToken }
+  }
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
+  afterEach(() => vi.restoreAllMocks())
+
   it('starts nothing and makes no token while the setting is off', async () => {
-    const readToken = vi.fn()
-    workspace.getConfiguration.mockReturnValue({ get: (_key: string, fallback: unknown) => fallback })
-    const subscriptions: { dispose(): void }[] = []
-    registerMcp({ subscriptions, secrets: { get: readToken } } as any)
-    const connection = commands.registerCommand.mock.calls.find(
-      ([name]) => name === 'niivue.mcpConnection',
-    )?.[1] as () => Promise<unknown>
-    expect(await connection()).toBeUndefined()
+    const { start, readToken } = register(() => false)
+    await settle()
+    expect(start).not.toHaveBeenCalled()
     expect(readToken).not.toHaveBeenCalled()
+  })
+
+  it('starts the server while it is on', async () => {
+    const { start } = register(() => true)
+    await settle()
+    expect(start).toHaveBeenCalledWith(
+      expect.objectContaining({ port: 4243, token: TOKEN, version: '1.0.0' }),
+    )
+  })
+
+  it('does not start when it is turned off while the token is read', async () => {
+    let enabled = true
+    const { start } = register(
+      () => enabled,
+      vi.fn(async () => {
+        enabled = false
+        return TOKEN
+      }),
+    )
+    await settle()
+    expect(start).not.toHaveBeenCalled()
   })
 })
