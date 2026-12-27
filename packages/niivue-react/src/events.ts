@@ -617,6 +617,7 @@ function growNvArrayBy(nvArray: Signal<NiiVue[]>, n: number) {
       // crosshair on the left button; windowing stays on the right button via
       // NiiVue's default secondaryDragMode.
       primaryDragMode: DRAG_MODE.crosshair,
+      crosshairWidth: 1,
       isDragDropEnabled: false, // handled by app (Volume component)
       // A tile is only created for an image that is on its way; errors cover it.
       placeholderText: 'Loading…',

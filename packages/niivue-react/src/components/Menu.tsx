@@ -1,7 +1,7 @@
 import '../styles/tokens.css'
 import './Menu.css'
 import { niivueLogo } from '../assets/niivue-logo'
-import { DRAG_MODE, SLICE_TYPE } from '@niivue/niivue'
+import { DRAG_MODE, SHOW_RENDER, SLICE_TYPE } from '@niivue/niivue'
 import type { SceneDocument } from '@niivue/viewer-protocol'
 import { Signal, computed, useSignal } from '@preact/signals'
 import { useMemo } from 'preact/hooks'
@@ -18,6 +18,7 @@ import {
 } from '../events'
 import { useImmediateSignalEffect } from '../hooks/useImmediateSignalEffect'
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts'
+import { showCrosshair } from '../sceneSettings'
 import { captureScreenshot } from '../screenshot'
 import { getImageMetadata, imageBaseName, setVoxelSizeAndOrigin } from '../utility'
 import { AboutDialog } from './AboutDialog'
@@ -207,6 +208,10 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
     nvArraySelected.value.forEach((nv) => {
       // v1: "Multiplanar + Render" shows the planes without the 4D graph.
       nv.isGraphVisible = false
+      // A scene document can hide the render tile.
+      if (nv.showRender === SHOW_RENDER.NEVER) {
+        nv.showRender = SHOW_RENDER.AUTO
+      }
       nv.drawScene()
     })
     nvArray.value = [...nvArray.value] // resize the canvases for the graph
@@ -965,8 +970,11 @@ function ensureValidSelection(
   }
 }
 
+// A document that is loading brings its own settings, which the app takes over.
+const withoutLoadingDocument = (nvs: ExtendedNiivue[]) => nvs.filter((nv) => !nv.documentData)
+
 function applyInterpolation(nvArray: Signal<ExtendedNiivue[]>, interpolation: Signal<boolean>) {
-  nvArray.value.forEach((nv: ExtendedNiivue) => {
+  withoutLoadingDocument(nvArray.value).forEach((nv: ExtendedNiivue) => {
     // v1: setter methods became accessor properties.
     if (nv.volumeIsNearestInterpolation != !interpolation.value) {
       nv.volumeIsNearestInterpolation = !interpolation.value
@@ -976,10 +984,10 @@ function applyInterpolation(nvArray: Signal<ExtendedNiivue[]>, interpolation: Si
 }
 
 function applyCrosshairWidth(nvArray: Signal<ExtendedNiivue[]>, crosshair: Signal<boolean>) {
-  nvArray.value.forEach((nv: ExtendedNiivue) => {
-    if (nv.crosshairWidth != Number(crosshair.value)) {
+  withoutLoadingDocument(nvArray.value).forEach((nv: ExtendedNiivue) => {
+    if (nv.crosshairWidth > 0 !== crosshair.value) {
       try {
-        nv.crosshairWidth = Number(crosshair.value)
+        showCrosshair(nv, crosshair.value)
       } catch (e) {
         // ignore
       }
@@ -992,7 +1000,7 @@ function applyRadiologicalConvention(
   nvArray: Signal<ExtendedNiivue[]>,
   radiologicalConvention: Signal<boolean>,
 ) {
-  nvArray.value.forEach((nv: ExtendedNiivue) => {
+  withoutLoadingDocument(nvArray.value).forEach((nv: ExtendedNiivue) => {
     if (nv.isRadiological != radiologicalConvention.value) {
       nv.isRadiological = radiologicalConvention.value
       nv.drawScene()
@@ -1001,7 +1009,7 @@ function applyRadiologicalConvention(
 }
 
 function applyColorbar(nvArray: Signal<ExtendedNiivue[]>, colorbar: Signal<boolean>) {
-  nvArray.value.forEach((nv: ExtendedNiivue) => {
+  withoutLoadingDocument(nvArray.value).forEach((nv: ExtendedNiivue) => {
     if (nv.isColorbarVisible != colorbar.value) {
       nv.isColorbarVisible = colorbar.value
       nv.drawScene()

@@ -9,6 +9,7 @@ import { ExtendedNiivue, notifyImageLoaded, syncMrsiSignals } from '../events'
 import { onFrameShown } from '../frameRange'
 import { isNiftiName, NIFTI_PEEK_BYTES, niftiTooLargeWarning } from '../nifti'
 import { convertNpy, convertNpz, isNpyName } from '../npy'
+import { adoptSceneSettings, showCrosshair } from '../sceneSettings'
 import { NiiVueSettings } from '../settings'
 import {
   graphmlToConnectome,
@@ -125,6 +126,7 @@ export const NiiVueCanvas = ({
         nv.isKeyboardShortcutEnabled = false
         nv.isViewModeHotKeyEnabled = false
         nv.isFrameHotKeyEnabled = false
+        adoptSceneSettings(nv, { sliceType, settings })
         nv.isLoaded = true
         nv.isLoading = false
         nv.documentData = null
@@ -157,13 +159,14 @@ export const NiiVueCanvas = ({
   }, [height, width]) // avoids black images
 
   useEffect(() => {
-    if (!nv.canvas) {
+    // A document that is loading brings its own settings.
+    if (!nv.canvas || nv.documentData) {
       return
     }
     // Apply settings reactively
     nv.volumeIsNearestInterpolation = !settings.value.interpolation
     try {
-      nv.crosshairWidth = Number(settings.value.showCrosshairs)
+      showCrosshair(nv, settings.value.showCrosshairs)
     } catch (e) {
       console.warn('Failed to set crosshair width', e)
     }
