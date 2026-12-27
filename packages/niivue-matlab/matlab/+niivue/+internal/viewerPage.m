@@ -4,9 +4,12 @@ function p = viewerPage()
 %   Resolved relative to this file so the package works from a plain addpath as
 %   well as from an installed toolbox.
 
-    here = fileparts(mfilename('fullpath'));            % .../matlab/+niivue/+internal
-    pkgRoot = fileparts(fileparts(fileparts(here)));    % package root
-    p = fullfile(pkgRoot, 'dist', 'index.html');
+    here = fileparts(mfilename('fullpath'));     % .../+niivue/+internal
+    root = fileparts(fileparts(here));           % the folder on the path
+    p = fullfile(root, 'dist', 'index.html');    % installed toolbox
+    if ~isfile(p)
+        p = fullfile(fileparts(root), 'dist', 'index.html');    % source checkout
+    end
 
     if ~isfile(p)
         error('niivue:viewerMissing', ...

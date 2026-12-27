@@ -13,8 +13,6 @@ function out = build_toolbox(outFile)
 
     here = fileparts(mfilename('fullpath'));
     pkgRoot = fileparts(here);
-    toolboxDir = fullfile(pkgRoot, 'matlab');
-
     bundle = fullfile(pkgRoot, 'dist', 'index.html');
     if ~isfile(bundle)
         error('niivue:bundleMissing', ...
@@ -27,6 +25,15 @@ function out = build_toolbox(outFile)
         outFile = fullfile(pkgRoot, 'niivue-matlab.mltbx');
     end
 
+    % Only files inside the toolbox folder install to a usable place, so gather
+    % the package and the bundle in one folder. viewerPage finds dist there.
+    toolboxDir = tempname;
+    cleanup = onCleanup(@() rmdir(toolboxDir, 's'));
+    copyfile(fullfile(pkgRoot, 'matlab', '+niivue'), fullfile(toolboxDir, '+niivue'));
+    copyfile(fullfile(pkgRoot, 'matlab', 'examples'), fullfile(toolboxDir, 'examples'));
+    mkdir(fullfile(toolboxDir, 'dist'));
+    copyfile(bundle, fullfile(toolboxDir, 'dist', 'index.html'));
+
     % ToolboxOptions builds the packaging definition in code, so there is no
     % .prj to keep in sync with the folder layout. R2023a+, which matches the
     % package's own minimum.
@@ -37,10 +44,7 @@ function out = build_toolbox(outFile)
     opts.Summary = "Interactive 3-D medical image viewer inside a MATLAB figure.";
     opts.AuthorName = "NiiVue contributors";
     opts.MinimumMatlabRelease = "R2023a";
-    opts.OutputFile = outFile;
-
-    % The bundle lives outside matlab/, so add it explicitly.
-    opts.ToolboxFiles = [opts.ToolboxFiles; string(bundle)];
+    opts.OutputFile = fullfile(outFile);    % native separators; others are refused
 
     matlab.addons.toolbox.packageToolbox(opts);
     fprintf('Wrote %s\n', outFile);
