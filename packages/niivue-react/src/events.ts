@@ -232,7 +232,8 @@ export function addImageFromURLParams() {
         if (rawValue && rawValue.toUpperCase() !== 'LOCAL') {
           const basename = rawValue.replace(/\\/g, '/').split('/').pop()
           if (basename) {
-            const rawUrl = url.replace(/[^/]+$/, basename)
+            // A file name, not a URL: characters such as # and ? are part of it.
+            const rawUrl = url.replace(/[^/]+$/, () => encodeURIComponent(basename))
             try {
               const resp = await fetch(rawUrl)
               if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
