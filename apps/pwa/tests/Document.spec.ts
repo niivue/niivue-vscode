@@ -172,6 +172,20 @@ test.describe('NVDocument (.nvd) import/export', () => {
       volumeIsNearestInterpolation: false,
     }
     await expect.poll(async () => (await settingsOfTiles())[2]).toEqual(defaults)
+
+    // What a script sets on one instance stays and applies to all tiles.
+    const scripted = { sliceType: 0, isRadiological: true, isColorbarVisible: true }
+    await page.evaluate((scripted) => {
+      Object.assign((window as any).appProps.nvArray.value[1], scripted)
+    }, scripted)
+    await expect
+      .poll(settingsOfTiles)
+      .toEqual([shared, saved, defaults].map((own) => ({
+        ...defaults,
+        showRender: own.showRender,
+        crosshairWidth: own.crosshairWidth,
+        ...scripted,
+      })))
   })
 
   test('a hand-written JSON scene that links its volume by URL loads', async ({ page }) => {

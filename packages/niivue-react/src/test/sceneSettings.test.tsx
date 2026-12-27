@@ -6,7 +6,7 @@ vi.mock('../dicom', () => ({ dicomToNifti: vi.fn() }))
 vi.mock('@niivue/minc-loader', () => ({ mnc2nii: vi.fn() }))
 
 vi.mock('@niivue/niivue', () => {
-  class NiiVueGPU {
+  class NiiVueGPU extends EventTarget {
     canvas: HTMLCanvasElement | null = null
     volumes: unknown[] = []
     meshes: unknown[] = []
@@ -19,13 +19,12 @@ vi.mock('@niivue/niivue', () => {
     isColorbarVisible = false
     volumeIsNearestInterpolation = false
     constructor(options: { crosshairWidth?: number }) {
+      super()
       this.crosshairWidth = options.crosshairWidth ?? 2
     }
     attachToCanvas = vi.fn(async (canvas: HTMLCanvasElement) => {
       this.canvas = canvas
     })
-    addEventListener = vi.fn()
-    removeEventListener = vi.fn()
     // Tests replace it by what their document contains.
     loadDocument = vi.fn(async () => {})
     drawScene = vi.fn()
@@ -137,12 +136,17 @@ describe('a scene document keeps its view and settings', () => {
     })
   })
 
-  it('leaves the shared view on Multiplanar for a render of surfaces alone', async () => {
+  it.each([
+    ['leaves Multiplanar, which shows surfaces alone as a render', 3, 3],
+    ['leaves the render', 4, 4],
+    ['replaces a slice', 0, 4],
+  ])('a render of surfaces alone %s', async (_, before, after) => {
     const app = mountApp()
+    app.sliceType.value = before
     const nv = await openScene(app, { volumes: [], meshes: [{ layers: [] }], sliceType: 4 })
 
     expect(nv.sliceType).toBe(4)
-    expect(app.sliceType.value).toBe(3)
+    expect(app.sliceType.value).toBe(after)
   })
 
   it('is not overwritten by another image that finishes while it loads', async () => {
@@ -177,6 +181,56 @@ describe('a scene document keeps its view and settings', () => {
     await waitFor(() => expect(nv.crosshairWidth).toBe(1))
     press('5') // Multiplanar + Render
     expect(nv.showRender).toBe(2)
+  })
+})
+
+describe('settings set on a loaded instance', () => {
+  afterEach(cleanup)
+
+  it.each([
+    ['sliceType', 0],
+    ['volumeIsNearestInterpolation', true],
+    ['crosshairWidth', 0],
+    ['crosshairWidth', 4],
+    ['isRadiological', true],
+    ['isColorbarVisible', true],
+  ])('%s = %s stays and reaches the other tiles', async (property, value) => {
+    const app = mountApp()
+    const nv = await openScene(app, { crosshairWidth: 1 })
+    const other = await openScene(app, { crosshairWidth: 1 })
+
+    nv[property] = value
+    nv.dispatchEvent(new CustomEvent('change', { detail: { property, value } }))
+    app.nvArray.value = [...app.nvArray.value]
+
+    await waitFor(() => expect(other[property]).toBe(value === 4 ? 1 : value))
+    expect(nv[property]).toBe(value)
+  })
+
+  it('do not undo settings that the host changes together', async () => {
+    const app = mountApp()
+    const nv = await openScene(app, { crosshairWidth: 1 })
+    // As NiiVue does, report every write.
+    for (const property of [
+      'volumeIsNearestInterpolation',
+      'isRadiological',
+      'isColorbarVisible',
+    ]) {
+      let value = nv[property]
+      Object.defineProperty(nv, property, {
+        get: () => value,
+        set: (next) => {
+          value = next
+          nv.dispatchEvent(new CustomEvent('change', { detail: { property, value } }))
+        },
+      })
+    }
+    const changed = { interpolation: false, radiologicalConvention: true, colorbar: true }
+    app.settings.value = { ...app.settings.value, ...changed }
+
+    await waitFor(() => expect(nv.isColorbarVisible).toBe(true))
+    expect(app.settings.value).toMatchObject(changed)
+    expect(nv).toMatchObject({ volumeIsNearestInterpolation: true, isRadiological: true })
   })
 })
 

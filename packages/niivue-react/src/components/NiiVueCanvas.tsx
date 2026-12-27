@@ -1,5 +1,4 @@
 import { mnc2nii } from '@niivue/minc-loader'
-import { SLICE_TYPE } from '@niivue/niivue'
 import { Signal } from '@preact/signals'
 import { useEffect, useRef } from 'preact/hooks'
 import { attachWithBackend } from '../backend'
@@ -9,7 +8,7 @@ import { ExtendedNiivue, notifyImageLoaded, syncMrsiSignals } from '../events'
 import { onFrameShown } from '../frameRange'
 import { isNiftiName, NIFTI_PEEK_BYTES, niftiTooLargeWarning } from '../nifti'
 import { convertNpy, convertNpz, isNpyName } from '../npy'
-import { adoptSceneSettings, showCrosshair } from '../sceneSettings'
+import { adoptSceneSettings, followInstance, showCrosshair, tileSliceType } from '../sceneSettings'
 import { NiiVueSettings } from '../settings'
 import {
   graphmlToConnectome,
@@ -147,12 +146,10 @@ export const NiiVueCanvas = ({
   }, [nv.documentData])
 
   if (nv.isLoaded && (nv.volumes.length > 0 || nv.meshes.length > 0)) {
-    // NiiVue 1.0 also cuts 2D slices through meshes; for a tile of meshes only,
-    // "Multiplanar + Render" shows just the render.
-    const meshesOnly = nv.volumes.length === 0
-    nv.sliceType =
-      meshesOnly && sliceType.value === SLICE_TYPE.MULTIPLANAR ? SLICE_TYPE.RENDER : sliceType.value
+    nv.sliceType = tileSliceType(nv, sliceType.value)
   }
+
+  useEffect(() => followInstance(nv, { sliceType, settings }), [nv])
 
   useEffect(() => {
     nv.drawScene()
