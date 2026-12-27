@@ -1,6 +1,6 @@
 # NiiVue for MATLAB
 
-A fast, GPU-accelerated viewer for NIfTI, DICOM, meshes and tractography — inside a MATLAB figure.
+A fast, GPU-accelerated viewer for NIfTI, DICOM, meshes and tractography, inside a MATLAB figure.
 
 ```matlab
 niivue.show("T1.nii")
@@ -15,12 +15,13 @@ and put in an App Designer app, and everything in it is scriptable from the comm
 
 - **It is fast.** Rendering runs on the GPU, so panning, zooming and scrolling through a large
   volume stay smooth where a `slice`-and-`imagesc` approach does not.
-- **It reads what you already have.** NIfTI (`.nii`, `.nii.gz`), MGH/MGZ, NRRD, MHD, DICOM,
-  GIfTI and FreeSurfer surfaces, TCK/TRK/TRX tracts. No conversion step.
+- **It reads what you already have.** NIfTI (`.nii`, `.nii.gz`), MGH/MGZ, NRRD, MHA, DICOM,
+  GIfTI and FreeSurfer surfaces, TCK/TRK/TRX tracts. No conversion step. DICOM files open in a
+  panel of their own with `niivue.compare`, not as a layer with `addVolume` or `niivue.show`.
 - **It talks back.** Click a voxel and MATLAB hears about it, in world millimetres, with the
   intensity of every loaded layer. That makes it usable as the front end of an analysis, not just a
   picture.
-- **No toolboxes required.** Base MATLAB is enough — including for loading plain workspace arrays,
+- **No toolboxes required.** Base MATLAB is enough, also for loading plain workspace arrays,
   which are written out through a built-in NIfTI writer rather than `niftiwrite`.
 
 ## Requirements
@@ -32,8 +33,8 @@ and put in an App Designer app, and everything in it is scriptable from the comm
 | Toolboxes | none |
 
 R2023a is the floor because the viewer talks to MATLAB over `sendEventToHTMLSource`. Earlier
-releases offer only a single shared property, which silently drops commands sent back to back —
-not a foundation worth building on. Tested on R2024b and R2026a.
+releases offer only a single shared property, which silently drops commands sent back to back.
+Tested on Windows with R2024b and R2026a; macOS and Linux have not been tried yet.
 
 Not sure whether your session can run it? Ask:
 
@@ -49,6 +50,8 @@ Add the `matlab` folder to your path:
 addpath("path/to/niivue-matlab/matlab")
 savepath   % optional, to persist it
 ```
+
+Or build an installable toolbox with `packaging/build_toolbox.m` and open the `.mltbx` file.
 
 Working from a source checkout? Build the viewer bundle once first:
 
@@ -91,7 +94,7 @@ addlistener(v, "CrosshairMoved", @(~, e) fprintf( ...
     "%.1f %.1f %.1f mm\n", e.Millimetres));
 ```
 
-The event carries `Millimetres`, `Voxel` and `Values` (one entry per loaded layer), which is enough
+The event carries `Millimetres`, `Voxel` (0-based, as in the image header) and `Values` (one entry per loaded layer), which is enough
 to drive a plot, extract a time course, or look a label up in an atlas.
 
 ### Show an array straight from the workspace
@@ -122,7 +125,7 @@ mm = VoxelSize .* ([i j k] - 1) - VoxelSize .* (size(Y) - 1) / 2;
 which means `v.intensityAt(mm)` returns exactly that element. The test suite asserts this with a
 single-voxel spike, so an axis permutation or an origin slip cannot pass unnoticed.
 
-An array carries no header, so this is a plain scaled identity — no obliquity and no scanner
+An array carries no header, so this is a plain scaled identity: no obliquity and no scanner
 coordinates. When you have a real header, load the **file**: the geometry then comes from the image
 rather than from an assumption.
 
@@ -142,7 +145,7 @@ niivue.compare(["mean.nii" "T1.nii" "atlas.nii"])
 niivue.show("T1.nii", "spmT_0001.nii")
 ```
 
-Both take whatever shape your script already has — no need to build a list by hand:
+Both take whatever shape your script already has, no need to build a list by hand:
 
 ```matlab
 niivue.compare("derivatives/*_T1w.nii.gz")   % wildcard, expanded and sorted
@@ -155,7 +158,7 @@ niivue.compare(subjects + "/T1.nii")         % string array from a loop
 So a whole cohort is one line:
 
 ```matlab
-subjects = "sub-" + string(1:12, "%02d");
+subjects = compose("sub-%02d", 1:12);
 niivue.compare(subjects + "/anat/T1w.nii.gz")
 ```
 
@@ -163,7 +166,7 @@ niivue.compare(subjects + "/anat/T1w.nii.gz")
 `spm_check_registration` there is no 24-image limit.
 
 Panels are linked by world position, so the crosshair lands on the same anatomy in every image
-regardless of their voxel grids — which is the point of looking at them together.
+regardless of their voxel grids.
 
 ### Put it in an App Designer app
 
@@ -188,7 +191,8 @@ v.snapshot("figure1.png");   % straight to disk
 ```
 
 A tiled comparison captures as the whole grid, not just the first panel;
-`info.panels` tells you how many went in.
+`info.panels` tells you how many went in. The image has twice the on-screen resolution. The
+viewer's own menu has no save entries, because a page inside `uihtml` cannot start a download.
 
 Use this rather than `print` or `exportapp`. Those capture the viewer as a solid black rectangle,
 because the GPU-composited surface is not in MATLAB's capture path. `snapshot` asks the viewer to
@@ -216,7 +220,7 @@ render its own bitmap and sends the pixels back, so the result behaves like any 
 | `CrosshairMoved`, `VolumeLoaded` | Events, for `addlistener` |
 
 Name-value options on `addVolume`: `Colormap`, `Opacity`, `Threshold`, `Name`, `VoxelSize`.
-`Threshold` is `[low high]` — values below `low` are transparent, which is what an overlay wants.
+`Threshold` is `[low high]`: values below `low` are transparent, which is what an overlay wants.
 
 ### Functions
 
@@ -237,7 +241,7 @@ connect it to MATLAB, and they are deliberately different:
   just a setter. Measured round trip: about 13 ms.
 - **Image data** never goes over that channel. MATLAB writes the file next to the page and the
   viewer fetches it from MATLAB's own local server at roughly 70 MB/s. Encoding a volume as base64
-  and pushing it through a property — the obvious alternative — runs at about 1 MB/s, which is
+  and pushing it through a property runs at about 1 MB/s, which is
   minutes for a single fMRI run.
 
 Files are staged with a `.bin` extension because MATLAB's static route serves only an allowlist;
@@ -246,9 +250,9 @@ right reader.
 
 ### First open is slow
 
-Opening the first viewer in a MATLAB session takes roughly ten seconds: a ~2 MB bundle has to load,
-a browser process start and a GPU device come up. Later viewers in the same session are quicker.
-Keep a viewer and reuse it — `clear` then `addVolume` is close to instant — rather than opening a
+Opening the first viewer in a MATLAB session takes several seconds: the bundle has to load, a browser
+process start and a GPU device come up. Later viewers in the same session are quicker.
+Keep a viewer and reuse it (`clear`, then `addVolume`) rather than opening a
 new one per image.
 
 ## Troubleshooting

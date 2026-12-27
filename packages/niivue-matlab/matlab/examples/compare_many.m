@@ -26,7 +26,7 @@ v.Crosshair = [12 0 0];
 % dir() output, straight in:
 %   niivue.compare(dir(fullfile(d, '*.nii')))
 % A string array built in a loop, which is the usual cohort case:
-subjects = "sub-" + string(1:3, "%02d");
+subjects = compose("sub-%02d", 1:3);
 files = fullfile(d, subjects + "_T1w.nii");
 disp(files')
 
