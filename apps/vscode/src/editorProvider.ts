@@ -18,6 +18,13 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
   }
 
   private static readonly viewType = 'niiVue.default'
+
+  /** The panels whose viewer is running, with what each one opened. */
+  static readonly readyPanels = new Map<vscode.WebviewPanel, vscode.Uri>()
+  private static readonly panelReady = new vscode.EventEmitter<vscode.WebviewPanel>()
+  /** Fires again for a panel whose viewer was reloaded, as when its tab moves to another window. */
+  static readonly onPanelReady = NiiVueEditorProvider.panelReady.event
+
   private readonly webviews = new WebviewCollection()
 
   constructor(private readonly _context: vscode.ExtensionContext) {}
@@ -126,8 +133,13 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
 
   /** `sourceUri` is what the panel opened; saved files default to its folder. */
   private static addCommonListeners(panel: vscode.WebviewPanel, sourceUri: vscode.Uri) {
+    panel.onDidDispose(() => NiiVueEditorProvider.readyPanels.delete(panel))
     panel.webview.onDidReceiveMessage(async (e) => {
       switch (e.type) {
+        case 'ready':
+          NiiVueEditorProvider.readyPanels.set(panel, sourceUri)
+          NiiVueEditorProvider.panelReady.fire(panel)
+          return
         case 'addOverlay':
           vscode.window
             .showOpenDialog({
@@ -648,6 +660,11 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
       // The options of a closed panel throw.
       return false
     }
+    return NiiVueEditorProvider.isInsideRoots(uri, roots)
+  }
+
+  /** Inside one of the folders, by its path and after symbolic links are resolved. */
+  static async isInsideRoots(uri: vscode.Uri, roots: readonly vscode.Uri[]): Promise<boolean> {
     if (!roots.some((root) => NiiVueEditorProvider.isInside(uri, root))) {
       return false
     }

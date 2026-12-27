@@ -98,6 +98,7 @@ export const workspace = {
     isWritableFileSystem: vi.fn<(scheme: string) => boolean | undefined>(),
   },
   getConfiguration: vi.fn(),
+  onDidChangeConfiguration: vi.fn(() => ({ dispose: () => {} })),
   /** Like VS Code: relative to the containing workspace folder, else the path. */
   asRelativePath: (uri: Uri) => {
     const folder = workspace.workspaceFolders?.find((f) => uri.path.startsWith(`${f.uri.path}/`))
@@ -113,6 +114,13 @@ export const window = {
   showInformationMessage: vi.fn(),
   showWarningMessage: vi.fn(),
   showErrorMessage: vi.fn(),
+}
+
+export const commands = {
+  executeCommand: vi.fn<(command: string, ...args: unknown[]) => Promise<unknown>>(),
+  registerCommand: vi.fn((_command: string, _callback: (...args: never[]) => unknown) => ({
+    dispose: () => {},
+  })),
 }
 
 export const ViewColumn = { One: 1 }
@@ -186,6 +194,8 @@ export function __resetMock() {
   workspace.fs.writeFile.mockReset()
   workspace.fs.isWritableFileSystem.mockReset()
   workspace.getConfiguration.mockReset()
+  commands.executeCommand.mockReset()
+  commands.registerCommand.mockClear()
   window.registerCustomEditorProvider.mockReset()
   window.createWebviewPanel.mockReset()
   window.showOpenDialog.mockReset()

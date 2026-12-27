@@ -66,7 +66,10 @@
     "coverage": "pnpm run test:coverage"
   },
   "dependencies": {
-    "@niivue/react": "workspace:*"
+    "@modelcontextprotocol/sdk": "^1.30.0",
+    "@niivue/nv-mcp": "1.0.0-rc.337",
+    "@niivue/react": "workspace:*",
+    "zod": "^4.6.5"
   },
   "devDependencies": {
     "@types/vscode": "1.70.0",
@@ -167,6 +170,11 @@
       {
         "command": "niivue.crosshairInferior",
         "title": "NiiVue: Crosshair Inferior"
+      },
+      {
+        "command": "niivue.copyMcpCommand",
+        "title": "NiiVue: Copy MCP Connection Command",
+        "enablement": "config.niivue.mcp.enabled"
       }
     ],
     "keybindings": [
@@ -472,6 +480,20 @@
           "type": "string",
           "default": "hsv",
           "description": "Default colormap to use for mesh overlays."
+        },
+        "niivue.mcp.enabled": {
+          "type": "boolean",
+          "default": false,
+          "scope": "machine",
+          "markdownDescription": "Experimental: let an AI agent on this computer work with the open viewers through an MCP server on `127.0.0.1`. The agent can open files of the workspace, change the view, read voxel values and take screenshots, and what it reads may be sent to its AI provider. Run *NiiVue: Copy MCP Connection Command* to connect one."
+        },
+        "niivue.mcp.port": {
+          "type": "number",
+          "default": 4243,
+          "minimum": 1024,
+          "maximum": 65535,
+          "scope": "machine",
+          "description": "Port of the MCP server."
         }
       }
     }

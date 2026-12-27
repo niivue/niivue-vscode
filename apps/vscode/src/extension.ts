@@ -1,10 +1,12 @@
 import * as vscode from 'vscode'
 import { LinkHoverProvider } from './HoverProvider'
 import { NiiVueEditorProvider } from './editorProvider'
+import { registerMcp } from './mcp'
 
 export function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(NiiVueEditorProvider.register(context))
   context.subscriptions.push(vscode.languages.registerHoverProvider('*', new LinkHoverProvider()))
+  registerMcp(context)
 
   // Register keyboard shortcut commands
   const shortcutCommands = [
