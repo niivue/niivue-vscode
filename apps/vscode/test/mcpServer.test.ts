@@ -376,6 +376,28 @@ describe('tools', () => {
     expect(await call(client, 'list_scenes')).toEqual(empty)
   })
 
+  it('says that a file may still be loading when it takes too long', async () => {
+    workspace.workspaceFolders = [{ uri: new Uri('memfs', '', '/ws') }]
+    workspace.fs.stat.mockResolvedValue({ size: 1, type: 1 } as any)
+    commands.executeCommand.mockImplementation(async (_command, uri) => {
+      const viewer = openPanel(uri as Uri, { scenes: 0 })
+      viewer.panel.webview.postMessage.mockImplementation(() => undefined)
+      viewer.ready()
+    })
+    const client = await connect(await start())
+    const { setTimeout } = globalThis
+    const spy = vi
+      .spyOn(globalThis, 'setTimeout')
+      .mockImplementation(((run: () => void, ms?: number) =>
+        setTimeout(run, ms === 60_000 ? 1 : ms)) as typeof setTimeout)
+    const answer = await client
+      .callTool({ name: 'open_file', arguments: { path: 'a.nii' } }, undefined, { timeout: 5_000 })
+      .finally(() => spy.mockRestore())
+    const error = textOf(answer)
+    expect(error).toContain('may still be loading. Look again with list_scenes.')
+    expect(error).not.toMatch(/close/i)
+  })
+
   describe('open_file with a DICOM folder', () => {
     const dicom = Object.assign(new Uint8Array(140), { 128: 0x44, 129: 0x49, 130: 0x43, 131: 0x4d })
     beforeEach(() => {
@@ -460,6 +482,29 @@ describe('tools', () => {
       tab.state.loading = 1
       await openBeside(tab)
     })
+
+    it('opens a new tab beside one whose folder failed to load', async () => {
+      const tab = openPanel(new Uri('memfs', '', '/ws/dcm'), { viewType: 'niivue.webview' })
+      showSeries(tab, 'memfs:/ws/dcm', ['T1'])
+      tab.described[0].error = 'No DICOM volume could be decoded'
+      await openBeside(tab)
+    })
+
+    it.each(['/ws/sub/../dcm', '/ws/./dcm', '/ws//dcm'])(
+      'takes an absolute path that is not in its shortest form, %s',
+      async (path) => {
+        workspace.workspaceFolders = ['/ws', '/data'].map((path) => ({ uri: Uri.file(path) }))
+        const inside = vi.spyOn(NiiVueEditorProvider, 'isInsideRoots').mockResolvedValue(true)
+        const viewer = openPanel(Uri.file('/ws/dcm/1.dcm'))
+        showSeries(viewer, '/ws/dcm', ['T1'])
+        viewer.ready()
+        const { scenes } = await call(await connect(await start()), 'open_file', { path }).finally(
+          () => inside.mockRestore(),
+        )
+        expect(scenes).toMatchObject([{ series: 'T1', folder: '/ws/dcm' }])
+        expect(viewer.panel.reveal).toHaveBeenCalled()
+      },
+    )
 
     it('does not take a viewer with one compared file for that of the folder', async () => {
       const tab = openPanel(new Uri('memfs', '', '/ws/dcm/2.dcm'), { viewType: 'niivue.compare' })

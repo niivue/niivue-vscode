@@ -302,7 +302,7 @@ export async function workspaceFile(path: string, editor: Editor): Promise<Targe
   for (const folder of folders) {
     const uri = withoutSlash(
       isAbsolute(path)
-        ? withDriveOf(folder, vscode.Uri.file(path))
+        ? withDriveOf(folder, vscode.Uri.joinPath(vscode.Uri.file(path), '.'))
         : vscode.Uri.joinPath(folder, path),
     )
     // Checked before the file is touched: reading a network path would sign in to its server.
@@ -806,7 +806,7 @@ class Connection {
       const seconds = CALL_TIMEOUT_MS / 1000
       const problem =
         method === 'whenLoaded'
-          ? `has not loaded after ${seconds} seconds. If its tab is empty, close it and try again.`
+          ? `has not loaded after ${seconds} seconds and may still be loading. Look again with list_scenes.`
           : `did not answer after ${seconds} seconds.`
       const timer = setTimeout(() => settle({ error: `${this.file} ${problem}` }), CALL_TIMEOUT_MS)
       this.calls.set(id, settle)
