@@ -67,7 +67,7 @@ At startup an installed app reads `latest.json` from the latest stable GitHub re
 
 The app accepts only updates signed with the key whose public half is `plugins.updater.pubkey` in `tauri.conf.json`. The private half and its password are the repository secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. **Do not lose or replace that key**: installed apps refuse updates signed with another one, and their users would have to install by hand.
 
-`release_desktop.yml` builds with `tauri.release.conf.json`, which turns signing on, so a local build needs no key. Before publishing, `scripts/release-files.mjs` checks that every file is there and that every signature fits the public key, and writes `latest.json` for a stable release. A run stops if that stable release is already published, or if its tag is on another commit.
+`release_desktop.yml` builds with `tauri.release.conf.json`, which turns signing on, so a local build needs no key. Before publishing, `scripts/release-files.mjs` checks that every file is there and that every signature fits the public key, and writes `latest.json` for a stable release. A run for a stable release stops if it was not started on the tag of that version, or if the release is already published.
 
 ## Architecture
 
