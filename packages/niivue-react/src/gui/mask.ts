@@ -1,4 +1,4 @@
-import type { ExtendedNiivue } from '@niivue/react'
+import type { ExtendedNiivue } from '../events'
 
 /** FreeBrowse turns a drawing into an overlay with this colormap by "Save Drawing". */
 const SAVED_DRAWING_COLORMAP = 'roi_i256'

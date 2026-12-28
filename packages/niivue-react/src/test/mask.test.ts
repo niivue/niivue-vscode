@@ -1,7 +1,7 @@
-import type { ExtendedNiivue } from '@niivue/react'
+import type { ExtendedNiivue } from '../events'
 import { gunzipSync } from 'node:zlib'
 import { describe, expect, it, vi } from 'vitest'
-import { hasMask, maskChecksums, maskFiles } from '../src/gui/mask'
+import { hasMask, maskChecksums, maskFiles } from '../gui/mask'
 
 const image = { name: 'data/sub-01.T1w.nii.gz', colormap: 'gray', img: [7, 7, 7] }
 const drawn = (...img: number[]) => ({ img: Uint8Array.from(img) })

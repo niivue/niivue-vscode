@@ -1,12 +1,10 @@
 import { SHOW_RENDER } from '@niivue/niivue'
-import {
-  adoptSceneSettings,
-  setFileSaver,
-  type AppProps,
-  type ExtendedNiivue,
-  type ViewerGui,
-} from '@niivue/react'
+import type { ViewerGui } from '@niivue/viewer-gui'
 import { render, type ComponentType } from 'preact'
+import type { AppProps } from '../components/AppProps'
+import { setFileSaver } from '../document'
+import type { ExtendedNiivue } from '../events'
+import { adoptSceneSettings } from '../sceneSettings'
 import { releaseCanvas, uploadOnAttach } from './handover'
 
 /** The app's own GUI behind the common GUI interface. It shows every scene. */

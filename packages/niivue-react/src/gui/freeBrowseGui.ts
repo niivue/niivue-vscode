@@ -1,6 +1,7 @@
-import type { ExtendedNiivue, ViewerGui } from '@niivue/react'
+import type { ViewerGui } from '@niivue/viewer-gui'
 import { mountFreeBrowse } from 'freebrowse'
-import 'freebrowse/style.css'
+import styles from 'freebrowse/style.css?inline'
+import type { ExtendedNiivue } from '../events'
 import { releaseCanvas } from './handover'
 
 /**
@@ -32,6 +33,12 @@ export const freeBrowseGui: ViewerGui<ExtendedNiivue> = {
     const attached = new Promise((resolve) =>
       nv.addEventListener('viewAttached', resolve, { once: true }),
     )
+    // On the page only while it is shown, as some of it reaches the whole page.
+    const style = document.createElement('style')
+    style.textContent = styles
+    document.head.append(style)
+    // It takes the size of the page and would scroll where the page has a padding.
+    Object.assign(container.style, { position: 'fixed', inset: '0' })
     const freeBrowse = mountFreeBrowse(container, {
       nv,
       backend: null,
@@ -52,6 +59,7 @@ export const freeBrowseGui: ViewerGui<ExtendedNiivue> = {
     return {
       async unmount() {
         freeBrowse.destroy()
+        style.remove()
         pen = readPen(nv)
         nv.drawIsEnabled = false
         await releaseCanvas(nv)

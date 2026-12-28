@@ -111,8 +111,6 @@ jobs:
         env:
           NODE_ENV: production
           PR_NUMBER: ${{ steps.pr.outputs.number || github.event.pull_request.number }}
-          # Previews offer the FreeBrowse GUI with `?gui=freebrowse`
-          VITE_GUI_SWITCH: 'true'
         run: pnpm turbo build --filter=@niivue/pwa --force
 
       # Embed PR number AND the actual PR head SHA being built alongside the

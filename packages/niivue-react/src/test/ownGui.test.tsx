@@ -1,13 +1,15 @@
-import type { AppProps, ExtendedNiivue } from '@niivue/react'
 import { signal } from '@preact/signals'
 import { expect, it, vi } from 'vitest'
-import { createOwnGui } from '../src/gui/ownGui'
+import type { AppProps } from '../components/AppProps'
+import type { ExtendedNiivue } from '../events'
+import { createOwnGui } from '../gui/ownGui'
 
 type Saver = (bytes: Uint8Array, name: string, mimeType: string) => Promise<string | null>
 const app = vi.hoisted(() => ({ saver: null as Saver | null }))
-vi.mock('@niivue/react', () => ({
+vi.mock('../document', () => ({
   setFileSaver: (saver: Saver | null) => (app.saver = saver),
 }))
+vi.mock('../sceneSettings', () => ({ adoptSceneSettings: vi.fn() }))
 vi.mock('@niivue/niivue', () => ({ SHOW_RENDER: {} }))
 
 it('saves through the host that shows it, and only while it is shown', async () => {

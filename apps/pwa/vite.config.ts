@@ -5,6 +5,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 import { execSync } from 'child_process'
 import virtual from 'vite-plugin-virtual'
 import { dcm2niixWorkerModule } from '../../packages/niivue-react/vite/dcm2niix-worker'
+import { freeBrowseChunks, freeBrowseLicenses } from '../../packages/niivue-react/vite/freebrowse'
 
 function getGitRepoUrl() {
   try {
@@ -34,6 +35,9 @@ const prNumber = process.env.PR_NUMBER
 const baseUrl = isProd
   ? (prNumber ? `/niivue-vscode/pr-${prNumber}/` : '/niivue-vscode/')
   : '/'
+
+// Experimental and off by default, so not kept for offline use.
+const freeBrowseFiles = new Set<string>()
 
 // https://vitejs.dev/config/
 export default defineConfig({
@@ -78,6 +82,8 @@ export default defineConfig({
   },
   plugins: [
     preact(),
+    freeBrowseLicenses(),
+    freeBrowseChunks(freeBrowseFiles),
     virtual({
       'dcm2niix-worker': dcm2niixWorkerModule(),
     }),
@@ -98,6 +104,9 @@ export default defineConfig({
         // offline.
         maximumFileSizeToCacheInBytes: 4000000,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,wasm}'],
+        manifestTransforms: [
+          (entries) => ({ manifest: entries.filter(({ url }) => !freeBrowseFiles.has(url)) }),
+        ],
         // Don't intercept navigations that aren't part of the PWA. `/pr-N/`
         // is the per-PR PWA preview; `/coverage/` is the Istanbul report,
         // which has its own index.html and must not be served the PWA shell.

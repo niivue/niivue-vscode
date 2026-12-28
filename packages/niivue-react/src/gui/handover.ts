@@ -1,4 +1,4 @@
-import type { ExtendedNiivue } from '@niivue/react'
+import type { ExtendedNiivue } from '../events'
 
 /**
  * Take a NiiVue instance off its canvas, so that another GUI can attach it to

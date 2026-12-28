@@ -5,10 +5,37 @@ import { expect, test } from './fixtures'
 import { BASE_URL, waitForImageLoad } from './utils'
 
 /**
- * The developer switch between the app's GUI and FreeBrowse. Normal builds do
- * not contain it: build and run with VITE_GUI_SWITCH=true.
+ * The switch between the app's GUI and FreeBrowse, off by default. `?gui=` turns
+ * it on with the toolbar for developers, the setting with its button alone.
  */
-test.skip(process.env.VITE_GUI_SWITCH !== 'true', 'needs a build with VITE_GUI_SWITCH=true')
+test('FreeBrowse is loaded by its button only, which a setting turns on', async ({ page }) => {
+  const loaded: string[] = []
+  page.on('request', (request) => loaded.push(new URL(request.url()).pathname))
+  const isLoaded = (name: string) => loaded.some((path) => path.includes(name))
+  const open = async () => {
+    await page.goto(`${BASE_URL}?images=${BASE_URL}lesion.nii.gz`)
+    await waitForImageLoad(page)
+  }
+  await open()
+  await expect(page.getByTestId('gui-switch')).toHaveCount(0)
+  expect([isLoaded('GuiHost'), isLoaded('gui-'), isLoaded('freeBrowseGui')]).toEqual([
+    false,
+    false,
+    false,
+  ])
+
+  page.on('dialog', (dialog) => dialog.accept())
+  await page.getByTestId('menu-item-dropdown-View').click()
+  await page.getByText('FreeBrowse Button (experimental)').click()
+  await page.getByText('Save Settings').click()
+  await open()
+  await expect(page.getByTestId('gui-switch')).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Open', exact: true })).toHaveCount(0)
+  expect(isLoaded('freeBrowseGui')).toBe(false)
+  await page.getByTestId('gui-switch').click()
+  await expect(page.getByTestId('gui-freebrowse').locator('canvas')).toHaveCount(1)
+  expect(isLoaded('freeBrowseGui')).toBe(true)
+})
 
 function scene(page: Page) {
   return page.evaluate(() =>

@@ -57,6 +57,7 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
   const colorbar = useSignal(settings.value.colorbar)
   const zoomDragMode = useSignal(settings.value.zoomDragMode)
   const tileSpacing = useSignal(settings.value.tileSpacing ?? DEFAULT_TILE_SPACING)
+  const freeBrowse = useSignal(settings.value.freeBrowse === true)
   const selectionActive = useSignal(false)
   const selectMultiple = useSignal(false)
 
@@ -263,6 +264,7 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
       colorbar: colorbar.value,
       zoomDragMode: zoomDragMode.value,
       tileSpacing: tileSpacing.value,
+      freeBrowse: freeBrowse.value,
     }
     localStorage.setItem('userSettings', JSON.stringify(currentSettings))
     alert('Settings saved!')
@@ -698,6 +700,10 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
             shortcut={formatShortcut(UI_SHORTCUTS.TOGGLE_CROSSHAIR)}
           />
           <hr />
+          {!isVscode && settings.value.menuItems?.freeBrowse && (
+            // Takes effect at the next start, so only together with "Save Settings".
+            <ToggleEntry label="FreeBrowse Button (experimental)" state={freeBrowse} />
+          )}
           {!isVscode && <MenuEntry label="Save Settings" onClick={saveSettings} />}
         </>
       ),

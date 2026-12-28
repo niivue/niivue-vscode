@@ -18,14 +18,12 @@ const appInfo = {
   repoUrl: __GIT_REPO_URL__,
 }
 
-// Developer switch to another GUI: `?gui=` in development builds and in builds
-// made with VITE_GUI_SWITCH=true. Other builds do not contain the other GUI.
-const hasGuiSwitch =
-  (import.meta.env.DEV || import.meta.env.VITE_GUI_SWITCH === 'true') &&
-  new URLSearchParams(window.location.search).has('gui')
+const hasGuiParameter = new URLSearchParams(window.location.search).has('gui')
 
 export const Pwa = ({ appProps }: { appProps: AppProps }) => {
-  const [guiHost, setGuiHost] = useState<typeof import('./gui/GuiHost') | null>(null)
+  // Experimental, a setting that takes effect at the start. Nothing of it loads otherwise.
+  const [hasGuiSwitch] = useState(hasGuiParameter || appProps.settings.value.freeBrowse === true)
+  const [guiHost, setGuiHost] = useState<typeof import('@niivue/react/gui') | null>(null)
 
   useEffect(() => {
     listenToMessages(appProps)
@@ -62,7 +60,7 @@ export const Pwa = ({ appProps }: { appProps: AppProps }) => {
     }
 
     if (hasGuiSwitch) {
-      import('./gui/GuiHost').then(setGuiHost, console.error)
+      import('@niivue/react/gui').then(setGuiHost, console.error)
     }
 
     document.dispatchEvent(new Event('AppReady'))

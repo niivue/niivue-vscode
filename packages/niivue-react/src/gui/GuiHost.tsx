@@ -1,19 +1,13 @@
 import { DRAG_MODE } from '@niivue/niivue'
-import {
-  ExtendedNiivue,
-  createViewerCommands,
-  type AppProps,
-  type Disposable,
-  type GuiContext,
-  type GuiHandle,
-  type SceneLocation,
-  type Scenes,
-  type ViewerCommands,
-  type ViewerGui,
-} from '@niivue/react'
+import type { GuiHandle, Scenes, ViewerGui } from '@niivue/viewer-gui'
+import type { Disposable, SceneLocation, ViewerCommands } from '@niivue/viewer-protocol'
 import { useSignal } from '@preact/signals'
 import type { ComponentType } from 'preact'
 import { useEffect, useMemo, useRef } from 'preact/hooks'
+import type { AppProps } from '../components/AppProps'
+import { pageFileSaver, saveInHost } from '../document'
+import { ExtendedNiivue } from '../events'
+import { createViewerCommands } from '../viewerCommands'
 import { createActiveSceneCommands } from './activeSceneCommands'
 import { hasMask, maskChecksums, maskFiles } from './mask'
 import { createOwnGui } from './ownGui'
@@ -25,6 +19,9 @@ interface GuiEntry {
   /** What the host drives the GUI by. It acts on the scenes, not on the GUI. */
   commandsFor(scenes: Scenes<ExtendedNiivue>): ViewerCommands
 }
+
+/** `?gui=` is for developers: it also shows what the commands of the host do. */
+const isDeveloper = new URLSearchParams(window.location.search).has('gui')
 
 /** A GUI on the page with the commands the host adds to it. */
 type MountedGui = GuiHandle<ExtendedNiivue> & ViewerCommands
@@ -39,25 +36,15 @@ function createViewer(): ExtendedNiivue {
   return nv
 }
 
-const saveFile: GuiContext<ExtendedNiivue>['saveFile'] = async (bytes, name, mimeType) => {
-  const link = document.createElement('a')
-  link.href = URL.createObjectURL(new Blob([bytes], { type: mimeType }))
-  link.download = name
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(link.href), 0)
-  return name
-}
-
 function describe({ mm, values }: SceneLocation): string {
   const place = mm.map((value) => value.toFixed(1)).join(' x ')
   return `${place} mm = ${values.map(({ value }) => value ?? '-').join(', ')}`
 }
 
 /**
- * Developer host for exchangeable GUIs: it owns the scenes and a small toolbar,
- * and drives whichever GUI is shown through the interface of
- * `@niivue/viewer-gui` only. `?gui=<id>` picks the GUI to start with, once
- * the images of the URL are loaded.
+ * Host for exchangeable GUIs: it owns the scenes and a small toolbar, and drives
+ * whichever GUI is shown through the interface of `@niivue/viewer-gui` only.
+ * `?gui=<id>` picks the GUI to start with, once the images of the URL are loaded.
  */
 export function GuiHost({
   appProps,
@@ -139,7 +126,7 @@ export function GuiHost({
         savedMasks.set(nv, new Set(maskChecksums(nv)))
       }
     }
-    const handle = await gui.mount(container, { scenes, saveFile })
+    const handle = await gui.mount(container, { scenes, saveFile: pageFileSaver })
     guiRef.current = { ...commandsFor(scenes), ...handle }
     if (gui === ownGui) {
       const { nvArray, selection } = appProps
@@ -190,7 +177,7 @@ export function GuiHost({
     const document = guiRef.current!.getDocument({ scene: (await activeScene())?.scene })
     const checksums = nv ? maskChecksums(nv) : []
     const bytes = new Uint8Array(await document)
-    if ((await saveFile(bytes, 'scene.nvd', 'application/octet-stream')) !== null) {
+    if ((await saveInHost(bytes, 'scene.nvd', 'application/octet-stream')) !== null) {
       isModified.value = false
       checksums.forEach((checksum) => savedMasks.get(nv!)?.add(checksum))
     }
@@ -199,7 +186,7 @@ export function GuiHost({
   const saveMasks = async () => {
     const nv = viewersRef.current.active()!
     for (const { name, bytes, checksum } of await maskFiles(nv)) {
-      if ((await saveFile(bytes, name, 'application/gzip')) !== null) {
+      if ((await saveInHost(bytes, name, 'application/gzip')) !== null) {
         savedMasks.get(nv)?.add(checksum)
       }
     }
@@ -268,43 +255,49 @@ export function GuiHost({
         data-testid="gui-host"
         className="fixed bottom-8 right-2 z-50 flex items-center gap-2 rounded bg-gray-900 p-1 text-xs text-white"
       >
-        <span data-testid="gui-host-status">
-          {message.value || location.value}
-          {isModified.value && ' (modified)'}
-        </span>
-        <label>
-          <input
-            type="checkbox"
-            checked={isRadiological.value}
-            disabled={isBusy.value}
-            onChange={(e) => run(() => setRadiological(e.currentTarget.checked))}
-          />{' '}
-          Radiological
-        </label>
-        <input
-          ref={inputRef}
-          type="file"
-          multiple
-          hidden
-          data-testid="gui-host-files"
-          onChange={() => run(open)}
-        />
-        <button
-          type="button"
-          className={buttonClass}
-          disabled={isBusy.value}
-          onClick={() => inputRef.current!.click()}
-        >
-          Open
-        </button>
-        <button
-          type="button"
-          className={buttonClass}
-          disabled={isBusy.value}
-          onClick={() => run(save)}
-        >
-          Save
-        </button>
+        {!isDeveloper ? (
+          message.value && <span data-testid="gui-host-status">{message.value}</span>
+        ) : (
+          <>
+            <span data-testid="gui-host-status">
+              {message.value || location.value}
+              {isModified.value && ' (modified)'}
+            </span>
+            <label>
+              <input
+                type="checkbox"
+                checked={isRadiological.value}
+                disabled={isBusy.value}
+                onChange={(e) => run(() => setRadiological(e.currentTarget.checked))}
+              />{' '}
+              Radiological
+            </label>
+            <input
+              ref={inputRef}
+              type="file"
+              multiple
+              hidden
+              data-testid="gui-host-files"
+              onChange={() => run(open)}
+            />
+            <button
+              type="button"
+              className={buttonClass}
+              disabled={isBusy.value}
+              onClick={() => inputRef.current!.click()}
+            >
+              Open
+            </button>
+            <button
+              type="button"
+              className={buttonClass}
+              disabled={isBusy.value}
+              onClick={() => run(save)}
+            >
+              Save
+            </button>
+          </>
+        )}
         {canSaveMask.value && (
           <button
             type="button"
@@ -318,6 +311,7 @@ export function GuiHost({
         <button
           type="button"
           data-testid="gui-switch"
+          title="Experimental: shows the same images in the other viewer"
           className={buttonClass}
           disabled={isBusy.value}
           onClick={() => run(() => show(next))}
