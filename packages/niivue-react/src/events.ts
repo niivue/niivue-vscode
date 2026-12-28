@@ -82,24 +82,7 @@ export async function handleMessage(message: any, appProps: AppProps) {
       break
     case 'addImage':
       {
-        const nv = getUnitinializedNvInstance(nvArray)
-        nv.uri = body.uri
-        nv.isNew = false
-        if (body.loadError) {
-          // Surface the error in the existing on-canvas error overlay
-          // (Volume.tsx) instead of attempting a doomed load.
-          nv.loadError = body.loadError
-          notifyImageLoaded()
-        } else if (typeof body.uri === 'string' && isNvdFile(body.uri)) {
-          // A scene document opened like an image: from a host's file browser
-          // or open dialog, an OS launch, a URL parameter or a drop on a tile.
-          const source = body.data
-            ? { name: body.uri, data: body.data, url: isWebUrl(body.uri) ? body.uri : undefined }
-            : { name: body.uri, url: body.uri }
-          openDocument(nv, source, appProps)
-        } else {
-          openImage(nv, body, appProps)
-        }
+        addImage(body, appProps)
       }
       break
     case 'loadDocument':
@@ -129,6 +112,31 @@ export async function handleMessage(message: any, appProps: AppProps) {
 
   nvArray.value = [...nvArray.value] // triggers rerender after each received message
   return true // Message was handled
+}
+
+/** Open the file of an `addImage` message in a tile, and return its instance. */
+export function addImage(body: any, appProps: AppProps): ExtendedNiivue {
+  const { nvArray } = appProps
+  const nv = getUnitinializedNvInstance(nvArray)
+  nv.uri = body.uri
+  nv.isNew = false
+  if (body.loadError) {
+    // Surface the error in the existing on-canvas error overlay
+    // (Volume.tsx) instead of attempting a doomed load.
+    nv.loadError = body.loadError
+    notifyImageLoaded()
+  } else if (typeof body.uri === 'string' && isNvdFile(body.name ?? body.uri)) {
+    // A scene document opened like an image: from a host's file browser
+    // or open dialog, an OS launch, a URL parameter or a drop on a tile.
+    const source = body.data
+      ? { name: body.uri, data: body.data, url: isWebUrl(body.uri) ? body.uri : undefined }
+      : { name: body.name ?? body.uri, url: body.uri }
+    openDocument(nv, source, appProps)
+  } else {
+    openImage(nv, body, appProps)
+  }
+  nvArray.value = [...nvArray.value]
+  return nv
 }
 
 export function listenToMessages(appProps: AppProps) {
@@ -582,6 +590,7 @@ export class ExtendedNiivue extends NiiVue {
   uri = ''
   key = NaN
   documentData: DocumentSource | null = null // the .nvd that is loading
+  loaded: Promise<void> = Promise.resolve() // settles with the load in progress
   onVolumeUpdated = () => { }
   onFrameUpdate = (frame: number) => { }
   // v1: cross-canvas pan/3D sync is handled natively by `nv.broadcastTo(targets)`

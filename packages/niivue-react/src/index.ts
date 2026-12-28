@@ -13,22 +13,33 @@ export { NiiVueCanvas } from './components/NiiVueCanvas'
 export { ScalingBox } from './components/ScalingBox'
 export { StatusBar } from './components/StatusBar'
 export { Volume } from './components/Volume'
-export { downloadNvd, isNvdFile, parseNvd, readNvdFile, saveFile, setFileSaver } from './document'
+export { documentFile, downloadNvd, isNvdFile, parseNvd, readNvdFile, saveFile, setFileSaver } from './document'
 export type { DocumentSource, FileSaver } from './document'
 export * from './events'
 export * from './nifti'
 export * from './hooks'
+export { createSceneCommands, findScene, sceneIdOf } from './sceneCommands'
+export type { ShownScenes } from './sceneCommands'
+export { adoptSceneSettings } from './sceneSettings'
 export * from './settings'
 export * from './utility'
-export { createViewerClient } from './viewer-client'
+export { createViewerCommands, fetchIfRenamed } from './viewerCommands'
 // Re-export the Viewer-Host Protocol contract so apps depend only on
 // @niivue/react (the adapter), not on @niivue/viewer-protocol directly.
 export type {
   Disposable,
-  HostCapabilities,
-  JsonPatchOp,
+  GuiContext,
+  HostServices,
+  MountedGui,
+  SceneDescription,
   SceneDocument,
-  ViewerClient,
+  SceneFile,
+  SceneId,
+  SceneLocation,
+  SceneView,
+  Scenes,
+  ViewerCommands,
   ViewerEvent,
   ViewerEventMap,
+  ViewerGui,
 } from '@niivue/viewer-protocol'

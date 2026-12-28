@@ -1,0 +1,249 @@
+import { DRAG_MODE } from '@niivue/niivue'
+import {
+  ExtendedNiivue,
+  type AppProps,
+  type Disposable,
+  type HostServices,
+  type MountedGui,
+  type SceneLocation,
+  type Scenes,
+  type ViewerGui,
+} from '@niivue/react'
+import { useSignal } from '@preact/signals'
+import type { ComponentType } from 'preact'
+import { useEffect, useMemo, useRef } from 'preact/hooks'
+import { createOwnGui } from './ownGui'
+
+interface GuiEntry {
+  id: string
+  label: string
+  load(): Promise<ViewerGui<ExtendedNiivue>>
+}
+
+function createViewer(): ExtendedNiivue {
+  const nv = new ExtendedNiivue({
+    primaryDragMode: DRAG_MODE.crosshair,
+    isDragDropEnabled: false,
+  })
+  nv.key = Math.random()
+  nv.isNew = false
+  return nv
+}
+
+const services: HostServices = {
+  async saveFile(bytes, name, mimeType) {
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(new Blob([bytes], { type: mimeType }))
+    link.download = name
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 0)
+    return name
+  },
+}
+
+function describe({ mm, values }: SceneLocation): string {
+  const place = mm.map((value) => value.toFixed(1)).join(' x ')
+  return `${place} mm = ${values.map(({ value }) => value ?? '-').join(', ')}`
+}
+
+/**
+ * Developer host for exchangeable GUIs: it owns the scenes and a small toolbar,
+ * and drives whichever GUI is shown through the contract of
+ * `@niivue/viewer-protocol` only. `?gui=<id>` picks the GUI to start with, once
+ * the images of the URL are loaded.
+ */
+export function GuiHost({
+  appProps,
+  Page,
+}: {
+  appProps: AppProps
+  Page: ComponentType<{ appProps: AppProps }>
+}) {
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const inputRef = useRef<HTMLInputElement | null>(null)
+  const guiRef = useRef<MountedGui<ExtendedNiivue> | null>(null)
+  const subscriptionsRef = useRef<Disposable[]>([])
+  const ownGui = useMemo(() => createOwnGui(appProps, Page), [])
+  const guisRef = useRef<GuiEntry[] | null>(null)
+  const guis = (guisRef.current ??= [
+    { id: 'niivue', label: 'Own GUI', load: async () => ownGui },
+    {
+      id: 'freebrowse',
+      label: 'FreeBrowse GUI',
+      load: async () => (await import('./freeBrowseGui')).freeBrowseGui,
+    },
+  ])
+  const shown = useSignal(0)
+  const isBusy = useSignal(true)
+  const isModified = useSignal(false)
+  const isRadiological = useSignal(false)
+  const location = useSignal('')
+  const message = useSignal('')
+
+  /** One action at a time, with its failure shown. */
+  const run = async (action: () => Promise<void>) => {
+    isBusy.value = true
+    message.value = ''
+    try {
+      await action()
+    } catch (error) {
+      console.error(error)
+      message.value = error instanceof Error ? error.message : String(error)
+    } finally {
+      isBusy.value = false
+    }
+  }
+
+  const mount = async (gui: ViewerGui<ExtendedNiivue>, scenes: Scenes<ExtendedNiivue>) => {
+    const container = document.createElement('div')
+    container.className = 'h-full w-full'
+    containerRef.current!.replaceChildren(container)
+    guiRef.current = await gui.mount(container, { scenes, createViewer, services })
+    // For E2E tests, in place of the commands of the own GUI alone.
+    ;(window as any).viewerClient = guiRef.current
+    subscriptionsRef.current = [
+      guiRef.current.on('locationChanged', (at) => (location.value = describe(at))),
+      guiRef.current.on('documentChanged', () => (isModified.value = true)),
+    ]
+  }
+
+  /** The scene the user works in, which the toolbar means. */
+  const activeScene = async () => {
+    const scenes = await guiRef.current!.describeScenes()
+    return scenes.find(({ isActive }) => isActive)
+  }
+
+  const readRadiological = async () => {
+    const active = await activeScene()
+    isRadiological.value =
+      active !== undefined &&
+      !active.error &&
+      (await guiRef.current!.getView({ scene: active.scene })).radiological
+  }
+
+  const show = async (index: number) => {
+    // Loaded first, so that a failure leaves the GUI that is shown.
+    const next = await guis[index]!.load()
+    const old = guiRef.current!
+    subscriptionsRef.current.forEach((subscription) => subscription.dispose())
+    const scenes = await old.unmount()
+    await mount(next, scenes)
+    shown.value = index
+    await readRadiological()
+  }
+
+  const save = async () => {
+    const bytes = new Uint8Array(
+      await guiRef.current!.getDocument({ scene: (await activeScene())?.scene }),
+    )
+    await services.saveFile!(bytes, 'scene.nvd', 'application/octet-stream')
+    isModified.value = false
+  }
+
+  const open = async () => {
+    const files = [...(inputRef.current!.files ?? [])]
+    inputRef.current!.value = ''
+    await guiRef.current!.openFiles(
+      await Promise.all(
+        files.map(async (file) => ({ name: file.name, data: await file.arrayBuffer() })),
+      ),
+    )
+    // A scene brings its own settings.
+    await readRadiological()
+  }
+
+  const setRadiological = async (radiological: boolean) => {
+    const scene = (await activeScene())?.scene
+    const view = await guiRef.current!.setView({ radiological }, { scene })
+    isRadiological.value = view.radiological
+  }
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const start = guis.findIndex(({ id }) => id === params.get('gui'))
+    run(async () => {
+      await mount(await guis[0]!.load(), { viewers: [], active: 0 })
+      if (start > 0) {
+        if (params.has('images')) {
+          await imagesLoaded(appProps)
+        }
+        await show(start)
+      }
+    })
+  }, [])
+
+  const next = (shown.value + 1) % guis.length
+  const buttonClass = 'rounded bg-blue-700 px-2 py-1 disabled:opacity-50'
+  return (
+    <div className="h-full w-full">
+      <div
+        ref={containerRef}
+        className="h-full w-full"
+        data-testid={`gui-${guis[shown.value]!.id}`}
+      />
+      <div
+        data-testid="gui-host"
+        className="fixed bottom-8 right-2 z-50 flex items-center gap-2 rounded bg-gray-900 p-1 text-xs text-white"
+      >
+        <span data-testid="gui-host-status">
+          {message.value || location.value}
+          {isModified.value && ' (modified)'}
+        </span>
+        <label>
+          <input
+            type="checkbox"
+            checked={isRadiological.value}
+            disabled={isBusy.value}
+            onChange={(e) => run(() => setRadiological(e.currentTarget.checked))}
+          />{' '}
+          Radiological
+        </label>
+        <input
+          ref={inputRef}
+          type="file"
+          multiple
+          hidden
+          data-testid="gui-host-files"
+          onChange={() => run(open)}
+        />
+        <button
+          type="button"
+          className={buttonClass}
+          disabled={isBusy.value}
+          onClick={() => inputRef.current!.click()}
+        >
+          Open
+        </button>
+        <button
+          type="button"
+          className={buttonClass}
+          disabled={isBusy.value}
+          onClick={() => run(save)}
+        >
+          Save
+        </button>
+        <button
+          type="button"
+          data-testid="gui-switch"
+          className={buttonClass}
+          disabled={isBusy.value}
+          onClick={() => run(() => show(next))}
+        >
+          {guis[next]!.label}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** The app opens the images of the URL through its own messages, not through the host. */
+function imagesLoaded({ nvArray }: AppProps): Promise<void> {
+  return new Promise((resolve) => {
+    const stop = nvArray.subscribe((viewers) => {
+      if (viewers.length > 0 && viewers.every((nv) => nv.isLoaded || nv.loadError)) {
+        resolve()
+        queueMicrotask(() => stop())
+      }
+    })
+  })
+}
