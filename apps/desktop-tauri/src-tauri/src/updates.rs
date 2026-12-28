@@ -1,9 +1,25 @@
+use std::time::Duration;
+
 use semver::Version;
 use tauri::{AppHandle, Manager};
-use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+use tauri_plugin_dialog::{
+    DialogExt, MessageDialogButtons, MessageDialogKind, MessageDialogResult,
+};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 const RELEASES_URL: &str = "https://github.com/niivue/niivue-vscode/releases/latest";
+
+const ASK_AGAIN: &str = "Ask again in 10 minutes";
+const INSTALL: &str = "Install and restart";
+const NOT_NOW: &str = "Not now";
+const ASK_AGAIN_DELAY: Duration = Duration::from_secs(10 * 60);
+
+#[derive(Debug, PartialEq)]
+enum Choice {
+    AskAgain,
+    Install,
+    NotNow,
+}
 
 /// Whether to offer a release: only a newer stable one. Betas are installed by
 /// hand and lead to their stable.
@@ -42,12 +58,13 @@ pub async fn offer_update(app: AppHandle) {
         Err(error) => return show_error(&app, &error),
     };
 
-    let question = format!(
-        "Version {} is ready to install. The app restarts and unsaved work is lost. To save it first, choose Not now; the update is offered again at the next start.",
-        update.version
-    );
-    if !confirm(&app, &question, "Install and restart") {
-        return;
+    let question = install_question(&update.version, cfg!(windows));
+    loop {
+        match ask_to_install(&app, &question) {
+            Choice::Install => break,
+            Choice::NotNow => return,
+            Choice::AskAgain => wait(ASK_AGAIN_DELAY).await,
+        }
     }
     // On Windows this ends the app, and the installer starts it again.
     match update.install(installer) {
@@ -65,9 +82,45 @@ fn confirm(app: &AppHandle, question: &str, yes: &str) -> bool {
         .title("Update available")
         .buttons(MessageDialogButtons::OkCancelCustom(
             yes.to_string(),
-            "Not now".to_string(),
+            NOT_NOW.to_string(),
         ))
         .blocking_show()
+}
+
+/// The Windows installer closes every running copy of the app.
+fn install_question(version: &str, closes_all_windows: bool) -> String {
+    let effect = if closes_all_windows {
+        "All open NiiVue windows close, and unsaved work in any of them is lost."
+    } else {
+        "The app restarts, and unsaved work is lost."
+    };
+    format!("Version {version} is ready to install. {effect} To save your work first, choose \"{ASK_AGAIN}\".")
+}
+
+/// This dialog can open while the user is typing. Enter presses the first
+/// button, and closing the dialog counts as the last one, so neither installs.
+fn ask_to_install(app: &AppHandle, question: &str) -> Choice {
+    let result = dialog(app, question)
+        .title("Update available")
+        .buttons(MessageDialogButtons::YesNoCancelCustom(
+            ASK_AGAIN.to_string(),
+            INSTALL.to_string(),
+            NOT_NOW.to_string(),
+        ))
+        .blocking_show_with_result();
+    choice(&result)
+}
+
+fn choice(result: &MessageDialogResult) -> Choice {
+    match result {
+        MessageDialogResult::Custom(label) if label == INSTALL => Choice::Install,
+        MessageDialogResult::Custom(label) if label == ASK_AGAIN => Choice::AskAgain,
+        _ => Choice::NotNow,
+    }
+}
+
+async fn wait(duration: Duration) {
+    let _ = tauri::async_runtime::spawn_blocking(move || std::thread::sleep(duration)).await;
 }
 
 fn show_error(app: &AppHandle, error: &tauri_plugin_updater::Error) {
@@ -102,8 +155,9 @@ fn set_window_title(app: &AppHandle, title: &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::is_update;
+    use super::{choice, install_question, is_update, Choice, ASK_AGAIN, INSTALL, NOT_NOW};
     use semver::Version;
+    use tauri_plugin_dialog::MessageDialogResult;
 
     fn offered(current: &str, offered: &str) -> bool {
         is_update(
@@ -134,5 +188,27 @@ mod tests {
     fn test_ignores_the_same_and_older_versions() {
         assert!(!offered("0.5.0", "0.5.0"));
         assert!(!offered("0.5.0", "0.4.1"));
+    }
+
+    #[test]
+    fn test_installs_only_on_the_install_button() {
+        let custom = |label: &str| choice(&MessageDialogResult::Custom(label.to_string()));
+        assert_eq!(custom(INSTALL), Choice::Install);
+        assert_eq!(custom(ASK_AGAIN), Choice::AskAgain);
+        assert_eq!(custom(NOT_NOW), Choice::NotNow);
+        for result in [
+            MessageDialogResult::Yes,
+            MessageDialogResult::No,
+            MessageDialogResult::Ok,
+            MessageDialogResult::Cancel,
+        ] {
+            assert_eq!(choice(&result), Choice::NotNow);
+        }
+    }
+
+    #[test]
+    fn test_says_when_other_windows_close() {
+        assert!(install_question("0.5.0", true).contains("All open NiiVue windows close"));
+        assert!(!install_question("0.5.0", false).contains("All open"));
     }
 }

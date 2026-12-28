@@ -36,6 +36,8 @@ releases each app that ships it.
    `release_vscode.yml`, `release_jupyterlab.yml`, `release_streamlit.yml` or
    `release_desktop.yml`. All of them can also be started by hand
    (`workflow_dispatch`) to repeat a release of the version in `package.json`.
+   The desktop one has to be started on the tag of that version, and stops if
+   the version is already published.
 
 The desktop release takes its notes from the new section of
 `apps/desktop-tauri/CHANGELOG.md`. Tauri reads the installer version from
