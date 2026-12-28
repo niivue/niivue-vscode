@@ -43,7 +43,10 @@ function commandsOver(ask, open) {
   }
   const point = ({ at = {}, ...options } = {}) => ({ ...at, ...options })
   const view = async (tool, args) => {
-    const { image, scene, file, name, ...answer } = await ask(tool, await withScene(args))
+    const { image, scene, file, name, series, folder, ...answer } = await ask(
+      tool,
+      await withScene(args),
+    )
     return tool === 'read_voxel' ? { scene, ...answer } : answer
   }
   return {
@@ -57,14 +60,14 @@ function commandsOver(ask, open) {
     },
     async describeScenes() {
       const { scenes } = await ask('list_scenes')
-      return scenes.map(({ tab, file, ...scene }) => scene)
+      return scenes.map(({ tab, file, series, folder, ...scene }) => scene)
     },
     getView: (options) => view('get_view', options),
     setView: (change, options) => view('set_view', { ...change, ...options }),
     readVoxel: (options) => view('read_voxel', point(options)),
     async screenshot({ maxWidth, ...options } = {}) {
       const args = await withScene({ max_width: maxWidth, ...options })
-      const { image, scene, file, name, ...size } = await ask('screenshot', args)
+      const { image, scene, file, name, series, folder, ...size } = await ask('screenshot', args)
       const data = Uint8Array.from(Buffer.from(image.data, 'base64'))
       return { data, mimeType: image.mimeType, ...size }
     },
@@ -123,11 +126,18 @@ async function test(step) {
   })
 
   await step('DICOM: two series of a folder are two scenes', async () => {
-    const scenes = await open('two-series/series1-slice1.dcm')
+    const scenes = await open('two-series/series2-slice1.dcm')
     assert.equal(scenes.length, 2)
+    assert.notEqual(scenes[0].scene, scenes[1].scene)
     const values = []
-    for (const scene of scenes) {
-      values.push(await valueAt([3, 4, 4], scene))
+    for (const { scene, volumes } of scenes) {
+      const answer = await ask('read_voxel', { vox: [3, 4, 4], scene })
+      const { file, series, folder } = answer
+      assert.deepEqual(
+        { file, series, folder },
+        { file: undefined, series: volumes[0].name, folder: 'two-series' },
+      )
+      values.push(answer.values[0].value)
     }
     const value = 12 + 20 * 11 + 400 * 4
     assert.deepEqual(values.sort(), [value, 5000 + value])
@@ -139,23 +149,31 @@ async function test(step) {
   })
 
   await step('a call that names no scene fails and lists them', () =>
-    assert.rejects(
-      valueAt([3, 4, 2]),
-      /names no scene.*volume\.nii.*volume\.mhd.*series\/slice2\.dcm/,
-    ),
+    assert.rejects(valueAt([3, 4, 2]), /names no scene.*volume\.nii.*volume\.mhd.* in series\)/),
   )
 
-  await step('the file of each scene opens it again', async () => {
+  await step('the file or folder of each scene shows it again', async () => {
     const { scenes } = await ask('list_scenes')
-    const files = scenes.filter(({ file }) => file)
-    assert.equal(files.length, 5)
-    for (const { scene, file } of files) {
-      const reopened = await open(file)
+    assert.equal(scenes.length, 6)
+    for (const { scene, file, folder } of scenes) {
+      const shown = await open(file ?? folder)
       assert.ok(
-        reopened.some((other) => other.scene === scene),
-        file,
+        shown.some((other) => other.scene === scene),
+        file ?? folder,
       )
     }
+  })
+
+  await step('DICOM: a folder opens like one of its files', async () => {
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors')
+    const scenes = await open('two-series')
+    assert.equal(scenes.length, 2)
+    const again = await open('two-series')
+    assert.deepEqual(
+      again.map(({ scene }) => scene),
+      scenes.map(({ scene }) => scene),
+    )
+    await open('volume.nii')
   })
 
   await step('after its page reloads, a viewer has its image under a new name', async () => {

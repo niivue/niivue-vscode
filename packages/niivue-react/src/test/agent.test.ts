@@ -55,10 +55,17 @@ describe('handleAgentRequest', () => {
     expect(result.loading).toBe(1)
   })
 
-  it('gives the first file of a DICOM series', async () => {
-    const series = { ...fakeNv(), uri: ['file:///ws/dcm/1.dcm', 'file:///ws/dcm/2.dcm'] }
-    const { result } = await ask(appPropsWith([series]), 'listScenes')
-    expect(result.scenes[0]).toMatchObject({ uri: 'file:///ws/dcm/1.dcm', isSeries: true })
+  it('gives a file of the folder for every series of it', async () => {
+    const first = { ...fakeNv(), uri: ['file:///ws/dcm/1.dcm', 'file:///ws/dcm/2.dcm'] }
+    const further = { ...fakeNv(), uri: 'dcm_2.nii', seriesOf: 'file:///ws/dcm/1.dcm' }
+    const single = { ...fakeNv(), uri: ['file:///ws/one/1.dcm'] }
+    const { result } = await ask(appPropsWith([first, further, single, fakeNv()]), 'listScenes')
+    expect(result.scenes.map(({ uri, isSeries }: any) => [uri, isSeries])).toEqual([
+      ['file:///ws/dcm/1.dcm', true],
+      ['file:///ws/dcm/1.dcm', true],
+      ['file:///ws/one/1.dcm', true],
+      ['file:///ws/brain.nii', false],
+    ])
   })
 
   it('names values that JSON would turn into null', async () => {

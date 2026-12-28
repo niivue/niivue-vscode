@@ -25,6 +25,7 @@ const INITIALIZE = JSON.stringify({
 
 const editor = NiiVueEditorProvider
 const workspaceFile = (path: string) => mcpServer.workspaceFile(path, editor)
+const workspaceUri = async (path: string) => (await workspaceFile(path)).uri
 
 let server: RunningMcpServer | undefined
 
@@ -102,6 +103,7 @@ function openPanel(uri: Uri, { active = true, viewType = 'niiVue.default', scene
     viewType,
     title: uri.path.split('/').pop(),
     onDidDispose: disposed.event,
+    reveal: vi.fn(),
     webview: {
       onDidReceiveMessage: fromViewer.event,
       postMessage: vi.fn(({ body: { connection, id, method, args } }: any) => {
@@ -121,6 +123,18 @@ function openPanel(uri: Uri, { active = true, viewType = 'niiVue.default', scene
     ;(NiiVueEditorProvider as any).panelReady.fire(panel)
   }
   return { panel, ready, disposed, fromViewer, calls, state, described: described as any[] }
+}
+
+/** Makes the scenes of a viewer the series of one DICOM folder. */
+function showSeries({ described }: { described: any[] }, folder: string, names: string[]) {
+  const address = folder.includes(':') ? folder : `file://${folder}`
+  names.forEach((name, i) =>
+    Object.assign(described[i], {
+      uri: `${address}/1.dcm`,
+      isSeries: true,
+      volumes: [{ name, dims: [] }],
+    }),
+  )
 }
 
 const textOf = (result: any): string => result.content.map((c: any) => c.text).join('\n')
@@ -348,6 +362,100 @@ describe('tools', () => {
     expect(loading).toEqual(['b.nii'])
   })
 
+  it('counts a page that has got no image yet as loading, but not an emptied one', async () => {
+    const viewer = named('a', { scenes: 0 })
+    const client = await connect(await start())
+    expect(await call(client, 'list_scenes')).toEqual({ scenes: [], loading: ['a.nii'] })
+    expect((await call(client, 'get_view')).error).toContain('Still loading: a.nii')
+    viewer.described.push({ scene: 'scene-1', volumes: [], meshes: [], uri: 'a.nii' })
+    expect((await call(client, 'list_scenes')).loading).toEqual([])
+    viewer.described.pop()
+    expect(await call(client, 'list_scenes')).toEqual({ scenes: [], loading: [] })
+  })
+
+  describe('open_file with a DICOM folder', () => {
+    const dicom = Object.assign(new Uint8Array(140), { 128: 0x44, 129: 0x49, 130: 0x43, 131: 0x4d })
+    beforeEach(() => {
+      workspace.workspaceFolders = [{ uri: new Uri('memfs', '', '/ws') }]
+      workspace.fs.stat.mockResolvedValue({ size: 1, type: 2 } as any)
+      workspace.fs.readDirectory.mockResolvedValue([
+        ['sub.dcm', 2],
+        ['2.dcm', 1],
+        ['1.dcm', 1],
+        ['README', 1],
+        ['0.dcm', 1],
+      ])
+      workspace.fs.readFile.mockImplementation(async (uri: Uri) =>
+        /[12]\.dcm$/.test(uri.path) ? dicom : new Uint8Array(140),
+      )
+    })
+
+    it.each(['dcm', 'dcm/'])('opens its first DICOM file, %s', async (path) => {
+      commands.executeCommand.mockImplementation(async (_command, uri) => {
+        const viewer = openPanel(uri as Uri)
+        showSeries(viewer, 'memfs:/ws/dcm', ['T1'])
+        viewer.ready()
+      })
+      const client = await connect(await start())
+      const { scenes } = await call(client, 'open_file', { path })
+      expect(scenes).toMatchObject([{ series: 'T1', folder: 'dcm' }])
+      expect(String(commands.executeCommand.mock.calls[0][1])).toBe('memfs:/ws/dcm/1.dcm')
+      await call(client, 'open_file', { path: scenes[0].folder })
+      expect(commands.executeCommand).toHaveBeenCalledTimes(1)
+    })
+
+    it('takes back the workspace folder itself', async () => {
+      const viewer = openPanel(new Uri('memfs', '', '/ws/1.dcm'))
+      showSeries(viewer, 'memfs:/ws', ['T1'])
+      viewer.ready()
+      const client = await connect(await start())
+      const [{ scene, folder }] = (await call(client, 'list_scenes')).scenes
+      expect((await call(client, 'open_file', { path: folder })).scenes[0].scene).toBe(scene)
+    })
+
+    it.each(['/ws/dcm', '/ws/dcm/2.dcm', '/ws/other.nii'])(
+      'shows the viewer that has it already, opened for %s',
+      async (opened) => {
+        const viewer = openPanel(new Uri('memfs', '', opened), { viewType: 'niivue.webview' })
+        showSeries(viewer, 'memfs:/ws/dcm', ['T1'])
+        viewer.ready()
+        const client = await connect(await start())
+        expect((await call(client, 'open_file', { path: 'dcm' })).scenes).toHaveLength(1)
+        expect(viewer.panel.reveal).toHaveBeenCalled()
+        expect(commands.executeCommand).not.toHaveBeenCalled()
+      },
+    )
+
+    it('waits for the viewer that is loading it', async () => {
+      const viewer = openPanel(new Uri('memfs', '', '/ws/dcm/2.dcm'), { scenes: 0 })
+      viewer.ready()
+      const client = await connect(await start())
+      await call(client, 'open_file', { path: 'dcm' })
+      expect(viewer.panel.reveal).toHaveBeenCalled()
+      expect(commands.executeCommand).not.toHaveBeenCalled()
+    })
+
+    it('does not take a viewer with one compared file for that of the folder', async () => {
+      const compared = openPanel(new Uri('memfs', '', '/ws/dcm/2.dcm'), {
+        viewType: 'niivue.compare',
+      })
+      compared.ready()
+      commands.executeCommand.mockImplementation(async (_command, uri) => {
+        openPanel(uri as Uri).ready()
+      })
+      await call(await connect(await start()), 'open_file', { path: 'dcm' })
+      expect(compared.panel.reveal).not.toHaveBeenCalled()
+      expect(commands.executeCommand).toHaveBeenCalledTimes(1)
+    })
+
+    it('says so when the folder has no DICOM file', async () => {
+      workspace.fs.readDirectory.mockResolvedValue([['README', 1]])
+      const { error } = await call(await connect(await start()), 'open_file', { path: 'dcm' })
+      expect(error).toContain('dcm is a folder without DICOM files')
+      expect(commands.executeCommand).not.toHaveBeenCalled()
+    })
+  })
+
   describe('the file of a scene', () => {
     const filesOf = async (...addresses: string[]) => {
       const viewer = named('a', { scenes: addresses.length })
@@ -374,16 +482,28 @@ describe('tools', () => {
       expect(await call(client, 'read_voxel', { scene })).toEqual({ ...image, values: [] })
     })
 
-    it.each([
-      ['/ws/dcm/2.dcm', '/ws/dcm/2.dcm'],
-      ['/ws/dcm', '/ws/dcm/1.dcm'],
-      ['/ws/dcm/a.nii', '/ws/dcm/1.dcm'],
-    ])('is one that opens a DICOM series again, in the tab of %s', async (opened, file) => {
-      const viewer = openPanel(Uri.file(opened))
-      Object.assign(viewer.described[0], { uri: 'file:///ws/dcm/1.dcm', isSeries: true })
+    it('is missing for a DICOM image, which has its series and folder instead', async () => {
+      const viewer = openPanel(Uri.file('/ws/dcm/series2-1.dcm'), { scenes: 2 })
+      showSeries(viewer, '/ws/dcm', ['T1', 'T1'])
+      viewer.ready()
+      const client = await connect(await start())
+      const { scenes } = await call(client, 'list_scenes')
+      expect(new Set(scenes.map(({ scene }: any) => scene)).size).toBe(2)
+      for (const { scene, file, series, folder } of scenes) {
+        const image = { series: 'T1', folder: '/ws/dcm' }
+        expect({ file, series, folder }).toEqual(image)
+        expect(await call(client, 'get_view', { scene })).toEqual({ scene, ...image, ...VIEW })
+        expect(await call(client, 'read_voxel', { scene })).toEqual({ scene, ...image, values: [] })
+      }
+      expect((await call(client, 'get_view')).error).toContain('(T1 in /ws/dcm)')
+    })
+
+    it('is missing for one compared DICOM file, too', async () => {
+      const viewer = openPanel(Uri.file('/ws/dcm/1.dcm'), { viewType: 'niivue.compare' })
       viewer.ready()
       const { scenes } = await call(await connect(await start()), 'list_scenes')
-      expect(scenes[0].file).toBe(file)
+      expect(scenes[0]).toMatchObject({ folder: '/ws/dcm' })
+      expect(scenes[0]).not.toHaveProperty('file')
     })
 
     it('has no query, which can hold a key', async () => {
@@ -466,25 +586,37 @@ describe('workspaceFile', () => {
   })
   afterEach(() => rm(root, { recursive: true, force: true }))
 
+  it.each(['..', '../ws-other', 'link', '//server/share'])(
+    'refuses a folder outside the workspace, %s',
+    async (path) => {
+      await symlink(join(root, 'ws-other'), join(root, 'ws/link'), 'junction')
+      workspace.fs.stat.mockResolvedValue({ size: 1, type: 2 } as any)
+      await expect(workspaceFile(path)).rejects.toThrow('is not a file or folder in the workspace')
+      expect(workspace.fs.readDirectory).not.toHaveBeenCalled()
+    },
+  )
+
   it.skipIf(process.platform === 'win32')(
     'finds a file by relative and absolute path',
     async () => {
-      expect((await workspaceFile('in.nii')).path).toBe(join(root, 'ws/in.nii'))
-      expect((await workspaceFile(join(root, 'ws/in.nii'))).path).toBe(join(root, 'ws/in.nii'))
+      expect((await workspaceUri('in.nii')).path).toBe(join(root, 'ws/in.nii'))
+      expect((await workspaceUri(join(root, 'ws/in.nii'))).path).toBe(join(root, 'ws/in.nii'))
     },
   )
 
   it.each(['../out.nii', '../ws-other/near.nii', '//server/share/a.nii'])(
     'refuses %s without touching it',
     async (path) => {
-      await expect(workspaceFile(path)).rejects.toThrow('is not a file in the workspace')
+      await expect(workspaceFile(path)).rejects.toThrow('is not a file or folder in the workspace')
       expect(workspace.fs.stat).not.toHaveBeenCalled()
     },
   )
 
   it.skipIf(process.platform === 'win32')('refuses a link that leads out', async () => {
     await symlink(join(root, 'out.nii'), join(root, 'ws/link.nii'))
-    await expect(workspaceFile('link.nii')).rejects.toThrow('is not a file in the workspace')
+    await expect(workspaceFile('link.nii')).rejects.toThrow(
+      'is not a file or folder in the workspace',
+    )
   })
 
   it.runIf(process.platform === 'win32').each(['/C:', '/c:'])(
@@ -497,7 +629,7 @@ describe('workspaceFile', () => {
         (path) => new Uri('file', '', `/${path.replace(/\\/g, '/')}`),
       )
       for (const letter of ['C:', 'c:']) {
-        const uri = await workspaceFile(`${letter}${folder}/ws/in.nii`)
+        const uri = await workspaceUri(`${letter}${folder}/ws/in.nii`)
         expect(uri.path).toBe(`${drive}${folder}/ws/in.nii`)
       }
       vi.restoreAllMocks()
@@ -525,7 +657,15 @@ describe('workspaceFile', () => {
       workspace.fs.readDirectory.mockResolvedValue([['other', 1 | 64]])
       await expect(workspaceFile('slice.dcm')).rejects.toThrow('leads out of the workspace')
       workspace.fs.readDirectory.mockResolvedValue([['other', 2 | 64]])
-      expect((await workspaceFile('slice.dcm')).path).toBe('/ws/slice.dcm')
+      expect((await workspaceUri('slice.dcm')).path).toBe('/ws/slice.dcm')
+    })
+
+    it('refuses a DICOM folder with a linked file outside', async () => {
+      workspace.fs.stat.mockResolvedValue({ size: 1, type: 2 } as any)
+      workspace.fs.readDirectory.mockResolvedValue([['other', 1 | 64]])
+      await expect(workspaceFile('dcm')).rejects.toThrow('leads out of the workspace')
+      workspace.fs.readDirectory.mockResolvedValue([['1.dcm', 1]])
+      expect(await workspaceFile('dcm')).toMatchObject({ uri: { path: '/ws/dcm' }, isFolder: true })
     })
 
     it('refuses a DICOM file whose folder cannot be checked', async () => {
@@ -539,7 +679,7 @@ describe('workspaceFile', () => {
     ])('checks only the data file that %s names', async (path, field) => {
       const header = (file: string) => new TextEncoder().encode(`${field}${file}\n`)
       workspace.fs.readFile.mockResolvedValue(header('scan.raw'))
-      expect((await workspaceFile(path)).path).toBe(`/ws/${path}`)
+      expect((await workspaceUri(path)).path).toBe(`/ws/${path}`)
       expect(workspace.fs.readDirectory).not.toHaveBeenCalled()
       workspace.fs.readFile.mockResolvedValue(header('other'))
       await expect(workspaceFile(path)).rejects.toThrow('missing or outside the workspace')
@@ -553,7 +693,7 @@ describe('workspaceFile', () => {
       if (uri.path.startsWith('/a')) throw new Error('missing')
       return { size: 1, type: 1 } as any
     })
-    expect((await workspaceFile('in.nii')).path).toBe('/b/in.nii')
+    expect((await workspaceUri('in.nii')).path).toBe('/b/in.nii')
   })
 
   it('refuses everything without a workspace', async () => {

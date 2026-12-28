@@ -6,6 +6,7 @@
  * Only the symbols actually exercised by the units under test are provided —
  * extend as needed.
  */
+import { posix } from 'path'
 import { vi } from 'vitest'
 
 /**
@@ -61,7 +62,7 @@ export class Uri {
 
   static joinPath(base: Uri, ...parts: string[]): Uri {
     const tail = parts.join('/').replace(/^\/+/, '')
-    const joined = `${base.path.replace(/\/+$/, '')}/${tail}`.replace(/\/{2,}/g, '/')
+    const joined = posix.join(base.path, '/', tail)
     return new Uri(base.scheme, base.authority, joined || '/', base.query, base._hierarchical)
   }
 
