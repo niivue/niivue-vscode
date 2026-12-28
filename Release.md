@@ -38,7 +38,8 @@ releases each app that ships it.
    `release_desktop.yml` or `release_matlab.yml`. All of them can also be started
    by hand (`workflow_dispatch`) to repeat a release of the version in
    `package.json`; the MATLAB one releases only when started on the
-   tag, and never replaces a file that is already published.
+   tag, and never replaces an uploaded file. If its upload
+   failed, delete the draft release before starting it again.
 
 The desktop release takes its notes from the new section of
 `apps/desktop-tauri/CHANGELOG.md`. Tauri reads the installer version from
