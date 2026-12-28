@@ -103,6 +103,21 @@ describe('dropped graphics context', () => {
     expect(screen.getAllByText(MESSAGE)).toHaveLength(1)
   })
 
+  it('counts the images of the other viewers on the page', async () => {
+    const otherOrigin = Object.defineProperty({}, '__niivueWorkingCanvases', {
+      get() {
+        throw new DOMException('Blocked', 'SecurityError')
+      },
+    })
+    const other = { __niivueWorkingCanvases: { size: 16 } }
+    vi.stubGlobal('parent', { length: 2, 0: otherOrigin, 1: other })
+    const { canvases } = openImages(1)
+    await fire(canvases[0], 'webglcontextlost')
+    await settle()
+    vi.unstubAllGlobals()
+    expect(screen.getAllByText(MESSAGE)).toHaveLength(1)
+  })
+
   it('does not count images that were closed', async () => {
     openImages(17)
     cleanup()

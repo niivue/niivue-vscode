@@ -13,7 +13,24 @@ const MANY_CONTEXTS = 8
 // A graphics failure reaches the canvases one after the other.
 const SETTLE_MS = 300
 
-const workingCanvases = new Set<HTMLCanvasElement>()
+// JupyterLab and Streamlit show each viewer in a frame of its own, and the frames of
+// a page share the limit. Kept on the window, where the other frames can read it.
+type ViewerWindow = Window & { __niivueWorkingCanvases?: Set<HTMLCanvasElement> }
+const workingCanvases = ((window as ViewerWindow).__niivueWorkingCanvases ??= new Set())
+
+function countWorkingOnPage() {
+  const { parent } = window
+  const siblings = Array.from({ length: parent.length }, (_, i) => parent[i])
+  let count = 0
+  for (const frame of new Set<ViewerWindow>([window, parent, ...siblings])) {
+    try {
+      count += frame.__niivueWorkingCanvases?.size ?? 0
+    } catch {
+      // A frame of another origin.
+    }
+  }
+  return count
+}
 
 /** Whether the browser dropped the graphics context of `nv` for a newer one. */
 export function useDroppedContext(
@@ -29,7 +46,7 @@ export function useDroppedContext(
     const onLost = () => {
       workingCanvases.delete(canvas!)
       timer = setTimeout(() => {
-        isDropped.value = workingCanvases.size >= MANY_CONTEXTS
+        isDropped.value = countWorkingOnPage() >= MANY_CONTEXTS
       }, SETTLE_MS)
     }
     const onRestored = () => {

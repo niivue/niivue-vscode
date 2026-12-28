@@ -81,6 +81,9 @@ test.describe('Error Handling', () => {
     await expect(dropped).toHaveCount(1, { timeout: 30000 })
     await expect(page.getByText('Graphics initialization failed')).toBeHidden()
 
+    // Closing frees the context once the image is attached, which its load waits for.
+    await page.waitForFunction(() => (window as any).__niivue?.loadedCount >= 17)
+
     // What the message advises: close an image that shows, then open the dropped one again.
     await close.nth(10).click()
     await close.nth(0).click()
