@@ -10,10 +10,10 @@ function assertSupported()
         return
     end
 
-    if ~usejava('desktop') && ~usejava('jvm')
+    if ~niivue.internal.hasDisplay()
         error('niivue:noDisplay', ...
             ['NiiVue needs a graphical MATLAB session. This one has no display ' ...
-             '(started with -nodisplay or -nojvm).']);
+             '(started with -nodisplay, -noFigureWindows or -nojvm).']);
     end
 
     if isMATLABReleaseOlderThan("R2023b")

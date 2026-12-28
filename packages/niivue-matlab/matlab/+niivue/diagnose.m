@@ -9,7 +9,7 @@ function report = diagnose()
     report = struct();
     report.Release = string(matlabRelease.Release);
     report.Supported = ~isMATLABReleaseOlderThan("R2023b");
-    report.HasDisplay = usejava('desktop') || usejava('jvm');
+    report.HasDisplay = niivue.internal.hasDisplay();
 
     try
         report.ViewerBundle = string(niivue.internal.viewerPage());
