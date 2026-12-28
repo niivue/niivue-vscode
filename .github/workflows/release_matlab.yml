@@ -1,0 +1,84 @@
+name: Release MATLAB Toolbox
+
+on:
+  push:
+    tags:
+      - '@niivue/matlab@*'
+  # Started on a branch it only builds and checks the toolbox. Started on a
+  # release tag it repeats that release.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    # Windows runners give uihtml a WebGL2 context (WARP software rendering)
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the viewer bundle
+        run: pnpm turbo build --filter=@niivue/matlab
+
+      # The oldest supported release
+      - name: Setup MATLAB
+        uses: matlab-actions/setup-matlab@2323adb8243827ea460b0def4c413545aaec46a9 # v3
+        with:
+          release: R2023b
+
+      - name: Build the toolbox
+        uses: matlab-actions/run-command@75644028e1e2aa374bbfdc968a65718a178cc264 # v3
+        with:
+          command: |
+            cd(fullfile('packages','niivue-matlab','packaging'));
+            build_toolbox();
+            check_toolbox(fullfile('..','niivue-matlab.mltbx'));
+
+      - name: Upload the toolbox
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: matlab-toolbox
+          path: packages/niivue-matlab/niivue-matlab.mltbx
+          if-no-files-found: error
+
+      - name: Prepare release notes
+        id: release
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: |
+          version=$(node -p "require('./packages/niivue-matlab/package.json').version")
+          if [ "$GITHUB_REF_NAME" != "@niivue/matlab@$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $version"
+            exit 1
+          fi
+          node scripts/release/changelog-section.mjs packages/niivue-matlab/CHANGELOG.md "$version" > notes.md
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # The desktop updater reads the repository's latest release, so this one
+      # must not become it.
+      - name: Create GitHub Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: NiiVue for MATLAB ${{ steps.release.outputs.version }}
+          body_path: notes.md
+          make_latest: false
+          fail_on_unmatched_files: true
+          files: packages/niivue-matlab/niivue-matlab.mltbx
