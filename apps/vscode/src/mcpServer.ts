@@ -172,11 +172,13 @@ function buildServer(viewers: Viewers, version: string): McpServer {
     {
       title: 'List the open images',
       description:
-        'The open scenes, each with its file, whether the person has it in front, its volumes ' +
-        'with their size in voxels (and frames), and its surfaces.',
+        'The open scenes, each with the title of its tab, its file (the folder for a DICOM series), ' +
+        'whether the person has it in front, its volumes with their size in voxels (and frames), ' +
+        'and its surfaces. A scene has no file if it was dropped into the viewer or is a further ' +
+        'series of a DICOM folder. "loading" names the tabs that may still get an image.',
       annotations: { readOnlyHint: true },
     },
-    async () => reply({ scenes: await viewers.describeScenes() }),
+    async () => reply(await viewers.list()),
   )
 
   server.registerTool(
@@ -237,7 +239,8 @@ function buildServer(viewers: Viewers, version: string): McpServer {
       title: 'Read a voxel',
       description:
         'Moves the crosshair to a voxel or a point and reads the value of every volume there, ' +
-        'null where one has no voxel. Without vox or mm it reads at the crosshair.',
+        'null where one has no voxel. "NaN", "Infinity" and "-Infinity" are values of the file. ' +
+        'Without vox or mm it reads at the crosshair.',
       inputSchema: {
         vox: triple.describe(
           'Voxel [i, j, k] of the first volume, from 0, with i towards right, j towards anterior ' +
@@ -370,9 +373,40 @@ function withDriveOf(folder: vscode.Uri, uri: vscode.Uri): vscode.Uri {
     : uri
 }
 
-/** A scene, named across all viewers, with the file its viewer was opened for. */
+/** A scene, named across all viewers. */
 interface OpenScene extends SceneDescription {
-  file: string
+  /** The title of its panel, which can show several files. */
+  tab: string
+  /** Unknown for a scene that the host did not send, such as a dropped file. */
+  file?: string
+}
+
+/** A path that `open_file` takes back: relative only if there is one folder it can be in. */
+function pathOf(uri: vscode.Uri): string {
+  if (/^https?$/.test(uri.scheme)) {
+    // A query can hold a key.
+    return uri.with({ query: '', fragment: '' }).toString(true)
+  }
+  const hasOneFolder = vscode.workspace.workspaceFolders?.length === 1
+  return hasOneFolder ? vscode.workspace.asRelativePath(uri) : uri.fsPath
+}
+
+/** The file behind the address that the page has for it, if it is more than a name. */
+function fileOf(address: string): string | undefined {
+  if (!/^[a-z][a-z\d+.-]*:\//i.test(address)) {
+    return undefined
+  }
+  const uri = vscode.Uri.parse(address)
+  // `Webview.asWebviewUri` puts scheme and authority into the host name.
+  const [, scheme, host] =
+    /^([^+]+)\+(.*)\.vscode-resource\.vscode-cdn\.net$/.exec(uri.authority) ?? []
+  if (!scheme) {
+    return pathOf(uri)
+  }
+  const authority = host.replace(/-([\da-f]{4})/g, (_, code) =>
+    String.fromCharCode(parseInt(code, 16)),
+  )
+  return pathOf(uri.with({ scheme, authority, query: '', fragment: '' }))
 }
 
 /**
@@ -398,9 +432,33 @@ class Viewers implements SceneCommands {
   }
 
   async describeScenes(): Promise<OpenScene[]> {
-    const connections = [...this.connections.values()]
-    const scenes = await Promise.all(connections.map((viewer) => this.scenesOf(viewer)))
-    return scenes.flat()
+    return (await this.list()).scenes
+  }
+
+  /** The open scenes, and the tabs that may still get one. */
+  async list(): Promise<{ scenes: OpenScene[]; loading: string[] }> {
+    const viewers = [...this.connections.values()]
+    const answers = await Promise.all(
+      viewers.map(async (viewer) => {
+        try {
+          return { viewer, ...(await this.scenesOf(viewer)) }
+        } catch (error) {
+          const { panel } = viewer
+          if (this.connections.get(panel) === viewer) {
+            throw error
+          }
+          // It was closed or reloaded meanwhile, which is no reason to fail for the others.
+          return { viewer, scenes: [], isLoading: this.connections.has(panel) }
+        }
+      }),
+    )
+    this.refuseIfDisposed()
+    const starting = [...this.editor.startingPanels.keys()]
+    const loading = answers.flatMap(({ viewer, isLoading }) => (isLoading ? [viewer.panel] : []))
+    return {
+      scenes: answers.flatMap(({ scenes }) => scenes),
+      loading: [...loading, ...starting].map(({ title }) => title),
+    }
   }
 
   getView(options?: SceneOption): Promise<SceneView> {
@@ -428,7 +486,7 @@ class Viewers implements SceneCommands {
     await vscode.commands.executeCommand('vscode.openWith', uri, 'niiVue.default', {
       preview: false,
     })
-    const scenes = await this.scenesOf(await this.viewerOf(uri), 'whenLoaded')
+    const { scenes } = await this.scenesOf(await this.viewerOf(uri), 'whenLoaded')
     if (scenes[0]?.error && scenes.every(({ error }) => error)) {
       throw new Error(scenes[0].error)
     }
@@ -461,15 +519,24 @@ class Viewers implements SceneCommands {
 
   private async scenesOf(
     viewer: Connection,
-    method: 'describeScenes' | 'whenLoaded' = 'describeScenes',
-  ): Promise<OpenScene[]> {
-    const scenes = await viewer.call(method, [])
-    return scenes.map(({ scene, isActive, ...rest }) => ({
-      scene: `${viewer.id}/${scene}`,
-      file: viewer.file,
-      isActive: isActive && viewer.panel.active,
-      ...rest,
-    }))
+    method: 'listScenes' | 'whenLoaded' = 'listScenes',
+  ): Promise<{ scenes: OpenScene[]; isLoading: boolean }> {
+    const { scenes, loading } = await viewer.call(method, [])
+    viewer.hasShownScene ||= scenes.length > 0
+    return {
+      scenes: scenes.map(({ scene, isActive, uri, ...rest }) => {
+        const file = fileOf(uri)
+        return {
+          scene: `${viewer.id}/${scene}`,
+          tab: viewer.panel.title,
+          ...(file === undefined ? {} : { file }),
+          isActive: isActive && viewer.panel.active,
+          ...rest,
+        }
+      }),
+      // A page starts empty, before it is sent its image.
+      isLoading: loading > 0 || !viewer.hasShownScene,
+    }
   }
 
   /** The scene a call names, or the only one. */
@@ -478,22 +545,44 @@ class Viewers implements SceneCommands {
     scene: SceneId
     name: SceneId
   }> {
-    const open = await this.describeScenes()
-    if (open.length === 0) {
+    if (name !== undefined) {
+      // Asks no other viewer, which could fail or be slow.
+      const viewer = this.viewerNamed(name)
+      const scenes = viewer ? (await this.scenesOf(viewer)).scenes : []
+      if (viewer && scenes.some(({ scene }) => scene === name)) {
+        return { viewer, scene: name.split('/')[1], name }
+      }
+    }
+    const { scenes, loading } = await this.list()
+    const names = scenes.map(({ scene, tab, file }) => `${scene} (${file ?? tab})`).join(', ')
+    const open = scenes.length > 0 ? `Open: ${names}.` : 'No scene is open.'
+    if (name !== undefined) {
+      throw new Error(`There is no scene ${name}: name one with scene. ${open}`)
+    }
+    if (scenes.length > 1) {
+      throw new Error(`Several scenes are open: name one with scene. ${open}`)
+    }
+    if (loading.length > 0) {
+      const tabs = loading.join(', ')
+      throw new Error(
+        `An image may still be loading in ${tabs}: name a scene or try again. ${open}`,
+      )
+    }
+    if (scenes.length === 0) {
       throw new Error('No scene is open. Open a file with open_file.')
     }
-    const found = name === undefined ? open : open.filter(({ scene }) => scene === name)
-    if (found.length !== 1) {
-      const problem = name === undefined ? 'Several scenes are open' : `There is no scene ${name}`
-      const names = open.map(({ scene, file }) => `${scene} (${file})`).join(', ')
-      throw new Error(`${problem}: name one with scene. Open: ${names}.`)
-    }
-    const [id, scene] = found[0].scene.split('/')
-    const viewer = [...this.connections.values()].find((viewer) => viewer.id === id)
+    const [{ scene, tab }] = scenes
+    const viewer = this.viewerNamed(scene)
     if (!viewer) {
-      throw new Error(`${found[0].file} was closed.`)
+      throw new Error(`${tab} was closed.`)
     }
-    return { viewer, scene, name: found[0].scene }
+    return { viewer, scene: scene.split('/')[1], name: scene }
+  }
+
+  /** The viewer of the scene that `list_scenes` calls `name`. */
+  private viewerNamed(name: SceneId): Connection | undefined {
+    const [id] = name.split('/')
+    return [...this.connections.values()].find((viewer) => viewer.id === id)
   }
 
   private async viewerOf(uri: vscode.Uri): Promise<Connection> {
@@ -543,7 +632,7 @@ class Viewers implements SceneCommands {
     // A reloaded page starts over, so its scenes get new names.
     this.disconnect(panel, 'The viewer reloaded before it answered. Try again.')
     const uri = this.editor.readyPanels.get(panel)
-    const file = uri ? vscode.workspace.asRelativePath(uri) : panel.title
+    const file = uri ? pathOf(uri) : panel.title
     const onClosed = () => this.disconnect(panel, `${file} was closed.`)
     this.connections.set(
       panel,
@@ -558,15 +647,23 @@ class Viewers implements SceneCommands {
   }
 }
 
-/** What a viewer answers, besides the scene commands. */
-interface ViewerMethods extends SceneCommands {
-  /** The scenes, once all of them are loaded or failed to. */
-  whenLoaded(): Promise<SceneDescription[]>
+/** The scenes of one viewer with the address of each file, and how many tiles have none yet. */
+interface ViewerScenes {
+  scenes: (SceneDescription & { uri: string })[]
+  loading: number
+}
+
+/** What a viewer answers. */
+interface ViewerMethods extends Omit<SceneCommands, 'describeScenes'> {
+  listScenes(): Promise<ViewerScenes>
+  /** The same, once all scenes are loaded or failed to. */
+  whenLoaded(): Promise<ViewerScenes>
 }
 type Result<M extends keyof ViewerMethods> = Awaited<ReturnType<ViewerMethods[M]>>
 
 /** Calls one viewer over the messages of its panel. */
 class Connection {
+  hasShownScene = false
   /** Tells a late answer to an earlier server, which numbered its calls alike, apart. */
   private readonly connection = randomUUID()
   private readonly calls = new Map<number, (answer: { result?: any; error?: string }) => void>()

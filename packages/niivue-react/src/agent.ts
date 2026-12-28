@@ -1,13 +1,27 @@
-import type { SceneCommands, SceneDescription } from '@niivue/viewer-protocol'
+import type {
+  SceneCommands,
+  SceneDescription,
+  SceneOption,
+  ScenePoint,
+} from '@niivue/viewer-protocol'
 import type { AppProps } from './components/AppProps'
+import type { ExtendedNiivue } from './events'
+import { sceneIdOf } from './sceneCommands'
 import { createViewerCommands } from './viewerCommands'
+
+/** The open scenes, and how many more tiles have no image yet. */
+export interface AgentScenes {
+  /** `uri` is what the host sent for the scene, for a DICOM series the folder. */
+  scenes: (SceneDescription & { uri: string })[]
+  loading: number
+}
 
 /** What the host relays from an agent: one of the scene commands, or the wait for its file. */
 export interface AgentRequest {
   /** Repeated in the answer, as is `id`. */
   connection: string
   id: number
-  method: keyof SceneCommands | 'whenLoaded'
+  method: Exclude<keyof SceneCommands, 'describeScenes'> | 'listScenes' | 'whenLoaded'
   args: unknown[]
 }
 
@@ -27,15 +41,30 @@ export async function handleAgentRequest(
   try {
     const { describeScenes, getView, setView, readVoxel, screenshot } =
       createViewerCommands(appProps)
+    const listScenes = async (): Promise<AgentScenes> => {
+      const tiles = appProps.nvArray.value
+      const scenes = await describeScenes()
+      return {
+        scenes: scenes.map((description) => {
+          const nv = tiles.find((nv) => sceneIdOf(nv) === description.scene)
+          const [uri = '', ...others] = [nv?.uri ?? ''].flat()
+          return { ...description, uri: others.length > 0 ? uri.replace(/\/[^/]*$/, '') : uri }
+        }),
+        loading: tiles.filter((nv) => !isSettled(nv)).length,
+      }
+    }
     const methods: Record<AgentRequest['method'], (...args: any[]) => Promise<unknown>> = {
-      describeScenes,
+      listScenes,
       getView,
       setView,
-      readVoxel,
+      readVoxel: async (options?: SceneOption & { at?: ScenePoint }) => {
+        const location = await readVoxel(options)
+        return { ...location, values: location.values.map(withNamedValue) }
+      },
       screenshot,
-      whenLoaded: async (): Promise<SceneDescription[]> => {
+      whenLoaded: async () => {
         await whenLoaded(appProps)
-        return describeScenes()
+        return listScenes()
       },
     }
     if (!Object.keys(methods).includes(method)) {
@@ -47,19 +76,26 @@ export async function handleAgentRequest(
   }
 }
 
+/** JSON has no NaN and would make it null, which means that there is no voxel. */
+function withNamedValue<T extends { value: number | null }>(entry: T) {
+  const { value } = entry
+  return value === null || Number.isFinite(value) ? entry : { ...entry, value: String(value) }
+}
+
+const isSettled = (nv: ExtendedNiivue) => nv.isLoaded || Boolean(nv.loadError)
+
 const SERIES_DELAY_MS = 100
 
 /** Resolves once there are scenes and all of them are loaded or failed to. */
 async function whenLoaded({ nvArray }: AppProps): Promise<void> {
-  const isSettled = () =>
-    nvArray.value.length > 0 && nvArray.value.every((nv) => nv.isLoaded || nv.loadError)
+  const areSettled = () => nvArray.value.length > 0 && nvArray.value.every(isSettled)
   do {
     let stop = () => {}
     await new Promise<void>((resolve) => {
-      stop = nvArray.subscribe(() => isSettled() && resolve())
+      stop = nvArray.subscribe(() => areSettled() && resolve())
     })
     stop()
     // The further series of a DICOM folder get their scenes just after the first is loaded.
     await new Promise((resolve) => setTimeout(resolve, SERIES_DELAY_MS))
-  } while (!isSettled())
+  } while (!areSettled())
 }

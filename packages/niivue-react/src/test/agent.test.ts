@@ -4,7 +4,13 @@ import { type AgentRequest, handleAgentRequest } from '../agent'
 import type { AppProps } from '../components/AppProps'
 
 function fakeNv(name = 'brain.nii', isLoaded = true) {
-  return { isLoaded, loadError: '', volumes: [{ name, dimsRAS: [3, 4, 5, 6] }], meshes: [] }
+  return {
+    uri: `file:///ws/${name}`,
+    isLoaded,
+    loadError: '',
+    volumes: [{ name, dimsRAS: [3, 4, 5, 6] }],
+    meshes: [],
+  }
 }
 
 function appPropsWith(nvs: unknown[]): AppProps {
@@ -21,10 +27,15 @@ async function ask(appProps: AppProps, method: string, ...args: unknown[]): Prom
 
 describe('handleAgentRequest', () => {
   it('answers with the connection and id of the request', async () => {
-    expect(await ask(appPropsWith([fakeNv()]), 'describeScenes')).toMatchObject({
+    expect(await ask(appPropsWith([fakeNv()]), 'listScenes')).toMatchObject({
       connection: 'c',
       id: 7,
-      result: [{ volumes: [{ name: 'brain.nii', dims: [4, 5, 6] }] }],
+      result: {
+        scenes: [
+          { uri: 'file:///ws/brain.nii', volumes: [{ name: 'brain.nii', dims: [4, 5, 6] }] },
+        ],
+        loading: 0,
+      },
     })
   })
 
@@ -33,7 +44,45 @@ describe('handleAgentRequest', () => {
     expect(error).toContain('Several scenes are open')
   })
 
-  it.each(['openFiles', 'toString'])('has no command %s', async (method) => {
+  it('counts the tiles that have no image yet', async () => {
+    const failed = { ...fakeNv('c.nii', false), loadError: 'Not an image' }
+    const appProps = appPropsWith([fakeNv('a.nii'), fakeNv('b.nii', false), failed])
+    const { result } = await ask(appProps, 'listScenes')
+    expect(result.scenes.map(({ uri }: any) => uri)).toEqual([
+      'file:///ws/a.nii',
+      'file:///ws/c.nii',
+    ])
+    expect(result.loading).toBe(1)
+  })
+
+  it('gives the folder of a DICOM series', async () => {
+    const series = { ...fakeNv(), uri: ['file:///ws/dcm/1.dcm', 'file:///ws/dcm/2.dcm'] }
+    const { result } = await ask(appPropsWith([series]), 'listScenes')
+    expect(result.scenes[0].uri).toBe('file:///ws/dcm')
+  })
+
+  it('names values that JSON would turn into null', async () => {
+    const values = [NaN, -Infinity, 0].map((value, i) => ({
+      id: `${i}`,
+      name: '',
+      value,
+      vox: [0, 0, 0],
+    }))
+    const outside = { id: '0', name: '', value: 0, vox: [9, 0, 0] }
+    let report = (_: unknown) => {}
+    const nv = {
+      ...fakeNv(),
+      volumes: values.map(({ id }) => ({ id, name: '', dimsRAS: [3, 4, 5, 6] })),
+      addEventListener: (_: string, cb: typeof report) => (report = cb),
+      removeEventListener: () => {},
+      createOnLocationChange: () =>
+        report({ detail: { mm: [0, 0, 0], vox: [0, 0, 0], values: [...values, outside] } }),
+    }
+    const { result } = await ask(appPropsWith([nv]), 'readVoxel', {})
+    expect(result.values.map(({ value }: any) => value)).toEqual(['NaN', '-Infinity', 0, null])
+  })
+
+  it.each(['openFiles', 'describeScenes', 'toString'])('has no command %s', async (method) => {
     expect((await ask(appPropsWith([]), method)).error).toBe(`The viewer has no command ${method}`)
   })
 })
@@ -56,12 +105,12 @@ describe('whenLoaded', () => {
     await new Promise((resolve) => setTimeout(resolve, 150))
     expect(done).not.toHaveBeenCalled()
     replace(appProps, [fakeNv('a.nii'), fakeNv('b.nii')])
-    expect((await answer).result).toHaveLength(2)
+    expect((await answer).result.scenes).toHaveLength(2)
   })
 
   it('tells why a file could not be read', async () => {
     const failed = { ...fakeNv('a.nii', false), volumes: [], loadError: 'Not an image' }
     const { result } = await ask(appPropsWith([failed]), 'whenLoaded')
-    expect(result).toMatchObject([{ error: 'Not an image' }])
+    expect(result.scenes).toMatchObject([{ error: 'Not an image' }])
   })
 })

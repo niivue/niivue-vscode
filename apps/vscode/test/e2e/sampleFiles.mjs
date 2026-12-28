@@ -1,35 +1,41 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-/** Voxel (i, j, k) of every sample volume holds i + 20 * j + 400 * k. */
+/** Voxel (i, j, k) of a sample volume holds i + 20 * j + 400 * k, and 5000 more in the second series. */
 const [NX, NY, NZ] = [16, 16, 5]
 
-function voxels(slices = [...Array(NZ).keys()]) {
+function voxels(slices = [...Array(NZ).keys()], offset = 0) {
   const data = new Int16Array(NX * NY * slices.length)
   let at = 0
   for (const k of slices) {
     for (let j = 0; j < NY; j++) {
       for (let i = 0; i < NX; i++) {
-        data[at++] = i + 20 * j + 400 * k
+        data[at++] = offset + i + 20 * j + 400 * k
       }
     }
   }
   return Buffer.from(data.buffer)
 }
 
-function nifti() {
+/** With `isFloat`, a float volume whose voxel (3, 4, 2) is NaN. */
+function nifti(isFloat = false) {
   const header = Buffer.alloc(352)
   header.writeInt32LE(348, 0)
   ;[3, NX, NY, NZ, 1, 1, 1, 1].forEach((n, i) => header.writeInt16LE(n, 40 + 2 * i))
-  header.writeInt16LE(4, 70) // int16
-  header.writeInt16LE(16, 72)
+  header.writeInt16LE(isFloat ? 16 : 4, 70) // float32 or int16
+  header.writeInt16LE(isFloat ? 32 : 16, 72)
   ;[1, 1, 1, 1].forEach((n, i) => header.writeFloatLE(n, 76 + 4 * i))
   header.writeFloatLE(352, 108)
   header.writeFloatLE(1, 112)
   header.writeInt16LE(1, 254) // sform
   ;[1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0].forEach((n, i) => header.writeFloatLE(n, 280 + 4 * i))
   header.write('n+1\0', 344, 'latin1')
-  return Buffer.concat([header, voxels()])
+  if (!isFloat) {
+    return Buffer.concat([header, voxels()])
+  }
+  const data = new Float32Array(NX * NY * NZ).map((_, i) => i)
+  data[3 + NX * (4 + NY * 2)] = NaN
+  return Buffer.concat([header, Buffer.from(data.buffer)])
 }
 
 const MHD = `ObjectType = Image
@@ -110,13 +116,18 @@ function dicomSlice(k, series = 1) {
     element(0x28, 0x101, 'US', 16),
     element(0x28, 0x102, 'US', 15),
     element(0x28, 0x103, 'US', 1),
-    element(0x7fe0, 0x10, 'OW', voxels([k])),
+    element(0x7fe0, 0x10, 'OW', voxels([k], 5000 * (series - 1))),
   ])
 }
 
 export function writeSampleFiles(workspace, outside) {
   fs.mkdirSync(path.join(workspace, 'series'), { recursive: true })
   fs.mkdirSync(path.join(workspace, 'two-series'))
+  for (const visit of ['baseline', 'followup']) {
+    fs.mkdirSync(path.join(workspace, visit))
+    fs.writeFileSync(path.join(workspace, visit, 'T1.nii'), nifti())
+  }
+  fs.writeFileSync(path.join(workspace, 'nan.nii'), nifti(true))
   fs.writeFileSync(path.join(workspace, 'volume.nii'), nifti())
   fs.writeFileSync(path.join(workspace, 'volume.mhd'), MHD)
   fs.writeFileSync(path.join(workspace, 'volume.raw'), voxels())

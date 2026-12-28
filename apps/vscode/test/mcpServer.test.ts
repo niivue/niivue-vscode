@@ -31,6 +31,7 @@ let server: RunningMcpServer | undefined
 beforeEach(() => {
   __resetMock()
   NiiVueEditorProvider.readyPanels.clear()
+  NiiVueEditorProvider.startingPanels.clear()
 })
 afterEach(() => {
   server?.dispose()
@@ -92,20 +93,22 @@ function openPanel(uri: Uri, { active = true, viewType = 'niiVue.default', scene
     isActive: i === 0,
     volumes: [],
     meshes: [],
+    uri: String(uri),
   }))
+  const state = { loading: 0 }
   const calls: { method: string; args: any[] }[] = []
   const panel = {
     active,
     viewType,
-    title: 'panel',
+    title: uri.path.split('/').pop(),
     onDidDispose: disposed.event,
     webview: {
       onDidReceiveMessage: fromViewer.event,
       postMessage: vi.fn(({ body: { connection, id, method, args } }: any) => {
-        const isListing = method === 'describeScenes' || method === 'whenLoaded'
+        const isListing = method === 'listScenes' || method === 'whenLoaded'
         if (!isListing) calls.push({ method, args })
         const result = isListing
-          ? described
+          ? { scenes: described, loading: state.loading }
           : method === 'readVoxel'
             ? { scene: args[0].scene, values: [] }
             : VIEW
@@ -117,7 +120,7 @@ function openPanel(uri: Uri, { active = true, viewType = 'niiVue.default', scene
     NiiVueEditorProvider.readyPanels.set(panel as any, uri as any)
     ;(NiiVueEditorProvider as any).panelReady.fire(panel)
   }
-  return { panel, ready, disposed, fromViewer, calls, described: described as any[] }
+  return { panel, ready, disposed, fromViewer, calls, state, described: described as any[] }
 }
 
 const textOf = (result: any): string => result.content.map((c: any) => c.text).join('\n')
@@ -299,6 +302,94 @@ describe('tools', () => {
     })
   })
 
+  describe('while another image loads', () => {
+    it('answers for no scene unless the call names one', async () => {
+      const [a, b] = [named('a'), named('b', { scenes: 0 })]
+      const client = await connect(await start())
+      const { scenes, loading } = await call(client, 'list_scenes')
+      expect(loading).toEqual(['b.nii'])
+      expect((await call(client, 'read_voxel')).error).toMatch(/loading in b\.nii.*\/ws\/a\.nii/)
+      expect((await call(client, 'set_view', { slice: 'axial' })).error).toContain('loading')
+      expect((await call(client, 'screenshot')).error).toContain('loading')
+      expect(a.calls).toEqual([])
+      expect(await call(client, 'get_view', { scene: scenes[0].scene })).toEqual(VIEW)
+      b.disposed.fire()
+      expect(await call(client, 'get_view')).toEqual(VIEW)
+    })
+
+    it('counts a further tile of the same viewer', async () => {
+      const { state } = named('a')
+      const client = await connect(await start())
+      state.loading = 1
+      expect((await call(client, 'get_view')).error).toContain('loading in a.nii')
+      state.loading = 0
+      expect(await call(client, 'get_view')).toEqual(VIEW)
+    })
+
+    it('counts a viewer that does not run yet', async () => {
+      named('a')
+      const client = await connect(await start())
+      const { panel, fromViewer, disposed } = openPanel(Uri.file('/ws/b.nii'))
+      ;(NiiVueEditorProvider as any).addCommonListeners(panel, Uri.file('/ws/b.nii'))
+      expect((await call(client, 'get_view')).error).toContain('loading in b.nii')
+      fromViewer.fire({ type: 'ready' })
+      expect((await call(client, 'get_view')).error).toContain('Several scenes')
+      disposed.fire()
+      expect(await call(client, 'get_view')).toEqual(VIEW)
+    })
+
+    it('takes a viewer whose images were all removed for empty, not for loading', async () => {
+      named('a')
+      const { described } = named('b')
+      const client = await connect(await start())
+      await call(client, 'list_scenes')
+      described.pop()
+      expect(await call(client, 'get_view')).toEqual(VIEW)
+    })
+  })
+
+  describe('while another viewer closes or reloads', () => {
+    it.each(['disposed', 'reloaded'])('answers for the scene that is named, %s', async (how) => {
+      named('a')
+      const b = named('b')
+      const client = await connect(await start())
+      const { scenes } = await call(client, 'list_scenes')
+      const goAway = () => (how === 'disposed' ? b.disposed.fire() : b.ready())
+      b.panel.webview.postMessage.mockImplementation(goAway)
+      expect(await call(client, 'get_view', { scene: scenes[0].scene })).toEqual(VIEW)
+      const listed = await call(client, 'list_scenes')
+      expect(listed.scenes).toHaveLength(1)
+      expect(listed.loading).toEqual(how === 'disposed' ? [] : ['b.nii'])
+    })
+  })
+
+  describe('the file of a scene', () => {
+    const filesOf = async (...addresses: string[]) => {
+      const viewer = named('a', { scenes: addresses.length })
+      addresses.forEach((uri, i) => (viewer.described[i].uri = uri))
+      const { scenes } = await call(await connect(await start()), 'list_scenes')
+      return scenes.map(({ file }: any) => file)
+    }
+
+    it('is its own, not the one the tab was opened for', async () => {
+      workspace.workspaceFolders = [{ uri: Uri.file('/ws') }]
+      const host = 'https://file+.vscode-resource.vscode-cdn.net'
+      expect(
+        await filesOf(`${host}/ws/baseline/T1.nii`, 'file:///ws/followup/T1.nii', 'dropped.nii'),
+      ).toEqual(['baseline/T1.nii', 'followup/T1.nii', undefined])
+    })
+
+    it('has no query, which can hold a key', async () => {
+      expect(await filesOf('https://host/a.nii?key=1')).toEqual(['https://host/a.nii'])
+    })
+
+    it('opens the same file again with several workspace folders', async () => {
+      const roots = ['/data/baseline', '/data/followup']
+      workspace.workspaceFolders = roots.map((path) => ({ uri: Uri.file(path) }))
+      expect(await filesOf('file:///data/baseline/T1.nii')).toEqual(['/data/baseline/T1.nii'])
+    })
+  })
+
   it('refuses a scene of an earlier run', async () => {
     named('a')
     const list = async () => {
@@ -327,7 +418,7 @@ describe('tools', () => {
     const { postMessage } = viewer.panel.webview
     const answer = postMessage.getMockImplementation()!
     postMessage.mockImplementation((message) => {
-      const stale = { ...message.body, connection: 'earlier', result: [] }
+      const stale = { ...message.body, connection: 'earlier', result: { scenes: [], loading: 0 } }
       viewer.fromViewer.fire({ type: 'agent', body: stale })
       answer(message)
     })

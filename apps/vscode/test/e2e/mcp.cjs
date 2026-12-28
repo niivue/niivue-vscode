@@ -50,7 +50,7 @@ function commandsOver(ask, open) {
     },
     async describeScenes() {
       const { scenes } = await ask('list_scenes')
-      return scenes.map(({ file, ...scene }) => scene)
+      return scenes.map(({ tab, file, ...scene }) => scene)
     },
     getView: (options) => view('get_view', options),
     setView: (change, options) => view('set_view', { ...change, ...options }),
@@ -117,15 +117,23 @@ async function test(step) {
   await step('DICOM: two series of a folder are two scenes', async () => {
     const scenes = await open('two-series/series1-slice1.dcm')
     assert.equal(scenes.length, 2)
+    const values = []
     for (const scene of scenes) {
-      assert.equal(await valueAt([3, 4, 4], scene), 12 + 20 * 11 + 400 * 4)
+      values.push(await valueAt([3, 4, 4], scene))
     }
+    const value = 12 + 20 * 11 + 400 * 4
+    assert.deepEqual(values.sort(), [value, 5000 + value])
+  })
+
+  await step('NaN is told apart from no voxel', async () => {
+    const [scene] = await open('nan.nii')
+    assert.equal(await valueAt([3, 4, 2], scene), 'NaN')
   })
 
   await step('with several scenes open, a call that names none fails and lists them', () =>
     assert.rejects(
       valueAt([3, 4, 2]),
-      /Several scenes are open.*volume\.nii.*volume\.mhd.*slice2\.dcm/,
+      /Several scenes are open.*volume\.nii.*volume\.mhd.*\(series\)/,
     ),
   )
 
@@ -136,6 +144,20 @@ async function test(step) {
     await assert.rejects(valueAt([3, 4, 2], before), /There is no scene/)
     const [after] = await open('volume.nii')
     assert.equal(await valueAt([3, 4, 2], after), 883)
+  })
+
+  await step('compared files keep their own path', async () => {
+    const [folder] = vscode.workspace.workspaceFolders
+    const paths = ['baseline/T1.nii', 'followup/T1.nii']
+    const uris = paths.map((path) => vscode.Uri.joinPath(folder.uri, path).toString())
+    await vscode.commands.executeCommand('niiVue.compareFromExplorer', undefined, uris)
+    let files = []
+    for (let i = 0; i < 20 && files.length < 2; i++) {
+      await settle(500)
+      const { scenes } = await ask('list_scenes')
+      files = scenes.map(({ file }) => file).filter((file) => paths.includes(file))
+    }
+    assert.deepEqual(files.sort(), paths)
   })
 
   const { viewerContract } = require(process.env.NIIVUE_E2E_CONTRACT)
