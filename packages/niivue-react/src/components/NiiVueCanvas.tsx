@@ -1,5 +1,4 @@
 import { mnc2nii } from '@niivue/minc-loader'
-import { SLICE_TYPE } from '@niivue/niivue'
 import { Signal } from '@preact/signals'
 import { useEffect, useRef } from 'preact/hooks'
 import { attachWithBackend } from '../backend'
@@ -9,6 +8,7 @@ import { ExtendedNiivue, notifyImageLoaded, syncMrsiSignals } from '../events'
 import { onFrameShown } from '../frameRange'
 import { isNiftiName, NIFTI_PEEK_BYTES, niftiTooLargeWarning } from '../nifti'
 import { convertNpy, convertNpz, isNpyName } from '../npy'
+import { adoptSceneSettings, followInstance, showCrosshair, tileSliceType } from '../sceneSettings'
 import { NiiVueSettings } from '../settings'
 import {
   graphmlToConnectome,
@@ -125,6 +125,7 @@ export const NiiVueCanvas = ({
         nv.isKeyboardShortcutEnabled = false
         nv.isViewModeHotKeyEnabled = false
         nv.isFrameHotKeyEnabled = false
+        adoptSceneSettings(nv, { sliceType, settings })
         nv.isLoaded = true
         nv.isLoading = false
         nv.documentData = null
@@ -145,25 +146,24 @@ export const NiiVueCanvas = ({
   }, [nv.documentData])
 
   if (nv.isLoaded && (nv.volumes.length > 0 || nv.meshes.length > 0)) {
-    // NiiVue 1.0 also cuts 2D slices through meshes; for a tile of meshes only,
-    // "Multiplanar + Render" shows just the render.
-    const meshesOnly = nv.volumes.length === 0
-    nv.sliceType =
-      meshesOnly && sliceType.value === SLICE_TYPE.MULTIPLANAR ? SLICE_TYPE.RENDER : sliceType.value
+    nv.sliceType = tileSliceType(nv, sliceType.value)
   }
+
+  useEffect(() => followInstance(nv, { sliceType, settings }), [nv])
 
   useEffect(() => {
     nv.drawScene()
   }, [height, width]) // avoids black images
 
   useEffect(() => {
-    if (!nv.canvas) {
+    // A document that is loading brings its own settings.
+    if (!nv.canvas || nv.documentData) {
       return
     }
     // Apply settings reactively
     nv.volumeIsNearestInterpolation = !settings.value.interpolation
     try {
-      nv.crosshairWidth = Number(settings.value.showCrosshairs)
+      showCrosshair(nv, settings.value.showCrosshairs)
     } catch (e) {
       console.warn('Failed to set crosshair width', e)
     }

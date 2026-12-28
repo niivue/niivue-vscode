@@ -34,6 +34,7 @@ vi.mock('@niivue/niivue', () => {
       })
     })
     addEventListener = vi.fn()
+    removeEventListener = vi.fn()
     addVolume = vi.fn(() => {
       calls.push('addVolume')
       this.volumes.push({})

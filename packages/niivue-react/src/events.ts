@@ -327,8 +327,6 @@ async function addMeshOverlay(nv: NiiVue, item: any, type: string, settings: Nii
   // addMeshLayer parses the buffer, appends the layer, and updates the mesh
   // internally, so the manual readLayer/push/updateMesh dance is gone. Without a
   // `colormapNegative` the reader picks it, e.g. for a .label with negative values.
-  // Set before addMeshLayer so its internal refresh picks up the flag.
-  nv.isColorbarVisible = true
   await nv.addMeshLayer(0, {
     url,
     name: Array.isArray(item.uri) ? undefined : item.uri,
@@ -617,6 +615,7 @@ function growNvArrayBy(nvArray: Signal<NiiVue[]>, n: number) {
       // crosshair on the left button; windowing stays on the right button via
       // NiiVue's default secondaryDragMode.
       primaryDragMode: DRAG_MODE.crosshair,
+      crosshairWidth: 1,
       isDragDropEnabled: false, // handled by app (Volume component)
       // A tile is only created for an image that is on its way; errors cover it.
       placeholderText: 'Loading…',

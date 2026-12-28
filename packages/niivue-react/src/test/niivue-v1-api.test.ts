@@ -105,7 +105,9 @@ describe('(a) addMeshOverlay -> nv.addMeshLayer(0, opts)', () => {
     expect(opts.name).toBe('overlay.gii')
     expect(opts.opacity).toBe(0.7)
     expect(opts.colormap).toBe(defaultSettings.defaultMeshOverlayColormap || 'hsv')
-    expect(nv.isColorbarVisible).toBe(true)
+    expect(opts.isColorbarVisible).toBe(true)
+    // The app's colorbar setting decides whether it is drawn.
+    expect(nv.isColorbarVisible).toBe(false)
   })
 
   it('curvature overlay has no colorbar', async () => {

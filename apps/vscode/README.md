@@ -31,7 +31,7 @@ Click **Screenshot** in the menu bar to save the visible tiles as a PNG at twice
 
 ### Saving and Opening Scenes
 
-**NVDocument** in the menu bar saves the selected tile as a NiiVue scene document: its images with their display settings and the view. **Save** writes a `.nvd` file, **Save as JSON** a readable `.nvd.json`. Click a `.nvd` file in the Explorer to open the scene again, or use **NVDocument > Load**; a `.nvd.json` opens with right-click → "NiiVue: Open".
+**NVDocument** in the menu bar saves the selected tile as a NiiVue scene document: its images with their display settings and the view. **Save** writes a `.nvd` file, **Save as JSON** a readable `.nvd.json`. Click a `.nvd` file in the Explorer to open the scene again, or use **NVDocument > Load**; a `.nvd.json` opens with right-click → "NiiVue: Open". The scene brings its view, interpolation, crosshair, radiological convention and colorbar, which then apply to all open images; a setting that the file does not name is at NiiVue's default.
 
 ### Remote Development
 

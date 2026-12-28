@@ -17,6 +17,7 @@ vi.mock('@niivue/niivue', () => {
       return Promise.resolve()
     })
     addEventListener = vi.fn()
+    removeEventListener = vi.fn()
     addMesh = vi.fn(async () => {
       this.meshes.push({})
     })

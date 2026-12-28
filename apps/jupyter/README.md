@@ -30,7 +30,7 @@ NiiVue first checks for an OME-Zarr v3 pyramid at `neuroglancer-tiff/<encoded fi
 
 ### Saving Scenes and Figures
 
-**NVDocument** in the menu bar saves the selected tile as a NiiVue scene document (`.nvd`, or readable `.nvd.json` with **Save as JSON**): its images with their display settings and the view. **Screenshot** saves the visible tiles as a PNG. Both ask for a path in the workspace, starting in the opened file's folder. Double-click a `.nvd` in the file browser to open the scene again, or use **NVDocument > Load**.
+**NVDocument** in the menu bar saves the selected tile as a NiiVue scene document (`.nvd`, or readable `.nvd.json` with **Save as JSON**): its images with their display settings and the view. An opened scene brings its view, interpolation, crosshair, radiological convention and colorbar, which then apply to all open images. **Screenshot** saves the visible tiles as a PNG. Both ask for a path in the workspace, starting in the opened file's folder. Double-click a `.nvd` in the file browser to open the scene again, or use **NVDocument > Load**.
 
 ## Screenshots
 
