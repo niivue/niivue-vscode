@@ -14,6 +14,7 @@ import { Widget } from '@lumino/widgets'
 import { CITATION_DOI_URL } from './citation'
 import { isNotFound, savedMessage, saveToWorkspace } from './save-file'
 import { isTiff, needsTiles, NoPyramidError } from './tiff'
+import { hasFreeBrowse } from './viewer-settings'
 import {
   fetchArrayBuffer,
   fetchJson,
@@ -134,7 +135,7 @@ export class NiivueWidget extends Widget {
         console.log('Iframe loaded, initializing viewer')
         // Send initial settings to initialize the app
         setTimeout(() => {
-          this._sendInitSettings()
+          void this._sendInitSettings()
           // Then send the image
           setTimeout(() => {
             console.log('Sending message with image: ', filePath)
@@ -187,7 +188,8 @@ export class NiivueWidget extends Widget {
           </html>`
   }
 
-  protected _sendInitSettings(): void {
+  protected async _sendInitSettings(): Promise<void> {
+    const freeBrowse = await hasFreeBrowse()
     if (this._iframe.contentWindow) {
       const defaultSettings = {
         showCrosshairs: true,
@@ -197,6 +199,7 @@ export class NiivueWidget extends Widget {
         zoomDragMode: false,
         defaultVolumeColormap: 'gray',
         defaultOverlayColormap: 'redyell',
+        freeBrowse,
       }
 
       console.log('Sending init settings:', defaultSettings)
@@ -302,7 +305,7 @@ export class NiivueWidget extends Widget {
   /** Save a file from the viewer into the workspace, asking for the path. */
   private async _saveFile(body: unknown): Promise<void> {
     const contents = this._docManager.services.contents
-    await saveToWorkspace(body, this._saveFolder(), {
+    const path = await saveToWorkspace(body, this._saveFolder(), {
       askPath: async (suggested) => {
         const result = await InputDialog.getText({
           title: 'Save File',
@@ -351,6 +354,10 @@ export class NiivueWidget extends Widget {
         showErrorMessage(`Could not save ${path}`, error as Error)
       },
     })
+    const id = (body as { id?: unknown } | null)?.id
+    if (id) {
+      this._iframe.contentWindow?.postMessage({ type: 'fileSaved', body: { id, path } }, '*')
+    }
   }
 
   /** Let the user pick a scene document; the viewer loads it as a scene. */
@@ -702,7 +709,7 @@ class CompareWidget extends NiivueWidget {
     this._iframe.onload = () => {
       console.log('Compare view iframe loaded')
       setTimeout(() => {
-        this._sendInitSettings()
+        void this._sendInitSettings()
         // Initialize with multiple panels
         if (this._iframe.contentWindow) {
           this._iframe.contentWindow.postMessage(
