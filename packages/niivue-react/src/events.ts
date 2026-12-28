@@ -2,6 +2,7 @@ import NiiVue, { DRAG_MODE, SLICE_TYPE } from '@niivue/niivue'
 import { Signal } from '@preact/signals'
 import { AppProps } from './components/AppProps'
 import { DocumentSource, isNvdFile, isWebUrl } from './document'
+import { openDocument, openImage } from './loading'
 import { readyStateManager } from './readyState'
 import { NiiVueSettings } from './settings'
 import {
@@ -81,36 +82,18 @@ export async function handleMessage(message: any, appProps: AppProps) {
       break
     case 'addImage':
       {
-        const nv = getUnitinializedNvInstance(nvArray)
-        nv.uri = body.uri
-        nv.isNew = false
-        if (body.loadError) {
-          // Surface the error in the existing on-canvas error overlay
-          // (Volume.tsx) instead of attempting a doomed load.
-          nv.loadError = body.loadError
-          notifyImageLoaded()
-        } else if (typeof body.uri === 'string' && isNvdFile(body.uri)) {
-          // A scene document opened like an image: from a host's file browser
-          // or open dialog, an OS launch, a URL parameter or a drop on a tile.
-          nv.documentData = body.data
-            ? { name: body.uri, data: body.data, url: isWebUrl(body.uri) ? body.uri : undefined }
-            : { name: body.uri, url: body.uri }
-        } else {
-          nv.body = body
-        }
+        addImage(body, appProps)
       }
       break
     case 'loadDocument':
       {
-        // Import a NiiVue scene document (.nvd) into a fresh canvas. The actual
-        // nv.loadDocument call is deferred to NiiVueCanvas, which fires once the
-        // canvas (and its GL context) is attached - mirroring the addImage path.
-        // The message carries the document's bytes, CBOR or JSON.
+        // Import a NiiVue scene document (.nvd) into a fresh canvas. The message
+        // carries the document's bytes, CBOR or JSON.
         const nv = getUnitinializedNvInstance(nvArray)
         const name = body.name || 'document.nvd'
         nv.uri = name
         nv.isNew = false
-        nv.documentData = { name, data: body.document }
+        openDocument(nv, { name, data: body.document }, appProps)
       }
       break
     case 'initCanvas':
@@ -129,6 +112,31 @@ export async function handleMessage(message: any, appProps: AppProps) {
 
   nvArray.value = [...nvArray.value] // triggers rerender after each received message
   return true // Message was handled
+}
+
+/** Open the file of an `addImage` message in a tile, and return its instance. */
+export function addImage(body: any, appProps: AppProps): ExtendedNiivue {
+  const { nvArray } = appProps
+  const nv = getUnitinializedNvInstance(nvArray)
+  nv.uri = body.uri
+  nv.isNew = false
+  if (body.loadError) {
+    // Surface the error in the existing on-canvas error overlay
+    // (Volume.tsx) instead of attempting a doomed load.
+    nv.loadError = body.loadError
+    notifyImageLoaded()
+  } else if (typeof body.uri === 'string' && isNvdFile(body.name ?? body.uri)) {
+    // A scene document opened like an image: from a host's file browser
+    // or open dialog, an OS launch, a URL parameter or a drop on a tile.
+    const source = body.data
+      ? { name: body.uri, data: body.data, url: isWebUrl(body.uri) ? body.uri : undefined }
+      : { name: body.name ?? body.uri, url: body.uri }
+    openDocument(nv, source, appProps)
+  } else {
+    openImage(nv, body, appProps)
+  }
+  nvArray.value = [...nvArray.value]
+  return nv
 }
 
 export function listenToMessages(appProps: AppProps) {
@@ -327,8 +335,6 @@ async function addMeshOverlay(nv: NiiVue, item: any, type: string, settings: Nii
   // addMeshLayer parses the buffer, appends the layer, and updates the mesh
   // internally, so the manual readLayer/push/updateMesh dance is gone. Without a
   // `colormapNegative` the reader picks it, e.g. for a .label with negative values.
-  // Set before addMeshLayer so its internal refresh picks up the flag.
-  nv.isColorbarVisible = true
   await nv.addMeshLayer(0, {
     url,
     name: Array.isArray(item.uri) ? undefined : item.uri,
@@ -572,14 +578,19 @@ export class ExtendedNiivue extends NiiVue {
   }
   isNew = true
   isLoaded = false
-  isLoading = false // Prevent duplicate loadVolume calls during re-renders
-  attached: Promise<void> | null = null // set by NiiVueCanvas; loads await it
+  attached: Promise<void> | null = null // set by NiiVueCanvas
+  allowLoading!: () => void
+  /**
+   * Loads wait for it: until the canvas is attached, or a host without one for
+   * this instance calls `allowLoading`.
+   */
+  canLoad = new Promise<void>((resolve) => (this.allowLoading = resolve))
   loadError = ''
   overlayErrors: string[] = [] // overlays that failed; the image stays
   uri = ''
   key = NaN
-  body = null
-  documentData: DocumentSource | null = null // pending .nvd import, consumed by NiiVueCanvas
+  documentData: DocumentSource | null = null // the .nvd that is loading
+  loaded: Promise<void> = Promise.resolve() // settles with the load in progress
   onVolumeUpdated = () => { }
   onFrameUpdate = (frame: number) => { }
   // v1: cross-canvas pan/3D sync is handled natively by `nv.broadcastTo(targets)`
@@ -617,6 +628,7 @@ function growNvArrayBy(nvArray: Signal<NiiVue[]>, n: number) {
       // crosshair on the left button; windowing stays on the right button via
       // NiiVue's default secondaryDragMode.
       primaryDragMode: DRAG_MODE.crosshair,
+      crosshairWidth: 1,
       isDragDropEnabled: false, // handled by app (Volume component)
       // A tile is only created for an image that is on its way; errors cover it.
       placeholderText: 'Loading…',

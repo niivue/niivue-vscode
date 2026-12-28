@@ -12,7 +12,6 @@ import { Volume } from './Volume'
 export const Container = (props: AppProps) => {
   const { nvArray } = props
   const sizeRef = useRef<HTMLDivElement | null>(null)
-  const render = useSignal(0)
   const windowInnerSize = useSignal({
     width: 100,
     height: 100,
@@ -41,7 +40,7 @@ export const Container = (props: AppProps) => {
 
   useEffect(() => {
     setSize()
-  }, [nvArray.value.length, render.value])
+  }, [nvArray.value.length, nvArray.value.filter((nv) => nv.isLoaded).length])
 
   const canvasSize = computed(() =>
     getCanvasSize(
@@ -93,7 +92,6 @@ export const Container = (props: AppProps) => {
             volumeIndex={i}
             name={names.value[i]}
             key={nv.key}
-            render={render}
             remove={remove(props, i)}
             draggingIndex={draggingIndex}
             dropInsertPos={dropInsertPos}

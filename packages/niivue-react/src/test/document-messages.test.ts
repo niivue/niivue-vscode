@@ -15,7 +15,13 @@ vi.mock('@niivue/niivue', () => {
   }
 })
 
+vi.mock('../loading', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../loading')>()),
+  openImage: vi.fn(),
+}))
+
 import { addImageFromURLParams, ExtendedNiivue, handleMessage, loadDocumentEvent } from '../events'
+import { openImage } from '../loading'
 
 function makeProps() {
   return {
@@ -30,6 +36,7 @@ const firstCanvas = (props: AppProps) => props.nvArray.value[0] as ExtendedNiivu
 afterEach(() => {
   delete (globalThis as any).vscode
   vi.restoreAllMocks()
+  vi.mocked(openImage).mockClear()
 })
 
 describe('scene documents sent as images', () => {
@@ -40,7 +47,7 @@ describe('scene documents sent as images', () => {
     await handleMessage({ type: 'addImage', body: { data, uri: 'scans/scene.nvd' } }, props)
 
     expect(firstCanvas(props).documentData).toEqual({ name: 'scans/scene.nvd', data })
-    expect(firstCanvas(props).body).toBeNull()
+    expect(openImage).not.toHaveBeenCalled()
   })
 
   it('keeps the web URL of a document that arrives with its bytes', async () => {
@@ -68,7 +75,7 @@ describe('scene documents sent as images', () => {
 
     await handleMessage({ type: 'addImage', body }, props)
 
-    expect(firstCanvas(props).body).toBe(body)
+    expect(openImage).toHaveBeenCalledWith(firstCanvas(props), body, props)
     expect(firstCanvas(props).documentData).toBeNull()
   })
 
@@ -78,7 +85,7 @@ describe('scene documents sent as images', () => {
 
     await handleMessage({ type: 'addImage', body }, props)
 
-    expect(firstCanvas(props).body).toBe(body)
+    expect(openImage).toHaveBeenCalledWith(firstCanvas(props), body, props)
   })
 
   it('hands loadDocument bytes to the canvas', async () => {

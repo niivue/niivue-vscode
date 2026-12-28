@@ -1,0 +1,97 @@
+import type { Page } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
+import { expect, test } from './fixtures'
+import { BASE_URL, waitForImageLoad } from './utils'
+
+/**
+ * The developer switch between the app's GUI and FreeBrowse. Normal builds do
+ * not contain it: build and run with VITE_GUI_SWITCH=true.
+ */
+test.skip(process.env.VITE_GUI_SWITCH !== 'true', 'needs a build with VITE_GUI_SWITCH=true')
+
+function scene(page: Page) {
+  return page.evaluate(() =>
+    ((window as any).scenes ?? (window as any).appProps.nvArray.value).map((nv: any) => ({
+      isOnPage: !!nv.canvas?.isConnected && !!nv.view,
+      colormap: nv.volumes[0]?.colormap,
+      calMax: nv.volumes[0]?.calMax,
+      sliceType: nv.sliceType,
+    })),
+  )
+}
+
+test('the scene survives the change to FreeBrowse and back', async ({ page }) => {
+  await page.goto(`${BASE_URL}?gui=niivue`)
+  await expect(page.getByTestId('gui-switch')).toBeVisible()
+  for (const name of ['lesion.nii.gz', 'pcasl.nii.gz']) {
+    const uri = BASE_URL + name
+    await page.evaluate(
+      (uri) => window.postMessage({ type: 'addImage', body: { data: '', uri } }, '*'),
+      uri,
+    )
+    await waitForImageLoad(page)
+  }
+  await page.evaluate(() =>
+    (window as any).appProps.nvArray.value[0].setVolume(0, { colormap: 'Hot', calMax: 2 }),
+  )
+  const before = await scene(page)
+  // The app's list is empty while the other GUI has the scenes.
+  await page.evaluate(() => {
+    const w = window as any
+    w.scenes = [...w.appProps.nvArray.value]
+  })
+
+  await page.getByTestId('gui-switch').click()
+  await expect(page.getByTestId('gui-freebrowse').locator('canvas')).toHaveCount(1)
+  await expect.poll(async () => (await scene(page))[0].isOnPage).toBe(true)
+  expect((await scene(page))[1].isOnPage).toBe(false)
+  await page.getByRole('radio', { name: 'Coronal' }).click()
+
+  await page.getByTestId('gui-switch').click()
+  await expect(page.getByTestId('image-drop').locator('canvas')).toHaveCount(2)
+  await expect.poll(async () => (await scene(page)).every((nv: any) => nv.isOnPage)).toBe(true)
+  expect(
+    await page.evaluate(() => {
+      const w = window as any
+      return w.scenes.every((nv: any, i: number) => nv === w.appProps.nvArray.value[i])
+    }),
+  ).toBe(true)
+  const [first, second] = await scene(page)
+  expect(first).toMatchObject({ colormap: 'Hot', calMax: 2, sliceType: 1 })
+  expect(second).toMatchObject({ ...before[1], sliceType: 1 })
+})
+
+for (const gui of ['niivue', 'freebrowse']) {
+  test(`the host opens, saves and reopens a scene in ${gui}`, async ({ page }) => {
+    await page.goto(`${BASE_URL}?gui=${gui}`)
+    const host = page.getByTestId('gui-host')
+    const files = page.getByTestId('gui-host-files')
+    await expect(page.getByTestId(`gui-${gui}`)).toBeVisible()
+    await expect(page.getByTestId('gui-switch')).toBeEnabled()
+
+    const image = await (await page.request.get(BASE_URL + 'lesion.nii.gz')).body()
+    await files.setInputFiles({ name: 'lesion.nii.gz', mimeType: '', buffer: image })
+    await expect(page.getByTestId('gui-host-status')).toContainText('(modified)')
+    await expect(page.getByTestId('gui-switch')).toBeEnabled()
+    await host.getByRole('checkbox').check()
+
+    const download = page.waitForEvent('download')
+    await host.getByRole('button', { name: 'Save' }).click()
+    const saved = await readFile(await (await download).path())
+    expect(saved.length).toBeGreaterThan(1000)
+    await expect(page.getByTestId('gui-host-status')).not.toContainText('(modified)')
+
+    await files.setInputFiles({ name: 'scene.nvd', mimeType: '', buffer: saved })
+    await expect(page.getByTestId('gui-host-status')).toContainText('(modified)')
+
+    await expect(page.getByTestId('gui-switch')).toBeEnabled()
+
+    await files.setInputFiles({
+      name: 'broken.nii.gz',
+      mimeType: '',
+      buffer: Buffer.from('no image'),
+    })
+    await expect(page.getByTestId('gui-host-status')).toContainText('NIFTI')
+    await expect(page.getByTestId('gui-switch')).toBeEnabled()
+  })
+}

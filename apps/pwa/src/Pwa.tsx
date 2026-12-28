@@ -3,12 +3,12 @@ import {
   ImageDrop,
   Menu,
   StatusBar,
-  createViewerClient,
+  createViewerCommands,
   listenToMessages,
   type AppProps,
 } from '@niivue/react'
 import { computed } from '@preact/signals'
-import { useEffect } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 import { HomeScreen } from './components/HomeScreen'
 
 // Build metadata for the brand menu's About dialog (injected by vite.config.ts).
@@ -18,18 +18,23 @@ const appInfo = {
   repoUrl: __GIT_REPO_URL__,
 }
 
+// Developer switch to another GUI: `?gui=` in development builds and in builds
+// made with VITE_GUI_SWITCH=true. Other builds do not contain the other GUI.
+const hasGuiSwitch =
+  (import.meta.env.DEV || import.meta.env.VITE_GUI_SWITCH === 'true') &&
+  new URLSearchParams(window.location.search).has('gui')
+
 export const Pwa = ({ appProps }: { appProps: AppProps }) => {
-  const nImages = computed(() => appProps.nvArray.value.length)
-  const showHomeScreen = computed(() => nImages.value == 0)
+  const [guiHost, setGuiHost] = useState<typeof import('./gui/GuiHost') | null>(null)
 
   useEffect(() => {
     listenToMessages(appProps)
-    // Expose appProps + the Viewer-Host Protocol client to window for E2E
+    // Expose appProps + the Viewer-Host Protocol commands to window for E2E
     // testing and programmatic use. The UI's drop/menu paths share the same
-    // message bus the client wraps.
+    // message bus the commands wrap.
     if (import.meta.env.DEV || (window as any).PLAYWRIGHT_TEST) {
       ;(window as any).appProps = appProps
-      ;(window as any).viewerClient = createViewerClient(appProps)
+      ;(window as any).viewerClient = createViewerCommands(appProps)
     }
 
     if ('launchQueue' in window) {
@@ -56,8 +61,22 @@ export const Pwa = ({ appProps }: { appProps: AppProps }) => {
       })
     }
 
+    if (hasGuiSwitch) {
+      import('./gui/GuiHost').then(setGuiHost, console.error)
+    }
+
     document.dispatchEvent(new Event('AppReady'))
   }, [])
+
+  if (hasGuiSwitch) {
+    return guiHost && <guiHost.GuiHost appProps={appProps} Page={Page} />
+  }
+  return <Page appProps={appProps} />
+}
+
+const Page = ({ appProps }: { appProps: AppProps }) => {
+  const nImages = computed(() => appProps.nvArray.value.length)
+  const showHomeScreen = computed(() => nImages.value == 0)
 
   return (
     <ImageDrop>

@@ -1,6 +1,6 @@
 {
   "name": "@niivue/pwa",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "private": true,
   "type": "module",
   "description": "Progressive Web App for NiiVue neuroimaging viewer",
@@ -74,6 +74,7 @@
     "@vitest/ui": "^4.1.6",
     "autoprefixer": "^10.5.0",
     "cross-env": "^7.0.3",
+    "freebrowse": "2.6.2",
     "jsdom": "^30.0.1",
     "monocart-reporter": "^2.11.2",
     "postcss": "^8.5.14",

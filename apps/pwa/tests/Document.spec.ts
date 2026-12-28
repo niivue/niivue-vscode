@@ -125,6 +125,69 @@ test.describe('NVDocument (.nvd) import/export', () => {
     expect(await sceneState(page)).toEqual({ canvases: 1, volumes: 1, loadError: '' })
   })
 
+  test('a scene keeps its view and settings', async ({ page }) => {
+    await page.goto(BASE_URL)
+    await loadTestImage(page)
+    const saved = {
+      sliceType: 1,
+      showRender: 0,
+      crosshairWidth: 3,
+      isRadiological: true,
+      isColorbarVisible: true,
+      volumeIsNearestInterpolation: true,
+    }
+    const bytes = await page.evaluate((saved) => {
+      const nv = (window as any).appProps.nvArray.value[0]
+      Object.assign(nv, saved)
+      return Array.from(nv.serializeDocument() as Uint8Array)
+    }, saved)
+    const settingsOfTiles = () =>
+      page.evaluate(
+        (names) =>
+          (window as any).appProps.nvArray.value.map((nv: any) =>
+            Object.fromEntries(names.map((name) => [name, nv[name]])),
+          ),
+        Object.keys(saved),
+      )
+
+    await page.goto(BASE_URL)
+    await loadTestImage(page)
+    await dropFile(page, bytes, 'scene.nvd')
+    await waitForImageLoad(page)
+
+    // The image that was open takes the settings, but keeps its own 3D tile and line width.
+    const shared = { ...saved, showRender: 2, crosshairWidth: 1 }
+    await expect.poll(settingsOfTiles).toEqual([shared, saved])
+
+    // The file omits what is at NiiVue's default: that wins over the app's settings too.
+    const plain = { volumes: [{ url: `${BASE_URL}lesion.nii.gz` }] }
+    await dropFile(page, Array.from(Buffer.from(JSON.stringify(plain))), 'plain.nvd.json')
+    await waitForImageLoad(page)
+    const defaults = {
+      sliceType: 3,
+      showRender: 2,
+      crosshairWidth: 2,
+      isRadiological: false,
+      isColorbarVisible: false,
+      volumeIsNearestInterpolation: false,
+    }
+    await expect.poll(async () => (await settingsOfTiles())[2]).toEqual(defaults)
+
+    // What a script sets on one instance stays and applies to all tiles.
+    const scripted = { sliceType: 0, isRadiological: true, isColorbarVisible: true }
+    await page.evaluate((scripted) => {
+      Object.assign((window as any).appProps.nvArray.value[1], scripted)
+    }, scripted)
+    await expect
+      .poll(settingsOfTiles)
+      .toEqual([shared, saved, defaults].map((own) => ({
+        ...defaults,
+        showRender: own.showRender,
+        crosshairWidth: own.crosshairWidth,
+        ...scripted,
+      })))
+  })
+
   test('a hand-written JSON scene that links its volume by URL loads', async ({ page }) => {
     await page.goto(BASE_URL)
     await page.waitForLoadState('networkidle')

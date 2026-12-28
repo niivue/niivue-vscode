@@ -34,6 +34,7 @@ vi.mock('@niivue/niivue', () => {
       })
     })
     addEventListener = vi.fn()
+    removeEventListener = vi.fn()
     addVolume = vi.fn(() => {
       calls.push('addVolume')
       this.volumes.push({})
@@ -53,20 +54,25 @@ vi.mock('@niivue/niivue', () => {
 // Import AFTER the mocks are registered.
 import { NiiVueCanvas } from '../components/NiiVueCanvas'
 import { ExtendedNiivue } from '../events'
+import { openImage } from '../loading'
 import { defaultSettings } from '../settings'
 
 function mountCanvas(nv: any) {
   nv.onVolumeUpdated = vi.fn()
   const nvArray = signal<any[]>([nv])
+  const sliceType = signal(3)
+  const settings = signal({ ...defaultSettings })
+  // .nrrd skips the NIfTI header peek; the buffer path still ends in addVolume.
+  const body = { data: new ArrayBuffer(64), uri: 'volume.nrrd' }
+  openImage(nv, body, { nvArray, sliceType, settings })
   render(
     <NiiVueCanvas
       nv={nv}
       width={100}
       height={100}
-      render={signal(0)}
       nvArray={nvArray}
-      sliceType={signal(3)}
-      settings={signal({ ...defaultSettings })}
+      sliceType={sliceType}
+      settings={settings}
       {...({} as any)}
     />,
   )
@@ -85,8 +91,6 @@ describe('NiiVueCanvas attach gate', () => {
 
   it('does not call addVolume until attachToCanvas has resolved', async () => {
     const nv = new ExtendedNiivue({}) as any
-    // .nrrd skips the NIfTI header peek; the buffer path still ends in addVolume.
-    nv.body = { data: new ArrayBuffer(64), uri: 'volume.nrrd' }
     mountCanvas(nv)
 
     await waitFor(() => expect(calls).toContain('attach:start'))
@@ -104,7 +108,6 @@ describe('NiiVueCanvas attach gate', () => {
   // Headless CI has no GPU adapter, so attach always rejects there.
   it('still loads when attachToCanvas rejects, without reporting a load error', async () => {
     const nv = new ExtendedNiivue({}) as any
-    nv.body = { data: new ArrayBuffer(64), uri: 'volume.nrrd' }
     mountCanvas(nv)
 
     await waitFor(() => expect(calls).toContain('attach:start'))
@@ -118,7 +121,6 @@ describe('NiiVueCanvas attach gate', () => {
 
   it('does not load into a tile closed while attaching', async () => {
     const nv = new ExtendedNiivue({}) as any
-    nv.body = { data: new ArrayBuffer(64), uri: 'volume.nrrd' }
     const nvArray = mountCanvas(nv)
 
     await waitFor(() => expect(calls).toContain('attach:start'))
