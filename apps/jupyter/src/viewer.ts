@@ -13,7 +13,7 @@ import { ServerConnection } from '@jupyterlab/services'
 import { Widget } from '@lumino/widgets'
 import { CITATION_DOI_URL } from './citation'
 import { isNotFound, savedMessage, saveToWorkspace } from './save-file'
-import { isTiff, needsTiles } from './tiff'
+import { isTiff, needsTiles, NoPyramidError } from './tiff'
 import {
   fetchArrayBuffer,
   fetchJson,
@@ -41,6 +41,9 @@ const MESH_LAYER_EXTENSIONS = [
 ]
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+const sizeText = (size?: number | null) =>
+  typeof size === 'number' ? `${Math.round(size / 1024 ** 2)} MiB` : 'unknown size'
 
 export class NiivueWidget extends Widget {
   private _context: DocumentRegistry.IContext<DocumentRegistry.IModel>
@@ -80,10 +83,11 @@ export class NiivueWidget extends Widget {
     loading.className = 'jp-NiivueWidget-loading'
     loading.textContent = 'Opening TIFF'
     this.node.replaceChildren(loading)
+    let size: number | null | undefined
     try {
       // Context.contentsModel omits the file size in JupyterLab 4.
       const { path } = this._context
-      const { size } = await this._docManager.services.contents.get(path, { content: false })
+      size = (await this._docManager.services.contents.get(path, { content: false })).size
       if (this.isDisposed) {
         return
       }
@@ -96,8 +100,17 @@ export class NiivueWidget extends Widget {
         this._initializeViewer()
       }
     } catch (error) {
-      if (!this.isDisposed) {
-        this._showError(error instanceof Error ? error.message : String(error))
+      if (this.isDisposed) {
+        return
+      }
+      if (error instanceof NoPyramidError) {
+        const button = document.createElement('button')
+        button.className = 'jp-mod-styled jp-mod-accept'
+        button.textContent = `Open as volume (loads the whole file, ${sizeText(size)})`
+        button.onclick = () => this._initializeViewer()
+        this._showError(error.message, button)
+      } else {
+        this._showError(errorText(error))
       }
     }
   }
@@ -236,7 +249,7 @@ export class NiivueWidget extends Widget {
     return body
   }
 
-  private _showError(message: string): void {
+  private _showError(message: string, action?: HTMLElement): void {
     const errorDiv = document.createElement('div')
     errorDiv.className = 'jp-NiivueWidget-error'
     errorDiv.innerHTML = `
@@ -247,6 +260,9 @@ export class NiivueWidget extends Widget {
     `
     // File names and server messages must not be read as HTML.
     errorDiv.querySelector('p')!.textContent = message
+    if (action) {
+      errorDiv.firstElementChild!.append(action)
+    }
     this.node.innerHTML = ''
     this.node.appendChild(errorDiv)
   }
@@ -515,11 +531,16 @@ export class NiivueWidget extends Widget {
         // Several .label files make one layer with a color per label.
         const isMulti = body.type === 'addMeshOverlay'
         const selected = result.value.slice(0, isMulti ? undefined : 1)
-        if (selected.some((item) => needsTiles(item.path, item.size))) {
-          Notification.warning('Large TIFFs open separately. Choose Open With → NiiVue Viewer.', {
-            autoClose: 6000,
+        const large = selected.find((item) => needsTiles(item.path, item.size))
+        if (large) {
+          const { button } = await showDialog({
+            title: 'Load Large TIFF?',
+            body: `An overlay loads the whole file (${sizeText(large.size)}).`,
+            buttons: [Dialog.cancelButton(), Dialog.okButton({ label: 'Load' })],
           })
-          return
+          if (!button.accept) {
+            return
+          }
         }
         await this._loadOverlaysAndSend(
           selected.map((item) => item.path),

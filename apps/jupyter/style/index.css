@@ -34,6 +34,10 @@
   opacity: 0.8;
 }
 
+.jp-NiivueWidget-error button {
+  margin-top: 16px;
+}
+
 .jp-NiivueWidget-loading {
   display: flex;
   align-items: center;

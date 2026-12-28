@@ -5,6 +5,9 @@ import { getFileUrl } from './url-utils'
 const VOLUME_LIMIT = 64 * 1024 ** 2
 const OPEN_RANGE_LIMIT = 32 * 1024 ** 2
 
+/** The TIFF is readable, but not as a slide with an overview. */
+export class NoPyramidError extends Error {}
+
 export const isTiff = (path: string) => /\.tiff?$/i.test(path)
 
 // Small stacks keep the volume viewer, including 3D rendering and overlays.
@@ -31,12 +34,12 @@ export async function openTiffSource(
       const match = range?.match(/^bytes=(\d+)-(\d+)$/)
       const length = match ? Number(match[2]) - Number(match[1]) + 1 : 0
       if (!(length > 0 && length <= VOLUME_LIMIT)) {
-        throw new Error('This TIFF needs a smaller tile size or a TIFF tile service.')
+        throw new NoPyramidError('This TIFF needs a smaller tile size or a TIFF tile service.')
       }
       if (openingBudget !== null) {
         openingBudget -= length
         if (openingBudget < 0) {
-          throw new Error(
+          throw new NoPyramidError(
             'TIFF preview exceeds 32 MiB. Create a coarser pyramid or enable a TIFF tile service.',
           )
         }
@@ -63,11 +66,17 @@ export async function openTiffSource(
     await response.body?.cancel()
     // Ordinary Jupyter servers can serve tiled pyramids by byte range.
     const { TiffSlideSource } = await import('@niivue/nv-ext-tile/tiff')
-    const source = await TiffSlideSource.fromUrl(file, { fetch: request, signal })
+    const flat = 'This TIFF needs a resolution pyramid or a TIFF tile service.'
+    const source = await TiffSlideSource.fromUrl(file, { fetch: request, signal }).catch(
+      (error) => {
+        // The reader has no error type for images stored in strips.
+        throw /no tiled pyramid/.test(error?.message) ? new NoPyramidError(flat) : error
+      },
+    )
     // Fitting a single-resolution slide would request every full-size tile.
     if (source.manifest.levels.length === 1 && !source.planes) {
       source.dispose()
-      throw new Error('This TIFF needs a resolution pyramid or a TIFF tile service.')
+      throw new NoPyramidError(flat)
     }
     openingBudget = null
     return source

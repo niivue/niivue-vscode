@@ -37,9 +37,9 @@ releases each app that ships it.
    `release_vscode.yml`, `release_jupyterlab.yml`, `release_streamlit.yml`,
    `release_desktop.yml` or `release_matlab.yml`. All of them can also be started
    by hand (`workflow_dispatch`) to repeat a release of the version in
-   `package.json`; the MATLAB one releases only when started on the
-   tag, and never replaces an uploaded file. If its upload
-   failed, delete the draft release before starting it again.
+   `package.json`. The desktop and MATLAB ones have to be started on the tag of
+   that version, and stop if the version is already published. On a branch the
+   MATLAB one only builds and checks the toolbox.
 
 The desktop release takes its notes from the new section of
 `apps/desktop-tauri/CHANGELOG.md`. Tauri reads the installer version from

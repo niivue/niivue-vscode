@@ -81,6 +81,20 @@ jobs:
           node scripts/release/changelog-section.mjs packages/niivue-matlab/CHANGELOG.md "$version" > notes.md
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
+      # The release step overwrites files. An unfinished release is still a draft
+      # and can be completed by a run on its tag.
+      - name: Refuse to change a published release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          published=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select(.draft == false) | .tag_name')
+          if grep -qxF "$GITHUB_REF_NAME" <<< "$published"; then
+            echo "::error::$GITHUB_REF_NAME is already published."
+            exit 1
+          fi
+
       # The desktop updater reads the repository's latest release, so this one
       # must not become it.
       - name: Create GitHub Release
@@ -90,7 +104,5 @@ jobs:
           name: NiiVue for MATLAB ${{ steps.release.outputs.version }}
           body_path: notes.md
           make_latest: false
-          # Keep the file of a release that is already out
-          overwrite_files: false
           fail_on_unmatched_files: true
           files: niivue-matlab.mltbx
