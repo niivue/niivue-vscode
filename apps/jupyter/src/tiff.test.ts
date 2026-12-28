@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { ServerConnection } from '@jupyterlab/services'
 import { NVSlide } from '@niivue/niivue'
-import { slideStatus } from './slide'
+import { slideStatus, trackFailedTiles } from './slide'
 import { needsTiles, openTiffSource } from './tiff'
 
 const baseUrl = 'https://hub.example.org/user/me@example.org/'
@@ -145,14 +145,45 @@ describe('TIFF streaming', () => {
     try {
       slide.fitToScreen(screen)
       slide.requestVisibleTiles(screen)
-      expect(slideStatus(slide)).toContain('Only the center')
+      expect(slideStatus(slide, new Set())).toContain('Only the center')
       slide.zoomBy(16, 400, 400, screen)
       slide.requestVisibleTiles(screen)
-      expect(slideStatus(slide)).toContain('Drag to pan')
+      expect(slideStatus(slide, new Set())).toContain('Drag to pan')
     } finally {
       slide.dispose()
     }
   })
+
+  it('reports failed tiles only until the automatic retry loads them', async () => {
+    let failing = false
+    const fetch = async (request: Request) => {
+      const key = request.url.split('?')[0].slice(root.length)
+      return failing && key.startsWith('0/c/') ? new Response(null, { status: 500 }) : store(key)
+    }
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const settings = ServerConnection.makeSettings({ baseUrl, fetch })
+    const slide = NVSlide.fromSource(await openTiffSource(path, settings, signal))
+    const failed = trackFailedTiles(slide)
+    failing = true
+    const screen = { widthCss: 800, heightCss: 800 }
+    const status = () => {
+      slide.requestVisibleTiles(screen)
+      return slideStatus(slide, failed)
+    }
+    try {
+      slide.fitToScreen(screen)
+      slide.zoomBy(128, 400, 400, screen)
+      expect(status()).toContain('Drag to pan')
+      await vi.waitFor(() => expect(status()).toContain('failed to load'), 5000)
+      expect(status()).not.toMatch(/reopen/i)
+      failing = false
+      await vi.waitFor(() => expect(status()).toContain('Drag to pan'), 5000)
+      expect(slide.stats.failures).toBeGreaterThan(0)
+    } finally {
+      slide.dispose()
+      vi.restoreAllMocks()
+    }
+  }, 15000)
 
   it('bounds all sampling reads together before rejecting a flat TIFF', async () => {
     const tiff = flatTiff()
