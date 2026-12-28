@@ -56,27 +56,27 @@
   "jupyter-glue": {
     "label": "`apps/jupyter`",
     "stats": {
-      "statements": 48.5,
-      "branches": 46.8,
-      "functions": 45.6,
-      "lines": 47.5
+      "statements": null,
+      "branches": null,
+      "functions": null,
+      "lines": null
     },
     "counts": {
       "statements": {
-        "covered": 220,
-        "total": 454
+        "covered": 0,
+        "total": 0
       },
       "branches": {
-        "covered": 125,
-        "total": 267
+        "covered": 0,
+        "total": 0
       },
       "functions": {
-        "covered": 47,
-        "total": 103
+        "covered": 0,
+        "total": 0
       },
       "lines": {
-        "covered": 209,
-        "total": 440
+        "covered": 0,
+        "total": 0
       }
     }
   },
@@ -137,54 +137,54 @@
   "desktop-glue": {
     "label": "`apps/desktop-tauri`",
     "stats": {
-      "statements": null,
-      "branches": null,
-      "functions": null,
-      "lines": null
+      "statements": 80.6,
+      "branches": 59.1,
+      "functions": 81,
+      "lines": 82.8
     },
     "counts": {
       "statements": {
-        "covered": 0,
-        "total": 0
+        "covered": 50,
+        "total": 62
       },
       "branches": {
-        "covered": 0,
-        "total": 0
+        "covered": 13,
+        "total": 22
       },
       "functions": {
-        "covered": 0,
-        "total": 0
+        "covered": 17,
+        "total": 21
       },
       "lines": {
-        "covered": 0,
-        "total": 0
+        "covered": 48,
+        "total": 58
       }
     }
   },
   "_overall": {
     "label": "Overall",
     "stats": {
-      "statements": 48.5,
-      "branches": 46.8,
-      "functions": 45.6,
-      "lines": 47.5
+      "statements": 80.6,
+      "branches": 59.1,
+      "functions": 81,
+      "lines": 82.8
     },
     "counts": {
       "statements": {
-        "covered": 220,
-        "total": 454
+        "covered": 50,
+        "total": 62
       },
       "branches": {
-        "covered": 125,
-        "total": 267
+        "covered": 13,
+        "total": 22
       },
       "functions": {
-        "covered": 47,
-        "total": 103
+        "covered": 17,
+        "total": 21
       },
       "lines": {
-        "covered": 209,
-        "total": 440
+        "covered": 48,
+        "total": 58
       }
     }
   }
