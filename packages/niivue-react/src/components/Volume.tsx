@@ -2,6 +2,7 @@ import '../styles/tokens.css'
 import './Volume.css'
 import { computed, Signal, useSignal } from '@preact/signals'
 import { useEffect, useRef } from 'preact/hooks'
+import { destroyWithContext } from '../droppedContext'
 import { ExtendedNiivue, postOverlays } from '../events'
 import { getSpatialUnit } from '../utility'
 import { AppProps, SelectionMode } from './AppProps'
@@ -81,7 +82,7 @@ export const Volume = (props: AppProps & VolumeProps) => {
   useEffect(
     () => () => {
       if (!props.nvArray.peek().includes(nv)) {
-        Promise.resolve(nv.attached).then(() => nv.destroy())
+        Promise.resolve(nv.attached).then(() => destroyWithContext(nv))
       }
     },
     [],

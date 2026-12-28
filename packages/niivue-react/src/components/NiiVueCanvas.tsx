@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'preact/hooks'
 import { attachWithBackend } from '../backend'
+import { useDroppedContext } from '../droppedContext'
 import { ExtendedNiivue } from '../events'
 import { onFrameShown } from '../frameRange'
 import { followInstance, showCrosshair, tileSliceType } from '../sceneSettings'
@@ -20,6 +21,7 @@ export const NiiVueCanvas = ({
   settings,
 }: AppProps & NiiVueCanvasProps) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const isDropped = useDroppedContext(nv, canvasRef)
 
   useEffect(() => {
     if (!canvasRef.current || nv.canvas) {
@@ -81,7 +83,7 @@ export const NiiVueCanvas = ({
 
   return (
     <div
-      className="relative"
+      className={`relative${isDropped.value ? ' nv-canvas-dropped' : ''}`}
       style={{
         width: `${width}px`,
         height: `${height}px`,
@@ -93,6 +95,15 @@ export const NiiVueCanvas = ({
         height={height}
         className="absolute inset-0 w-full h-full object-contain"
       ></canvas>
+      {isDropped.value && (
+        <div className="nv-dropped" role="alert">
+          <div className="nv-dropped-title">Too many images open</div>
+          <div>
+            The browser shows only a limited number of images at once and dropped this one. Close
+            some of the images that still show, then open this one again.
+          </div>
+        </div>
+      )}
     </div>
   )
 }
