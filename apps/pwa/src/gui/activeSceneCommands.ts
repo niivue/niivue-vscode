@@ -31,11 +31,14 @@ export function createActiveSceneCommands(nv: ExtendedNiivue): ViewerCommands {
     async openFiles(files, { add = false, scene } = {}) {
       if (add) {
         findScene(shown(), { scene })
-      } else if (files.length === 0) {
+        await addFiles(nv, files)
+        return [sceneIdOf(nv)]
+      }
+      if (files.length === 0) {
         return []
       }
       for (const [i, file] of files.entries()) {
-        await openFile(nv, file, !add && i === 0)
+        await openFile(nv, file, i === 0)
       }
       return [sceneIdOf(nv)]
     },
@@ -43,6 +46,25 @@ export function createActiveSceneCommands(nv: ExtendedNiivue): ViewerCommands {
 }
 
 const contentOf = (nv: ExtendedNiivue): unknown[] => [...nv.volumes, ...nv.meshes, ...nv.signals]
+
+/** Add files to the scene of `nv`, unless its image is replaced meanwhile. */
+async function addFiles(nv: ExtendedNiivue, files: SceneFile[]) {
+  if (files.some(({ name }) => isNvdFile(name))) {
+    throw new Error('A scene file cannot be added to a scene')
+  }
+  const [image] = contentOf(nv)
+  const id = sceneIdOf(nv)
+  const checkImage = () => {
+    if (!contentOf(nv).includes(image)) {
+      throw new Error(`There is no scene ${id} any more, its image was replaced`)
+    }
+  }
+  for (const file of await Promise.all(files.map(fetchIfRenamed))) {
+    checkImage()
+    await openFile(nv, file, false)
+    checkImage()
+  }
+}
 
 /** Add a file to the scene of `nv`, or put it in place of what the scene holds. */
 async function openFile(nv: ExtendedNiivue, file: SceneFile, isReplacing: boolean) {

@@ -21,6 +21,12 @@ function scene(page: Page) {
   )
 }
 
+function sceneNames(page: Page): Promise<string[]> {
+  return page.evaluate(async () =>
+    (await (window as any).viewerClient.describeScenes()).map(({ scene }: any) => scene),
+  )
+}
+
 test('the scene survives the change to FreeBrowse and back', async ({ page }) => {
   await page.goto(`${BASE_URL}?gui=niivue`)
   await expect(page.getByTestId('gui-switch')).toBeVisible()
@@ -36,6 +42,7 @@ test('the scene survives the change to FreeBrowse and back', async ({ page }) =>
     (window as any).appProps.nvArray.value[0].setVolume(0, { colormap: 'Hot', calMax: 2 }),
   )
   const before = await scene(page)
+  const names = await sceneNames(page)
   // The app's list is empty while the other GUI has the scenes.
   await page.evaluate(() => {
     const w = window as any
@@ -46,6 +53,8 @@ test('the scene survives the change to FreeBrowse and back', async ({ page }) =>
   await expect(page.getByTestId('gui-freebrowse').locator('canvas')).toHaveCount(1)
   await expect.poll(async () => (await scene(page))[0].isOnPage).toBe(true)
   expect((await scene(page))[1].isOnPage).toBe(false)
+  await expect(page.getByTestId('gui-switch')).toBeEnabled()
+  expect(await sceneNames(page)).toEqual([names[0]])
   await page.getByRole('radio', { name: 'Coronal' }).click()
 
   await page.getByTestId('gui-switch').click()
@@ -57,6 +66,8 @@ test('the scene survives the change to FreeBrowse and back', async ({ page }) =>
       return w.scenes.every((nv: any, i: number) => nv === w.appProps.nvArray.value[i])
     }),
   ).toBe(true)
+  await expect(page.getByTestId('gui-switch')).toBeEnabled()
+  expect(await sceneNames(page)).toEqual(names)
   const [first, second] = await scene(page)
   expect(first).toMatchObject({ colormap: 'Hot', calMax: 2, sliceType: 1 })
   expect(second).toMatchObject({ ...before[1], sliceType: 1 })
@@ -117,6 +128,37 @@ test('a drawing of FreeBrowse survives the change and can be continued', async (
   expect(both).toBeGreaterThan(first)
   // Behind the header, whose voxel offset is a float at byte 108.
   expect(mask.subarray(mask.readFloatLE(108)).filter(Boolean)).toHaveLength(both)
+})
+
+test('a file is not added to an image that took the place of the one named', async ({ page }) => {
+  await page.goto(`${BASE_URL}?gui=freebrowse&images=${BASE_URL}lesion.nii.gz`)
+  await expect(page.getByTestId('gui-freebrowse').locator('canvas')).toHaveCount(1)
+  await expect(page.getByTestId('gui-switch')).toBeEnabled()
+  let release = () => {}
+  const isReplaced = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/download?id=1', async (route) => {
+    await isReplaced
+    await route.fulfill({ response: await page.request.fetch(BASE_URL + 'lesion.nii.gz') })
+  })
+  const [scene] = await sceneNames(page)
+  const added = page.evaluate(
+    ([scene, url]) =>
+      (window as any).viewerClient
+        .openFiles([{ name: 'mask.nii.gz', url }], { add: true, scene })
+        .then(String, String),
+    [scene, BASE_URL + 'download?id=1'],
+  )
+  await page.evaluate(
+    (url) => (window as any).viewerClient.openFiles([{ name: 'pcasl.nii.gz', url }]),
+    BASE_URL + 'pcasl.nii.gz',
+  )
+  release()
+  expect(await added).toContain('no scene')
+  const names = await page.evaluate(async () =>
+    (await (window as any).viewerClient.describeScenes())[0].volumes.map(({ name }: any) => name),
+  )
+  expect(names).toHaveLength(1)
+  expect(names[0]).toContain('pcasl')
 })
 
 test('every mask is kept apart by scene and layer until it is saved', async ({ page }) => {
