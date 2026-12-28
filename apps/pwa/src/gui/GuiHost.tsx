@@ -1,24 +1,32 @@
 import { DRAG_MODE } from '@niivue/niivue'
 import {
   ExtendedNiivue,
+  createViewerCommands,
   type AppProps,
   type Disposable,
-  type HostServices,
-  type MountedGui,
+  type GuiContext,
+  type GuiHandle,
   type SceneLocation,
   type Scenes,
+  type ViewerCommands,
   type ViewerGui,
 } from '@niivue/react'
 import { useSignal } from '@preact/signals'
 import type { ComponentType } from 'preact'
 import { useEffect, useMemo, useRef } from 'preact/hooks'
+import { createActiveSceneCommands } from './activeSceneCommands'
 import { createOwnGui } from './ownGui'
 
 interface GuiEntry {
   id: string
   label: string
   load(): Promise<ViewerGui<ExtendedNiivue>>
+  /** What the host drives the GUI by. It acts on the scenes, not on the GUI. */
+  commandsFor(scenes: Scenes<ExtendedNiivue>): ViewerCommands
 }
+
+/** A GUI on the page with the commands the host adds to it. */
+type MountedGui = GuiHandle<ExtendedNiivue> & ViewerCommands
 
 function createViewer(): ExtendedNiivue {
   const nv = new ExtendedNiivue({
@@ -30,15 +38,13 @@ function createViewer(): ExtendedNiivue {
   return nv
 }
 
-const services: HostServices = {
-  async saveFile(bytes, name, mimeType) {
-    const link = document.createElement('a')
-    link.href = URL.createObjectURL(new Blob([bytes], { type: mimeType }))
-    link.download = name
-    link.click()
-    setTimeout(() => URL.revokeObjectURL(link.href), 0)
-    return name
-  },
+const saveFile: GuiContext<ExtendedNiivue>['saveFile'] = async (bytes, name, mimeType) => {
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(new Blob([bytes], { type: mimeType }))
+  link.download = name
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 0)
+  return name
 }
 
 function describe({ mm, values }: SceneLocation): string {
@@ -48,7 +54,7 @@ function describe({ mm, values }: SceneLocation): string {
 
 /**
  * Developer host for exchangeable GUIs: it owns the scenes and a small toolbar,
- * and drives whichever GUI is shown through the contract of
+ * and drives whichever GUI is shown through the interfaces of
  * `@niivue/viewer-protocol` only. `?gui=<id>` picks the GUI to start with, once
  * the images of the URL are loaded.
  */
@@ -61,16 +67,22 @@ export function GuiHost({
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const inputRef = useRef<HTMLInputElement | null>(null)
-  const guiRef = useRef<MountedGui<ExtendedNiivue> | null>(null)
+  const guiRef = useRef<MountedGui | null>(null)
   const subscriptionsRef = useRef<Disposable[]>([])
   const ownGui = useMemo(() => createOwnGui(appProps, Page), [])
   const guisRef = useRef<GuiEntry[] | null>(null)
   const guis = (guisRef.current ??= [
-    { id: 'niivue', label: 'NiiVue', load: async () => ownGui },
+    {
+      id: 'niivue',
+      label: 'NiiVue',
+      load: async () => ownGui,
+      commandsFor: () => createViewerCommands(appProps),
+    },
     {
       id: 'freebrowse',
       label: 'FreeBrowse',
       load: async () => (await import('./freeBrowseGui')).freeBrowseGui,
+      commandsFor: ({ viewers, active }) => createActiveSceneCommands(viewers[active]!),
     },
   ])
   const shown = useSignal(0)
@@ -94,11 +106,18 @@ export function GuiHost({
     }
   }
 
-  const mount = async (gui: ViewerGui<ExtendedNiivue>, scenes: Scenes<ExtendedNiivue>) => {
+  const mount = async (
+    gui: ViewerGui<ExtendedNiivue>,
+    { commandsFor }: GuiEntry,
+    { viewers, active }: Scenes<ExtendedNiivue>,
+  ) => {
+    const scenes =
+      viewers.length > 0 ? { viewers, active } : { viewers: [createViewer()], active: 0 }
     const container = document.createElement('div')
     container.className = 'h-full w-full'
     containerRef.current!.replaceChildren(container)
-    guiRef.current = await gui.mount(container, { scenes, createViewer, services })
+    const handle = await gui.mount(container, { scenes, saveFile })
+    guiRef.current = { ...commandsFor(scenes), ...handle }
     // For E2E tests, in place of the commands of the own GUI alone.
     ;(window as any).viewerClient = guiRef.current
     subscriptionsRef.current = [
@@ -127,7 +146,7 @@ export function GuiHost({
     const old = guiRef.current!
     subscriptionsRef.current.forEach((subscription) => subscription.dispose())
     const scenes = await old.unmount()
-    await mount(next, scenes)
+    await mount(next, guis[index]!, scenes)
     shown.value = index
     await readRadiological()
   }
@@ -136,8 +155,9 @@ export function GuiHost({
     const bytes = new Uint8Array(
       await guiRef.current!.getDocument({ scene: (await activeScene())?.scene }),
     )
-    await services.saveFile!(bytes, 'scene.nvd', 'application/octet-stream')
-    isModified.value = false
+    if ((await saveFile(bytes, 'scene.nvd', 'application/octet-stream')) !== null) {
+      isModified.value = false
+    }
   }
 
   const open = async () => {
@@ -162,7 +182,7 @@ export function GuiHost({
     const params = new URLSearchParams(window.location.search)
     const start = guis.findIndex(({ id }) => id === params.get('gui'))
     run(async () => {
-      await mount(await guis[0]!.load(), { viewers: [], active: 0 })
+      await mount(await guis[0]!.load(), guis[0]!, { viewers: [], active: 0 })
       if (start > 0) {
         if (params.has('images')) {
           await imagesLoaded(appProps)

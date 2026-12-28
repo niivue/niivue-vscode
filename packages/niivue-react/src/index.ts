@@ -29,8 +29,7 @@ export { createViewerCommands, fetchIfRenamed } from './viewerCommands'
 export type {
   Disposable,
   GuiContext,
-  HostServices,
-  MountedGui,
+  GuiHandle,
   SceneDescription,
   SceneDocument,
   SceneFile,

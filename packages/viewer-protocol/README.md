@@ -14,17 +14,21 @@ NiiVue, no framework. It is the shared vocabulary; adapters (e.g.
 | `document.ts`    | `SceneDocument` (NiiVue `NVDocument` / `.nvd`, adopted as-is)  |
 | `client.ts`      | `ViewerCommands`, `SceneFile`, `ViewerEventMap`, `Disposable`  |
 | `scene.ts`       | `SceneCommands` (part of `ViewerCommands`) and their values    |
-| `gui.ts`         | `ViewerGui`, `MountedGui`, `GuiContext`, `HostServices`        |
+| `gui.ts`         | `ViewerGui`, `GuiHandle`, `GuiContext`, `Scenes`               |
 
 A host drives the viewer by the `ViewerCommands`: open files, describe the
 scenes, get and set the view, read a voxel, take a screenshot, save. They use
-plain data only, so they can cross a process boundary. `ViewerGui` mounts an
-exchangeable GUI on live viewer instances and works only inside one page.
-`test/contract.ts` checks any implementation of the commands.
+plain data only, so they can cross a process boundary. `test/contract.ts` checks
+any implementation of the commands.
+
+`ViewerGui` mounts an exchangeable GUI on live viewer instances and works only
+inside one page. A GUI supports three things: it starts on the instances, hands
+them back, and saves through its host. The commands are not its concern: the
+host adds them, as they act on the instances.
 
 `@niivue/react` implements the commands for the viewer's own GUI
 (`createViewerCommands`). Only the developer switch of the PWA (`?gui=`) mounts
-GUIs through `ViewerGui`; nothing uses `pickFiles` yet.
+GUIs through `ViewerGui`.
 
 ## Scope (v1, facade-first)
 
