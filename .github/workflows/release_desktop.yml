@@ -215,6 +215,10 @@ jobs:
           PRERELEASE: ${{ steps.release.outputs.prerelease }}
         run: |
           tagged=$(git ls-remote origin "refs/tags/$TAG" "refs/tags/$TAG^{}" | tail -n 1 | cut -f 1)
+          if [ "$PRERELEASE" = false ] && [ -z "$tagged" ]; then
+            echo "::error::$TAG does not exist. The version PR has to be merged first."
+            exit 1
+          fi
           if [ -n "$tagged" ] && [ "$tagged" != "$(git rev-parse HEAD)" ]; then
             echo "::error::$TAG exists at $tagged, which is not the commit of this run."
             exit 1
