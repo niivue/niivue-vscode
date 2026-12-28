@@ -48,6 +48,22 @@
 }
 .nv-pane-error button { pointer-events: auto; }
 
+.nv-dropped {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 6px;
+  padding: 16px;
+  background: var(--bg-1);
+  color: var(--fg-1);
+  font-size: 12px;
+  text-align: center;
+  z-index: 1; /* under the name and the buttons of the tile */
+  pointer-events: none; /* clicks and drops go to the tile */
+}
+.nv-dropped-title { font-size: 14px; font-weight: 600; color: var(--fg-0); }
+/* NiiVue blames the graphics settings when a context is dropped while it starts. */
+.nv-canvas-dropped > [role='alert']:not(.nv-dropped) { display: none !important; }
+
 .nv-readout {
   /* Anchored bottom-left so it never collides with the 4D navigator (bottom-
      right) or the timeseries graph NiiVue draws in the bottom-right quadrant. */
