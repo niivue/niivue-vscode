@@ -4,7 +4,6 @@ import { differenceInNames } from '../utility'
 test('a single name is shown as its file name, not as an empty difference', () => {
   expect(differenceInNames(['csi_template_zf.mnc'])).toEqual(['csi_template_zf.mnc'])
   expect(differenceInNames(['/data/sub-01/anat/T1w.nii.gz'])).toEqual(['T1w.nii.gz'])
-  expect(differenceInNames(['file:///data/study/'])).toEqual(['study'])
 })
 
 test('diff names of test and test2', () => {

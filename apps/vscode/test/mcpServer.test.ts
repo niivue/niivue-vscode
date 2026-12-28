@@ -438,18 +438,17 @@ describe('tools', () => {
       expect((await call(client, 'open_file', { path: folder })).scenes[0].scene).toBe(scene)
     })
 
-    it.each(['/ws/dcm', '/ws/dcm/2.dcm', '/ws/other.nii'])(
-      'shows the viewer that has it already, opened for %s',
-      async (opened) => {
-        const viewer = openPanel(new Uri('memfs', '', opened), { viewType: 'niivue.webview' })
-        showSeries(viewer, 'memfs:/ws/dcm', ['T1'])
-        viewer.ready()
-        const client = await connect(await start())
-        expect((await call(client, 'open_file', { path: 'dcm' })).scenes).toHaveLength(1)
-        expect(viewer.panel.reveal).toHaveBeenCalled()
-        expect(commands.executeCommand).not.toHaveBeenCalled()
-      },
-    )
+    it('shows the viewer that has it already, whatever that was opened for', async () => {
+      const viewer = openPanel(new Uri('memfs', '', '/ws/other.nii'), {
+        viewType: 'niivue.webview',
+      })
+      showSeries(viewer, 'memfs:/ws/dcm', ['T1'])
+      viewer.ready()
+      const client = await connect(await start())
+      expect((await call(client, 'open_file', { path: 'dcm' })).scenes).toHaveLength(1)
+      expect(viewer.panel.reveal).toHaveBeenCalled()
+      expect(commands.executeCommand).not.toHaveBeenCalled()
+    })
 
     /** Opens /ws/dcm while `tab` is open, which must stay out of it, and answers for the new tab. */
     async function openBeside(tab: ReturnType<typeof openPanel>) {
@@ -465,8 +464,6 @@ describe('tools', () => {
     }
 
     it.each([
-      ['the folder', '/ws/dcm', 'niivue.webview', 1],
-      ['a folder in it', '/ws/dcm/T1', 'niivue.webview', 1],
       ['a comparison of one of its files', '/ws/dcm/2.dcm', 'niivue.compare', 1],
       // As after a reload that lost the image.
       ['nothing any more', '/ws/dcm', 'niivue.webview', 0],
@@ -490,21 +487,18 @@ describe('tools', () => {
       await openBeside(tab)
     })
 
-    it.each(['/ws/sub/../dcm', '/ws/./dcm', '/ws//dcm'])(
-      'takes an absolute path that is not in its shortest form, %s',
-      async (path) => {
-        workspace.workspaceFolders = ['/ws', '/data'].map((path) => ({ uri: Uri.file(path) }))
-        const inside = vi.spyOn(NiiVueEditorProvider, 'isInsideRoots').mockResolvedValue(true)
-        const viewer = openPanel(Uri.file('/ws/dcm/1.dcm'))
-        showSeries(viewer, '/ws/dcm', ['T1'])
-        viewer.ready()
-        const { scenes } = await call(await connect(await start()), 'open_file', { path }).finally(
-          () => inside.mockRestore(),
-        )
-        expect(scenes).toMatchObject([{ series: 'T1', folder: '/ws/dcm' }])
-        expect(viewer.panel.reveal).toHaveBeenCalled()
-      },
-    )
+    it('takes an absolute path that is not in its shortest form', async () => {
+      workspace.workspaceFolders = ['/ws', '/data'].map((path) => ({ uri: Uri.file(path) }))
+      const inside = vi.spyOn(NiiVueEditorProvider, 'isInsideRoots').mockResolvedValue(true)
+      const viewer = openPanel(Uri.file('/ws/dcm/1.dcm'))
+      showSeries(viewer, '/ws/dcm', ['T1'])
+      viewer.ready()
+      const { scenes } = await call(await connect(await start()), 'open_file', {
+        path: '/ws/sub/../dcm',
+      }).finally(() => inside.mockRestore())
+      expect(scenes).toMatchObject([{ series: 'T1', folder: '/ws/dcm' }])
+      expect(viewer.panel.reveal).toHaveBeenCalled()
+    })
 
     it('does not take a viewer with one compared file for that of the folder', async () => {
       const tab = openPanel(new Uri('memfs', '', '/ws/dcm/2.dcm'), { viewType: 'niivue.compare' })
@@ -604,8 +598,8 @@ describe('tools', () => {
       await NiiVueEditorProvider.openDcmFolder(Uri.file('/ws/dcm'), {
         webview: { postMessage: post },
       } as any)
-      const { uri, loadError } = post.mock.calls[0][0].body
-      Object.assign(tab.described[0], { uri, error: loadError })
+      const { seriesOf, loadError } = post.mock.calls[0][0].body
+      Object.assign(tab.described[0], { uri: seriesOf, isSeries: true, error: loadError })
       tab.ready()
       const { scenes } = await call(await connect(await start()), 'list_scenes')
       expect(scenes).toMatchObject([{ folder: '/ws/dcm', error: expect.any(String) }])

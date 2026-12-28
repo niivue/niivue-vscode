@@ -357,7 +357,8 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
       panel.webview.postMessage({
         type: 'addImage',
         body: {
-          uri: `${folderUri}/`, // the slash tells a folder from a file without extension
+          uri: folderUri.toString(),
+          seriesOf: `${folderUri}/`, // names the folder itself, not a file of it
           loadError: `Could not open ${folderUri.toString(true)}: ${
             error instanceof Error ? error.message : String(error)
           }`,

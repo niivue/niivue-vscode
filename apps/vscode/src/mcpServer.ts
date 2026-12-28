@@ -1,12 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
-import type {
-  SceneCommands,
-  SceneDescription,
-  SceneId,
-  ScenePoint,
-  SceneView,
-} from '@niivue/viewer-protocol'
+import type { AgentMethods } from '@niivue/react'
+import type { SceneDescription, SceneId, ScenePoint, SceneView } from '@niivue/viewer-protocol'
 import { createHash, randomUUID, timingSafeEqual } from 'crypto'
 import { type IncomingMessage, type ServerResponse, createServer } from 'http'
 import type { AddressInfo } from 'net'
@@ -24,6 +19,7 @@ type Editor = typeof NiiVueEditorProvider
 const HOST = '127.0.0.1'
 const MAX_REQUEST_BYTES = 1024 * 1024
 const OPEN_TIMEOUT_MS = 30_000
+const OPEN_POLL_MS = 100
 const CALL_TIMEOUT_MS = 60_000
 
 /**
@@ -497,7 +493,6 @@ function entryAt<T>(entries: T[], path: string, pathOfEntry: (entry: T) => strin
  */
 class Viewers {
   private readonly connections = new Map<vscode.WebviewPanel, Connection>()
-  private readonly waiting = new Set<() => void>()
   private subscription: vscode.Disposable | undefined
   /** Names differ from run to run, so one an agent kept never means another scan. */
   private readonly run = randomUUID().slice(0, 4)
@@ -528,7 +523,6 @@ class Viewers {
         }),
       ),
     )
-    this.refuseIfDisposed()
     const current = answers.filter(({ viewer }) => isOpen(viewer))
     const loading = current.filter(({ isLoading }) => isLoading).map(({ viewer }) => viewer)
     const empty = [
@@ -593,7 +587,6 @@ class Viewers {
   dispose(): void {
     this.isDisposed = true
     this.subscription?.dispose()
-    this.waiting.forEach((wake) => wake())
     for (const panel of [...this.connections.keys()]) {
       this.disconnect(panel, 'The MCP server was turned off.')
     }
@@ -678,26 +671,15 @@ class Viewers {
 
   private async viewerOf(uri: vscode.Uri): Promise<Connection> {
     const deadline = Date.now() + OPEN_TIMEOUT_MS
-    for (;;) {
+    while (Date.now() < deadline) {
       this.refuseIfDisposed()
       const viewer = this.connectionOf(uri)
       if (viewer) {
         return viewer
       }
-      const left = deadline - Date.now()
-      if (left <= 0) {
-        throw new Error(`The viewer for ${uri.path.split('/').pop()} did not start.`)
-      }
-      await new Promise<void>((resolve) => {
-        const wake = () => {
-          clearTimeout(timer)
-          this.waiting.delete(wake)
-          resolve()
-        }
-        const timer = setTimeout(wake, left)
-        this.waiting.add(wake)
-      })
+      await new Promise((resolve) => setTimeout(resolve, OPEN_POLL_MS))
     }
+    throw new Error(`The viewer for ${uri.path.split('/').pop()} did not start.`)
   }
 
   private connectionOf(uri: vscode.Uri): Connection | undefined {
@@ -736,19 +718,12 @@ class Viewers {
       panel,
       new Connection(panel, `viewer-${this.run}-${this.nextId++}`, file, onClosed),
     )
-    this.waiting.forEach((wake) => wake())
   }
 
   private disconnect(panel: vscode.WebviewPanel, reason: string): void {
     this.connections.get(panel)?.dispose(reason)
     this.connections.delete(panel)
   }
-}
-
-/** The scenes of one viewer with the address of each file (for DICOM one of its folder), and how many tiles have none yet. */
-interface ViewerScenes {
-  scenes: (SceneDescription & { uri: string; isSeries: boolean; isWholeFolder: boolean })[]
-  loading: number
 }
 
 interface ScenesOfViewer {
@@ -759,13 +734,7 @@ interface ScenesOfViewer {
   wholeFolders: string[]
 }
 
-/** What a viewer answers. */
-interface ViewerMethods extends Omit<SceneCommands, 'describeScenes'> {
-  listScenes(): Promise<ViewerScenes>
-  /** The same, once all scenes are loaded or failed to. */
-  whenLoaded(): Promise<ViewerScenes>
-}
-type Result<M extends keyof ViewerMethods> = Awaited<ReturnType<ViewerMethods[M]>>
+type Result<M extends keyof AgentMethods> = Awaited<ReturnType<AgentMethods[M]>>
 
 /** Calls one viewer over the messages of its panel. */
 class Connection {
@@ -791,7 +760,7 @@ class Connection {
     ]
   }
 
-  call<M extends keyof ViewerMethods>(method: M, args: unknown[]): Promise<Result<M>> {
+  call<M extends keyof AgentMethods>(method: M, args: unknown[]): Promise<Result<M>> {
     const id = this.nextCall++
     return new Promise((resolve, reject) => {
       const settle = ({ result, error }: { result?: Result<M>; error?: string }) => {

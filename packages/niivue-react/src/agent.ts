@@ -19,12 +19,19 @@ export interface AgentScenes {
   loading: number
 }
 
-/** What the host relays from an agent: one of the scene commands, or the wait for its file. */
+/** What the host can ask for. */
+export interface AgentMethods extends Omit<SceneCommands, 'describeScenes'> {
+  listScenes(): Promise<AgentScenes>
+  /** The same, once all scenes are loaded or failed to. */
+  whenLoaded(): Promise<AgentScenes>
+}
+
+/** What the host relays from an agent. */
 export interface AgentRequest {
   /** Repeated in the answer, as is `id`. */
   connection: string
   id: number
-  method: Exclude<keyof SceneCommands, 'describeScenes'> | 'listScenes' | 'whenLoaded'
+  method: keyof AgentMethods
   args: unknown[]
 }
 

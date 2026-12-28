@@ -76,8 +76,7 @@ export function differenceInNames(names: string[], rec = true) {
   // A lone name has nothing to differ from; stripping the "common" part would
   // leave it empty, so show its file name instead.
   if (names.length === 1) {
-    // The address of a folder ends with a slash.
-    return [names[0].replace(/\/+$/, '').split('/').pop() ?? '']
+    return [names[0].split('/').pop() ?? '']
   }
   const minLen = Math.min(...names.map((name) => name.length))
   let startCommon = minLen
