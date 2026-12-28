@@ -11,6 +11,17 @@ function writeNifti(path, data, voxelSize)
             'Expected a 3-D or 4-D array, got %d dimensions.', ndims(data));
     end
 
+    if ~isreal(data)
+        error('niivue:complexData', ...
+            ['The array is complex, and an image shows real values. Pass ' ...
+             'abs(Y), angle(Y), real(Y) or imag(Y) instead.']);
+    end
+    if any(size(data) > 32767)
+        error('niivue:arrayTooLarge', ...
+            ['The array is %s. NIfTI-1 stores at most %d elements ' ...
+             'along each dimension.'], join(string(size(data)), '-by-'), 32767);
+    end
+
     switch class(data)
         case {'logical', 'uint8'}, datatype = int16(2);  bitpix = int16(8);  data = uint8(data);
         case 'int16',              datatype = int16(4);  bitpix = int16(16);

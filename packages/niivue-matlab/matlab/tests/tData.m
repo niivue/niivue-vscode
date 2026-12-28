@@ -73,6 +73,31 @@ classdef tData < matlab.unittest.TestCase
                 'niivue:tooManyDims');
         end
 
+        function rejectsComplexArrays(tc)
+            p = fullfile(tc.TempDir, 'v.nii');
+            Y = complex(ones(4, 4, 4), 2);
+            write = @() niivue.internal.writeNifti(p, Y, [1 1 1]);
+            tc.verifyError(write, 'niivue:complexData');
+            tc.verifyFalse(isfile(p));
+            try
+                write();
+            catch err
+                for f = ["abs" "angle" "real" "imag"]
+                    tc.verifySubstring(err.message, char(f));
+                end
+            end
+        end
+
+        function rejectsDimensionsNiftiCannotStore(tc)
+            p = fullfile(tc.TempDir, 'v.nii');
+            niivue.internal.writeNifti(p, zeros(32767, 1, 'uint8'), [1 1 1]);
+            tc.verifyTrue(isfile(p));
+            tc.verifyError(@() niivue.internal.writeNifti(p, zeros(32768, 1, 'uint8'), [1 1 1]), ...
+                'niivue:arrayTooLarge');
+            tc.verifyError(@() niivue.internal.writeNifti(p, zeros(1, 1, 1, 32768, 'uint8'), [1 1 1]), ...
+                'niivue:arrayTooLarge');
+        end
+
         function publishStagesFilesAsBin(tc)
             % The static route serves an allowlist; .nii and .nii.gz 404, so
             % everything is staged as .bin with the real name carried alongside.
