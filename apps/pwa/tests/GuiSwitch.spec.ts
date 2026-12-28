@@ -61,6 +61,49 @@ test('the scene survives the change to FreeBrowse and back', async ({ page }) =>
   expect(second).toMatchObject({ ...before[1], sliceType: 1 })
 })
 
+test('a drawing of FreeBrowse survives the change and can be continued', async ({ page }) => {
+  await page.goto(`${BASE_URL}?gui=freebrowse&images=${BASE_URL}lesion.nii.gz`)
+  const canvas = page.getByTestId('gui-freebrowse').locator('canvas')
+  await expect(canvas).toHaveCount(1)
+  const tool = page.locator('select', { has: page.locator('option[value=wand]') })
+  /** Read while the app's GUI is shown, as the app has no scene otherwise. */
+  const drawn = () =>
+    page.evaluate(
+      () => (window as any).appProps.nvArray.value[0].drawingVolume.img.filter(Boolean).length,
+    )
+  const stroke = async (dy: number) => {
+    const box = (await page.locator('canvas').first().boundingBox())!
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2 + dy]
+    await page.mouse.move(x - 40, y)
+    await page.mouse.down()
+    await page.mouse.move(x + 40, y, { steps: 8 })
+    await page.mouse.up()
+  }
+  const change = async (gui: string) => {
+    await page.getByTestId('gui-switch').click()
+    await expect(page.getByTestId(`gui-${gui}`)).toBeVisible()
+    await expect(page.getByTestId('gui-switch')).toBeEnabled()
+  }
+
+  await page.getByRole('radio', { name: 'Axial' }).click()
+  await page.getByRole('button', { name: 'Create empty drawing layer' }).click()
+  await tool.selectOption('pen')
+  await stroke(0)
+  await change('niivue')
+  const first = await drawn()
+  expect(first).toBeGreaterThan(0)
+  await stroke(30)
+  expect(await drawn()).toBe(first)
+
+  await change('freebrowse')
+  await page.getByRole('tab').last().click()
+  await expect(page.getByRole('button', { name: 'Save Drawing' })).toBeVisible()
+  await expect(tool).toHaveValue('pen')
+  await stroke(60)
+  await change('niivue')
+  expect(await drawn()).toBeGreaterThan(first)
+})
+
 for (const gui of ['niivue', 'freebrowse']) {
   test(`the host opens, saves and reopens a scene in ${gui}`, async ({ page }) => {
     await page.goto(`${BASE_URL}?gui=${gui}`)
@@ -73,7 +116,9 @@ for (const gui of ['niivue', 'freebrowse']) {
     await files.setInputFiles({ name: 'lesion.nii.gz', mimeType: '', buffer: image })
     await expect(page.getByTestId('gui-host-status')).toContainText('(modified)')
     await expect(page.getByTestId('gui-switch')).toBeEnabled()
-    await host.getByRole('checkbox').check()
+    // Not check(), as the box follows the scene, which answers a moment later.
+    await host.getByRole('checkbox').click()
+    await expect(host.getByRole('checkbox')).toBeChecked()
 
     const download = page.waitForEvent('download')
     await host.getByRole('button', { name: 'Save' }).click()

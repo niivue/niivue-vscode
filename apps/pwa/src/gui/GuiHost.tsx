@@ -66,10 +66,10 @@ export function GuiHost({
   const ownGui = useMemo(() => createOwnGui(appProps, Page), [])
   const guisRef = useRef<GuiEntry[] | null>(null)
   const guis = (guisRef.current ??= [
-    { id: 'niivue', label: 'Own GUI', load: async () => ownGui },
+    { id: 'niivue', label: 'NiiVue', load: async () => ownGui },
     {
       id: 'freebrowse',
-      label: 'FreeBrowse GUI',
+      label: 'FreeBrowse',
       load: async () => (await import('./freeBrowseGui')).freeBrowseGui,
     },
   ])
@@ -229,7 +229,7 @@ export function GuiHost({
           disabled={isBusy.value}
           onClick={() => run(() => show(next))}
         >
-          {guis[next]!.label}
+          Switch to {guis[next]!.label}
         </button>
       </div>
     </div>

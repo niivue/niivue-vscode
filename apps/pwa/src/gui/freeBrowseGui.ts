@@ -13,6 +13,9 @@ import { mountFreeBrowse } from 'freebrowse'
 import 'freebrowse/style.css'
 import { releaseCanvas } from './handover'
 
+/** FreeBrowse keeps its choice of tool between mounts, but not on the instance. */
+let isPenSelected = false
+
 /** FreeBrowse behind the common GUI contract. It shows one scene and keeps the others. */
 export const freeBrowseGui: ViewerGui<ExtendedNiivue> = {
   async mount(container, { scenes, createViewer, services }) {
@@ -32,6 +35,11 @@ export const freeBrowseGui: ViewerGui<ExtendedNiivue> = {
       downloadDisabled: services.saveFile !== undefined,
     })
     await attached
+    if (nv.drawingVolume) {
+      // It reads a drawing from this event only, and would offer to create an empty one.
+      nv.dispatchEvent(new CustomEvent('drawingChanged', { detail: { action: 'load' } }))
+      nv.drawIsEnabled = isPenSelected
+    }
     const shown = () => {
       if (contentOf(nv).length === 0) {
         return []
@@ -62,6 +70,10 @@ export const freeBrowseGui: ViewerGui<ExtendedNiivue> = {
       },
       async unmount() {
         freeBrowse.destroy()
+        if (nv.drawingVolume) {
+          isPenSelected = nv.drawIsEnabled
+          nv.drawIsEnabled = false
+        }
         await releaseCanvas(nv)
         return { viewers, active: viewers.indexOf(nv) }
       },
