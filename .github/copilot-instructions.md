@@ -25,6 +25,7 @@ Modern monorepo managed with Turborepo and pnpm workspaces:
 - **`packages/niivue-react/`**: Core React components library
   - Reusable NiiVue viewer components
   - Used by all applications
+- **`packages/niivue-matlab/`**: MATLAB package (viewer in a `uihtml` figure)
 - **`packages/viewer-protocol/`**: Viewer-host protocol (types and constants only)
 
 ## Development

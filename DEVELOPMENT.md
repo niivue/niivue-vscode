@@ -52,6 +52,7 @@ niivue-vscode/
 │   └── desktop-tauri/   # Desktop app (Tauri)
 ├── packages/
 │   ├── niivue-react/    # Shared React components
+│   ├── niivue-matlab/   # MATLAB package
 │   └── viewer-protocol/ # Viewer-host protocol types
 └── turbo.json           # Turborepo configuration
 ```
