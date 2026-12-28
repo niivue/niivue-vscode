@@ -29,6 +29,7 @@ type MountedGui = GuiHandle<ExtendedNiivue> & ViewerCommands
 function createViewer(): ExtendedNiivue {
   const nv = new ExtendedNiivue({
     primaryDragMode: DRAG_MODE.crosshair,
+    crosshairWidth: 1,
     isDragDropEnabled: false,
   })
   nv.key = Math.random()

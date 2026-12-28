@@ -132,4 +132,21 @@ describe('NiiVueCanvas attach gate', () => {
     expect(nv.isLoaded).toBe(false)
     expect(nv.loadError).toBe('')
   })
+
+  it('listens to frame changes once, also when attached again', async () => {
+    const nv = new ExtendedNiivue({}) as any
+    for (let i = 0; i < 2; i++) {
+      nv.canvas = null
+      mountCanvas(nv)
+      await waitFor(() => expect(nv.attachToCanvas).toHaveBeenCalledTimes(i + 1))
+      resolveAttach()
+      await nv.attached
+      cleanup()
+    }
+    const added = nv.addEventListener.mock.calls.filter(
+      ([type]: [string]) => type === 'frameChange',
+    )
+    expect(added).toHaveLength(2)
+    expect(added[0][1]).toBe(added[1][1]) // which an EventTarget keeps once
+  })
 })
