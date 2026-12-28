@@ -3,8 +3,9 @@
 A changeset is a short Markdown file that says which packages a pull request
 changes and how. `pnpm changeset` writes one for you. At release time the
 summaries become the changelogs users read: the Changelog tab of the VS Code
-Marketplace, Open VSX and VS Code, the PyPI project links, and the desktop app's
-GitHub release notes. See [Release.md](../Release.md) for how releases work.
+Marketplace, Open VSX and VS Code, the PyPI project links, and the GitHub
+release notes of the desktop app and the MATLAB toolbox. See
+[Release.md](../Release.md) for how releases work.
 
 ```md
 ---
@@ -28,8 +29,8 @@ change nothing users see. No changeset means no entry and no release.
 - Name the package where the code changed. Apps that bundle it get a release
   and the entry automatically, under "New features" for a `minor` and "Fixes
   and improvements" for a `patch`: `@niivue/react` reaches the VS Code
-  extension (`niivue`), `@niivue/jupyter`, `@niivue/streamlit`, `@niivue/tauri`
-  and `@niivue/pwa`.
+  extension (`niivue`), `@niivue/jupyter`, `@niivue/streamlit`, `@niivue/tauri`,
+  `@niivue/matlab` and `@niivue/pwa`.
 - Apps receive a library change as a patch release. Name an app as well, with
   `minor`, when a new feature should make its next release a minor one.
 - A change that only concerns one app names only that app, even when the code
