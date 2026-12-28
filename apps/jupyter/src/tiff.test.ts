@@ -194,6 +194,19 @@ describe('TIFF streaming', () => {
     }
   }, 15000)
 
+  it('reports a cached tile that lacks a channel shown later', () => {
+    const channels = [{ visible: true }, { visible: true }]
+    const slide = {
+      channels,
+      lastVisibleTiles: { tiles: [{ key: 'a' }] },
+      cachedTile: () => ({ channels: [0] }),
+    } as unknown as NVSlide
+    const failed = new Set(['a'])
+    expect(slideStatus(slide, failed)).toContain('failed to load')
+    channels[1].visible = false
+    expect(slideStatus(slide, failed)).toContain('Drag to pan')
+  })
+
   it.each(['tiles', 'strips'] as const)(
     'bounds all sampling reads together before rejecting a flat TIFF in %s',
     async (layout) => {

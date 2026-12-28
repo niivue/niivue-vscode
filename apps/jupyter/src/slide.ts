@@ -14,10 +14,19 @@ export function trackFailedTiles(slide: NVSlide): Set<string> {
   return failed
 }
 
+// A cached tile lacks the channels that were hidden when it was loaded.
+function isLoaded(slide: NVSlide, key: string): boolean {
+  const tile = slide.cachedTile(key)
+  return (
+    !!tile &&
+    slide.channels.every(({ visible }, i) => !visible || (tile.channels?.includes(i) ?? true))
+  )
+}
+
 export function slideStatus(slide: NVSlide, failed: Set<string>): string {
   const visible = slide.lastVisibleTiles?.tiles ?? []
   for (const { key } of visible) {
-    if (failed.has(key) && slide.cachedTile(key)) {
+    if (failed.has(key) && isLoaded(slide, key)) {
       failed.delete(key)
     }
   }
