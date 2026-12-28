@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
+import { gunzipSync } from 'node:zlib'
 import { expect, test } from './fixtures'
 import { BASE_URL, waitForImageLoad } from './utils'
 
@@ -79,6 +80,8 @@ test('a drawing of FreeBrowse survives the change and can be continued', async (
     await page.mouse.move(x + 40, y, { steps: 8 })
     await page.mouse.up()
   }
+  const leaveIsBlocked = () =>
+    page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })))
   const change = async (gui: string) => {
     await page.getByTestId('gui-switch').click()
     await expect(page.getByTestId(`gui-${gui}`)).toBeVisible()
@@ -100,8 +103,20 @@ test('a drawing of FreeBrowse survives the change and can be continued', async (
   await expect(page.getByRole('button', { name: 'Save Drawing' })).toBeVisible()
   await expect(tool).toHaveValue('pen')
   await stroke(60)
+  expect(await leaveIsBlocked()).toBe(true)
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Save mask' }).click()
+  const file = await download
+  expect(file.suggestedFilename()).toBe('lesion_mask.nii.gz')
+  const mask = gunzipSync(await readFile(await file.path()))
+  await expect(page.getByTestId('gui-switch')).toBeEnabled()
+  expect(await leaveIsBlocked()).toBe(false)
+
   await change('niivue')
-  expect(await drawn()).toBeGreaterThan(first)
+  const both = await drawn()
+  expect(both).toBeGreaterThan(first)
+  // Behind the header, whose voxel offset is a float at byte 108.
+  expect(mask.subarray(mask.readFloatLE(108)).filter(Boolean)).toHaveLength(both)
 })
 
 for (const gui of ['niivue', 'freebrowse']) {

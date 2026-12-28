@@ -15,6 +15,7 @@ import { useSignal } from '@preact/signals'
 import type { ComponentType } from 'preact'
 import { useEffect, useMemo, useRef } from 'preact/hooks'
 import { createActiveSceneCommands } from './activeSceneCommands'
+import { hasMask, maskChecksum, maskFile } from './mask'
 import { createOwnGui } from './ownGui'
 
 interface GuiEntry {
@@ -54,8 +55,8 @@ function describe({ mm, values }: SceneLocation): string {
 
 /**
  * Developer host for exchangeable GUIs: it owns the scenes and a small toolbar,
- * and drives whichever GUI is shown through the interfaces of
- * `@niivue/viewer-protocol` only. `?gui=<id>` picks the GUI to start with, once
+ * and drives whichever GUI is shown through the interface of
+ * `@niivue/viewer-gui` only. `?gui=<id>` picks the GUI to start with, once
  * the images of the URL are loaded.
  */
 export function GuiHost({
@@ -68,6 +69,13 @@ export function GuiHost({
   const containerRef = useRef<HTMLDivElement | null>(null)
   const inputRef = useRef<HTMLInputElement | null>(null)
   const guiRef = useRef<MountedGui | null>(null)
+  const viewersRef = useRef<{
+    all(): ExtendedNiivue[]
+    /** The instance of the scene the user works in. */
+    active(): ExtendedNiivue | undefined
+  }>({ all: () => [], active: () => undefined })
+  /** The checksum of each mask as it is in a file. */
+  const savedMasks = useMemo(() => new WeakMap<ExtendedNiivue, number>(), [])
   const subscriptionsRef = useRef<Disposable[]>([])
   const ownGui = useMemo(() => createOwnGui(appProps, Page), [])
   const guisRef = useRef<GuiEntry[] | null>(null)
@@ -88,6 +96,7 @@ export function GuiHost({
   const shown = useSignal(0)
   const isBusy = useSignal(true)
   const isModified = useSignal(false)
+  const canSaveMask = useSignal(false)
   const isRadiological = useSignal(false)
   const location = useSignal('')
   const message = useSignal('')
@@ -118,11 +127,29 @@ export function GuiHost({
     containerRef.current!.replaceChildren(container)
     const handle = await gui.mount(container, { scenes, saveFile })
     guiRef.current = { ...commandsFor(scenes), ...handle }
+    const { nvArray, selection } = appProps
+    viewersRef.current =
+      gui === ownGui
+        ? {
+            all: () => nvArray.value,
+            active: () => nvArray.value[selection.value[0] ?? 0] ?? nvArray.value[0],
+          }
+        : { all: () => scenes.viewers, active: () => scenes.viewers[scenes.active] }
+    canSaveMask.value = hasMask(viewersRef.current.active())
+    for (const nv of scenes.viewers) {
+      // A mask that no GUI showed before came with its scene from a file.
+      if (!savedMasks.has(nv)) {
+        savedMasks.set(nv, maskChecksum(nv))
+      }
+    }
     // For E2E tests, in place of the commands of the own GUI alone.
     ;(window as any).viewerClient = guiRef.current
     subscriptionsRef.current = [
       guiRef.current.on('locationChanged', (at) => (location.value = describe(at))),
-      guiRef.current.on('documentChanged', () => (isModified.value = true)),
+      guiRef.current.on('documentChanged', () => {
+        isModified.value = true
+        canSaveMask.value = hasMask(viewersRef.current.active())
+      }),
     ]
   }
 
@@ -157,6 +184,21 @@ export function GuiHost({
     )
     if ((await saveFile(bytes, 'scene.nvd', 'application/octet-stream')) !== null) {
       isModified.value = false
+      markMaskSaved()
+    }
+  }
+
+  const markMaskSaved = () => {
+    const nv = viewersRef.current.active()
+    if (nv) {
+      savedMasks.set(nv, maskChecksum(nv))
+    }
+  }
+
+  const saveMask = async () => {
+    const { name, bytes } = await maskFile(viewersRef.current.active()!)
+    if ((await saveFile(bytes, name, 'application/gzip')) !== null) {
+      markMaskSaved()
     }
   }
 
@@ -168,6 +210,9 @@ export function GuiHost({
         files.map(async (file) => ({ name: file.name, data: await file.arrayBuffer() })),
       ),
     )
+    if (guis[shown.value]!.id !== 'niivue') {
+      markMaskSaved()
+    }
     // A scene brings its own settings.
     await readRadiological()
   }
@@ -190,6 +235,17 @@ export function GuiHost({
         await show(start)
       }
     })
+  }, [])
+
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => {
+      const { all } = viewersRef.current
+      if (all().some((nv) => maskChecksum(nv) !== (savedMasks.get(nv) ?? maskChecksum(nv)))) {
+        e.preventDefault()
+      }
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
   }, [])
 
   const next = (shown.value + 1) % guis.length
@@ -242,6 +298,16 @@ export function GuiHost({
         >
           Save
         </button>
+        {canSaveMask.value && (
+          <button
+            type="button"
+            className={buttonClass}
+            disabled={isBusy.value}
+            onClick={() => run(saveMask)}
+          >
+            Save mask
+          </button>
+        )}
         <button
           type="button"
           data-testid="gui-switch"
