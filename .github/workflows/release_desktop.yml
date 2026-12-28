@@ -201,8 +201,8 @@ jobs:
           done
           node apps/desktop-tauri/scripts/release-files.mjs release "$VERSION"
 
-      # Desktop is the only app released on GitHub, so its latest stable is the
-      # repository's latest release.
+      # The updater reads the repository's latest release, so only desktop
+      # releases may be marked latest.
       - name: Create GitHub Release
         uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3
         with:

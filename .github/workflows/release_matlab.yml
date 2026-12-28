@@ -5,18 +5,16 @@ on:
     tags:
       - '@niivue/matlab@*'
   # Started on a branch it only builds and checks the toolbox. Started on a
-  # release tag it repeats that release.
+  # release tag it completes that release.
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  release:
+  build:
     # Windows runners give uihtml a WebGL2 context (WARP software rendering)
     runs-on: windows-latest
-    permissions:
-      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
@@ -57,10 +55,23 @@ jobs:
           path: packages/niivue-matlab/niivue-matlab.mltbx
           if-no-files-found: error
 
+  release:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
+
+      - name: Download the toolbox
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: matlab-toolbox
+
       - name: Prepare release notes
         id: release
-        if: github.ref_type == 'tag'
-        shell: bash
         run: |
           version=$(node -p "require('./packages/niivue-matlab/package.json').version")
           if [ "$GITHUB_REF_NAME" != "@niivue/matlab@$version" ]; then
@@ -73,12 +84,13 @@ jobs:
       # The desktop updater reads the repository's latest release, so this one
       # must not become it.
       - name: Create GitHub Release
-        if: github.ref_type == 'tag'
         uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3
         with:
           tag_name: ${{ github.ref_name }}
           name: NiiVue for MATLAB ${{ steps.release.outputs.version }}
           body_path: notes.md
           make_latest: false
+          # Keep the file of a release that is already out
+          overwrite_files: false
           fail_on_unmatched_files: true
-          files: packages/niivue-matlab/niivue-matlab.mltbx
+          files: niivue-matlab.mltbx
