@@ -60,12 +60,21 @@ describe('handleAgentRequest', () => {
     const further = { ...fakeNv(), uri: 'dcm_2.nii', seriesOf: 'file:///ws/dcm/1.dcm' }
     const single = { ...fakeNv(), uri: ['file:///ws/one/1.dcm'] }
     const { result } = await ask(appPropsWith([first, further, single, fakeNv()]), 'listScenes')
-    expect(result.scenes.map(({ uri, isSeries }: any) => [uri, isSeries])).toEqual([
-      ['file:///ws/dcm/1.dcm', true],
-      ['file:///ws/dcm/1.dcm', true],
-      ['file:///ws/one/1.dcm', true],
-      ['file:///ws/brain.nii', false],
+    expect(
+      result.scenes.map(({ uri, isSeries, isWholeFolder }: any) => [uri, isSeries, isWholeFolder]),
+    ).toEqual([
+      ['file:///ws/dcm/1.dcm', true, true],
+      ['file:///ws/dcm/1.dcm', true, false],
+      ['file:///ws/one/1.dcm', true, true],
+      ['file:///ws/brain.nii', false, false],
     ])
+  })
+
+  it('does not take one file with several volumes for its folder', async () => {
+    const compared = { ...fakeNv(), uri: 'file:///ws/dcm/1.dcm' }
+    const further = { ...fakeNv(), uri: 'dcm_2.nii', seriesOf: 'file:///ws/dcm/1.dcm' }
+    const { result } = await ask(appPropsWith([compared, further]), 'listScenes')
+    expect(result.scenes.some(({ isWholeFolder }: any) => isWholeFolder)).toBe(false)
   })
 
   it('names values that JSON would turn into null', async () => {

@@ -531,7 +531,7 @@ describe('folder size limit', () => {
     expect(panel.webview.postMessage).toHaveBeenCalledWith({
       type: 'addImage',
       body: {
-        uri: 'file:///study',
+        uri: 'file:///study/',
         loadError: expect.stringContaining('Could not open file:///study: the folder holds 3.0 GB'),
       },
     })
@@ -546,7 +546,7 @@ describe('folder size limit', () => {
 
     expect(panel.webview.postMessage).toHaveBeenCalledWith({
       type: 'addImage',
-      body: { uri: 'file:///study', loadError: 'Could not open file:///study: EACCES' },
+      body: { uri: 'file:///study/', loadError: 'Could not open file:///study: EACCES' },
     })
   })
 

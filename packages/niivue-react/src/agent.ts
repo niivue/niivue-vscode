@@ -11,8 +11,11 @@ import { createViewerCommands } from './viewerCommands'
 
 /** The open scenes, and how many more tiles have no image yet. */
 export interface AgentScenes {
-  /** `uri` is what the host sent for the scene, for a DICOM series that of a file of its folder. */
-  scenes: (SceneDescription & { uri: string; isSeries: boolean })[]
+  /**
+   * `uri` is what the host sent for the scene, for a DICOM series that of a file
+   * of its folder. `isWholeFolder` marks the scene that all files of the folder went to.
+   */
+  scenes: (SceneDescription & { uri: string; isSeries: boolean; isWholeFolder: boolean })[]
   loading: number
 }
 
@@ -48,7 +51,9 @@ export async function handleAgentRequest(
         scenes: scenes.map((description) => {
           const nv = tiles.find((nv) => sceneIdOf(nv) === description.scene)
           const [uri = ''] = [nv?.seriesOf || (nv?.uri ?? '')].flat()
-          return { ...description, uri, isSeries: Array.isArray(nv?.uri) || Boolean(nv?.seriesOf) }
+          const isWholeFolder = Array.isArray(nv?.uri)
+          const isSeries = isWholeFolder || Boolean(nv?.seriesOf)
+          return { ...description, uri, isSeries, isWholeFolder }
         }),
         loading: tiles.filter((nv) => !isSettled(nv)).length,
       }

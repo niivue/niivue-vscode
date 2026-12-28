@@ -357,7 +357,7 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
       panel.webview.postMessage({
         type: 'addImage',
         body: {
-          uri: folderUri.toString(),
+          uri: `${folderUri}/`, // the slash tells a folder from a file without extension
           loadError: `Could not open ${folderUri.toString(true)}: ${
             error instanceof Error ? error.message : String(error)
           }`,
@@ -370,7 +370,7 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
   static readonly maxFolderBytes = 2 * 1024 ** 3
 
   /** Throws, before anything is read, when the files add up to more than `maxFolderBytes`. */
-  private static async checkFolderSize(uris: vscode.Uri[]): Promise<void> {
+  static async checkFolderSize(uris: vscode.Uri[]): Promise<void> {
     const sizes = await Promise.all(
       uris.map((uri) => vscode.workspace.fs.stat(uri).then((stat) => stat.size, () => 0)),
     )

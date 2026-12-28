@@ -176,7 +176,8 @@ function buildServer(viewers: Viewers, version: string): McpServer {
         'front, its volumes with their size in voxels (and frames), and its surfaces. A DICOM image ' +
         'has its series and folder instead of a file; two series of a folder can have the same ' +
         'name, but never the same scene. An image dropped into the viewer has neither file nor ' +
-        'folder. "loading" names the tabs where an image still loads.',
+        'folder. "loading" names the tabs where an image still loads, "noImageYet" those that ' +
+        'show none: its files are still being read, or it was closed.',
       annotations: { readOnlyHint: true },
     },
     async () => reply(await viewers.list()),
@@ -373,7 +374,9 @@ async function checkCompanions(
   await checkDicomFolder(folderOf(uri), `The folder of ${name}`, folders, editor)
 }
 
-const folderOf = (file: vscode.Uri) => withoutSlash(vscode.Uri.joinPath(file, '..'))
+/** The folder of a file, and of an address that ends with a slash that folder itself. */
+const folderOf = (uri: vscode.Uri) =>
+  withoutSlash(uri.with({ path: uri.path.replace(/[^/]*$/, '') }))
 
 /** The viewer reads every DICOM file of the folder, so all of them must be in the workspace. */
 async function checkDicomFolder(
@@ -404,13 +407,24 @@ async function dicomFileIn(folder: vscode.Uri, editor: Editor): Promise<vscode.U
     .map(([name]) => name)
     .filter((name) => editor.isDicomCandidateName(name))
     .sort()
-  for (const name of names) {
-    const file = vscode.Uri.joinPath(folder, name)
-    if (editor.isDicomData(await vscode.workspace.fs.readFile(file))) {
+  const files = names.map((name) => vscode.Uri.joinPath(folder, name))
+  // Of a larger folder the viewer would load this one file only.
+  await editor.checkFolderSize(files).catch((error) => {
+    throw new Error(`${pathOf(folder)} cannot be opened: ${error.message}.`)
+  })
+  for (const file of files) {
+    // The viewer leaves out a file that cannot be read, too.
+    const data = await vscode.workspace.fs.readFile(file).then(
+      (data) => data,
+      () => undefined,
+    )
+    if (data && editor.isDicomData(data)) {
       return file
     }
   }
-  throw new Error(`${pathOf(folder)} is a folder without DICOM files. Give a file.`)
+  throw new Error(
+    `No file of the folder ${pathOf(folder)} can be read and recognized as DICOM. Give a file.`,
+  )
 }
 
 /**
@@ -499,8 +513,8 @@ class Viewers {
     }
   }
 
-  /** The open scenes, and the tabs where an image still loads. */
-  async list(): Promise<{ scenes: OpenScene[]; loading: string[] }> {
+  /** The open scenes, the tabs where an image still loads, and those that show none. */
+  async list(): Promise<{ scenes: OpenScene[]; loading: string[]; noImageYet: string[] }> {
     const asked = [...this.connections.values()]
     const isOpen = (viewer: Connection) => this.connections.get(viewer.panel) === viewer
     const answers = await Promise.all(
@@ -510,19 +524,23 @@ class Viewers {
           if (isOpen(viewer)) {
             throw error
           }
-          return { viewer, scenes: [], isLoading: false }
+          return { viewer, scenes: [], isLoading: false, wholeFolders: [] }
         }),
       ),
     )
     this.refuseIfDisposed()
     const current = answers.filter(({ viewer }) => isOpen(viewer))
-    const loading = [
-      ...current.filter(({ isLoading }) => isLoading).map(({ viewer }) => viewer),
-      ...[...this.connections.values()].filter((viewer) => !asked.includes(viewer)),
+    const loading = current.filter(({ isLoading }) => isLoading).map(({ viewer }) => viewer)
+    const empty = [
+      ...current.filter(({ scenes, isLoading }) => scenes.length === 0 && !isLoading),
+      ...[...this.connections.values()]
+        .filter((viewer) => !asked.includes(viewer))
+        .map((viewer) => ({ viewer })),
     ]
     return {
       scenes: current.flatMap(({ scenes }) => scenes),
       loading: loading.map(({ panel }) => panel.title),
+      noImageYet: empty.map(({ viewer }) => viewer.panel.title),
     }
   }
 
@@ -560,9 +578,14 @@ class Viewers {
       })
       viewer = await this.viewerOf(file)
     }
-    const { scenes } = await this.scenesOf(viewer, 'whenLoaded')
+    const { scenes, wholeFolders } = await this.scenesOf(viewer, 'whenLoaded')
     if (scenes[0]?.error && scenes.every(({ error }) => error)) {
       throw new Error(scenes[0].error)
+    }
+    if (isFolder && !entryAt(wholeFolders, pathOf(uri), (path) => path)) {
+      throw new Error(
+        `${pathOf(uri)} did not load as a whole. Close the tab ${viewer.panel.title} and try again.`,
+      )
     }
     return scenes
   }
@@ -585,12 +608,11 @@ class Viewers {
   private async scenesOf(
     viewer: Connection,
     method: 'listScenes' | 'whenLoaded' = 'listScenes',
-  ): Promise<{ viewer: Connection; scenes: OpenScene[]; isLoading: boolean }> {
+  ): Promise<ScenesOfViewer> {
     const { scenes, loading } = await viewer.call(method, [])
-    viewer.hasShownImage ||= scenes.length > 0
     return {
       viewer,
-      scenes: scenes.map(({ scene, isActive, uri, isSeries, ...rest }) => {
+      scenes: scenes.map(({ scene, isActive, uri, isSeries, isWholeFolder: _, ...rest }) => {
         return {
           scene: `${viewer.id}/${scene}`,
           tab: viewer.panel.title,
@@ -599,8 +621,11 @@ class Viewers {
           ...rest,
         }
       }),
-      // The host may still read the files of a page that has nothing yet.
-      isLoading: loading > 0 || !viewer.hasShownImage,
+      isLoading: loading > 0,
+      wholeFolders: scenes.flatMap(({ uri, isWholeFolder, error }) => {
+        const file = isWholeFolder && !error ? uriOf(uri) : undefined
+        return file ? [pathOf(folderOf(file))] : []
+      }),
     }
   }
 
@@ -635,16 +660,18 @@ class Viewers {
           : { name: volumes[0]?.name ?? meshes[0]?.name ?? tab }
       return { viewer, option: { scene }, image: { scene: name, ...shown } }
     }
-    const { scenes, loading } = await this.list()
+    const { scenes, loading, noImageYet } = await this.list()
     const names = scenes
       .map(({ scene, tab, file, series, folder }) => {
         const image = folder ? `${series ?? tab} in ${folder}` : (file ?? tab)
         return `${scene} (${image})`
       })
       .join(', ')
-    const none = loading.length
-      ? `Still loading: ${loading.join(', ')}.`
-      : 'None is open: use open_file.'
+    const waiting = [
+      loading.length ? `Still loading: ${loading.join(', ')}.` : '',
+      noImageYet.length ? `No image yet: ${noImageYet.join(', ')}.` : '',
+    ]
+    const none = waiting.filter(Boolean).join(' ') || 'None is open: use open_file.'
     const problem = name ? `There is no scene ${name}.` : 'The call names no scene.'
     throw new Error(`${problem} ` + (names ? `Give one of these as scene: ${names}.` : none))
   }
@@ -684,20 +711,15 @@ class Viewers {
     return entryAt(editors, uri.toString(), ({ opened }) => opened)?.viewer
   }
 
-  /** The viewer that shows the series of a DICOM folder, or is loading them. */
+  /** The viewer that has loaded a whole DICOM folder. One that still loads is not guessed at. */
   private async viewerOfFolder(folder: vscode.Uri): Promise<Connection | undefined> {
     const found = await Promise.all(
       [...this.connections.values()].map(async (viewer) => {
-        const none = { scenes: [], loading: 0 }
-        const { scenes, loading } = await viewer.call('listScenes', []).catch(() => none)
-        const files = scenes.flatMap(({ uri, isSeries }) => (isSeries ? (uriOf(uri) ?? []) : []))
-        const folders = files.map(folderOf)
-        const opened = this.editor.readyPanels.get(viewer.panel)
-        if (opened && scenes.length === 0 && (loading > 0 || !viewer.hasShownImage)) {
-          const isFile = this.editor.isDicomCandidateName(opened.path)
-          folders.push(opened, ...(isFile ? [folderOf(opened)] : []))
-        }
-        return folders.map((uri) => ({ viewer, path: pathOf(uri) }))
+        const { wholeFolders, isLoading } = await this.scenesOf(viewer).catch(() => ({
+          wholeFolders: [],
+          isLoading: false,
+        }))
+        return isLoading ? [] : wholeFolders.map((path) => ({ viewer, path }))
       }),
     )
     const viewer = entryAt(found.flat(), pathOf(folder), ({ path }) => path)?.viewer
@@ -725,8 +747,16 @@ class Viewers {
 
 /** The scenes of one viewer with the address of each file (for DICOM one of its folder), and how many tiles have none yet. */
 interface ViewerScenes {
-  scenes: (SceneDescription & { uri: string; isSeries: boolean })[]
+  scenes: (SceneDescription & { uri: string; isSeries: boolean; isWholeFolder: boolean })[]
   loading: number
+}
+
+interface ScenesOfViewer {
+  viewer: Connection
+  scenes: OpenScene[]
+  isLoading: boolean
+  /** The DICOM folders of which the viewer got all files. */
+  wholeFolders: string[]
 }
 
 /** What a viewer answers. */
@@ -744,7 +774,6 @@ class Connection {
   private readonly calls = new Map<number, (answer: { result?: any; error?: string }) => void>()
   private readonly subscriptions: vscode.Disposable[]
   private nextCall = 1
-  hasShownImage = false
 
   constructor(
     readonly panel: vscode.WebviewPanel,
@@ -774,12 +803,12 @@ class Connection {
           reject(new Error(error))
         }
       }
-      const problem = method === 'whenLoaded' ? 'is still loading' : 'did not answer'
       const seconds = CALL_TIMEOUT_MS / 1000
-      const timer = setTimeout(
-        () => settle({ error: `${this.file} ${problem} after ${seconds} seconds.` }),
-        CALL_TIMEOUT_MS,
-      )
+      const problem =
+        method === 'whenLoaded'
+          ? `has not loaded after ${seconds} seconds. If its tab is empty, close it and try again.`
+          : `did not answer after ${seconds} seconds.`
+      const timer = setTimeout(() => settle({ error: `${this.file} ${problem}` }), CALL_TIMEOUT_MS)
       this.calls.set(id, settle)
       const body = { connection: this.connection, id, method, args }
       void this.panel.webview.postMessage({ type: 'agent', body })

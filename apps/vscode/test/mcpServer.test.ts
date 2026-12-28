@@ -95,6 +95,7 @@ function openPanel(uri: Uri, { active = true, viewType = 'niiVue.default', scene
     meshes: [],
     uri: String(uri),
     isSeries: false,
+    isWholeFolder: false,
   }))
   const state = { loading: 0 }
   const calls: { method: string; args: any[] }[] = []
@@ -132,6 +133,7 @@ function showSeries({ described }: { described: any[] }, folder: string, names: 
     Object.assign(described[i], {
       uri: `${address}/1.dcm`,
       isSeries: true,
+      isWholeFolder: i === 0,
       volumes: [{ name, dims: [] }],
     }),
   )
@@ -336,7 +338,7 @@ describe('tools', () => {
       expect(await call(client, 'get_view', { scene: scenes[0].scene })).toMatchObject(VIEW)
       const listed = await call(client, 'list_scenes')
       expect(listed.scenes).toHaveLength(1)
-      expect(listed.loading).toEqual(how === 'disposed' ? [] : ['b.nii'])
+      expect(listed.noImageYet).toEqual(how === 'disposed' ? [] : ['b.nii'])
     })
   })
 
@@ -362,15 +364,16 @@ describe('tools', () => {
     expect(loading).toEqual(['b.nii'])
   })
 
-  it('counts a page that has got no image yet as loading, but not an emptied one', async () => {
+  it('names the tabs without an image, not started or emptied, but not as loading', async () => {
     const viewer = named('a', { scenes: 0 })
     const client = await connect(await start())
-    expect(await call(client, 'list_scenes')).toEqual({ scenes: [], loading: ['a.nii'] })
-    expect((await call(client, 'get_view')).error).toContain('Still loading: a.nii')
+    const empty = { scenes: [], loading: [], noImageYet: ['a.nii'] }
+    expect(await call(client, 'list_scenes')).toEqual(empty)
+    expect((await call(client, 'get_view')).error).toContain('No image yet: a.nii')
     viewer.described.push({ scene: 'scene-1', volumes: [], meshes: [], uri: 'a.nii' })
-    expect((await call(client, 'list_scenes')).loading).toEqual([])
+    expect((await call(client, 'list_scenes')).noImageYet).toEqual([])
     viewer.described.pop()
-    expect(await call(client, 'list_scenes')).toEqual({ scenes: [], loading: [] })
+    expect(await call(client, 'list_scenes')).toEqual(empty)
   })
 
   describe('open_file with a DICOM folder', () => {
@@ -426,32 +429,75 @@ describe('tools', () => {
       },
     )
 
-    it('waits for the viewer that is loading it', async () => {
-      const viewer = openPanel(new Uri('memfs', '', '/ws/dcm/2.dcm'), { scenes: 0 })
-      viewer.ready()
-      const client = await connect(await start())
-      await call(client, 'open_file', { path: 'dcm' })
-      expect(viewer.panel.reveal).toHaveBeenCalled()
-      expect(commands.executeCommand).not.toHaveBeenCalled()
+    /** Opens /ws/dcm while `tab` is open, which must stay out of it, and answers for the new tab. */
+    async function openBeside(tab: ReturnType<typeof openPanel>) {
+      tab.ready()
+      commands.executeCommand.mockImplementation(async (_command, uri) => {
+        const viewer = openPanel(uri as Uri)
+        showSeries(viewer, 'memfs:/ws/dcm', ['new'])
+        viewer.ready()
+      })
+      const { scenes } = await call(await connect(await start()), 'open_file', { path: 'dcm' })
+      expect(tab.panel.reveal).not.toHaveBeenCalled()
+      expect(scenes).toMatchObject([{ series: 'new', folder: 'dcm' }])
+    }
+
+    it.each([
+      ['the folder', '/ws/dcm', 'niivue.webview', 1],
+      ['a folder in it', '/ws/dcm/T1', 'niivue.webview', 1],
+      ['a comparison of one of its files', '/ws/dcm/2.dcm', 'niivue.compare', 1],
+      // As after a reload that lost the image.
+      ['nothing any more', '/ws/dcm', 'niivue.webview', 0],
+    ])('opens a new tab beside one that loads %s', async (_, opened, viewType, loading) => {
+      const tab = openPanel(new Uri('memfs', '', opened), { viewType, scenes: 0 })
+      tab.state.loading = loading
+      await openBeside(tab)
+    })
+
+    it('opens a new tab beside one that has only a part of the folder yet', async () => {
+      const tab = openPanel(new Uri('memfs', '', '/ws/dcm'), { viewType: 'niivue.webview' })
+      showSeries(tab, 'memfs:/ws/dcm', ['T1'])
+      tab.state.loading = 1
+      await openBeside(tab)
     })
 
     it('does not take a viewer with one compared file for that of the folder', async () => {
-      const compared = openPanel(new Uri('memfs', '', '/ws/dcm/2.dcm'), {
-        viewType: 'niivue.compare',
-      })
-      compared.ready()
+      const tab = openPanel(new Uri('memfs', '', '/ws/dcm/2.dcm'), { viewType: 'niivue.compare' })
+      Object.assign(tab.described[0], { isSeries: true })
+      await openBeside(tab)
+    })
+
+    it('says so when the folder is too large to load as a whole', async () => {
+      workspace.fs.stat.mockImplementation(
+        async (uri: Uri) => ({ size: 2 ** 30, type: uri.path === '/ws/dcm' ? 2 : 1 }) as any,
+      )
+      const { error } = await call(await connect(await start()), 'open_file', { path: 'dcm' })
+      expect(error).toContain('dcm cannot be opened: the folder holds 4.0 GB of files, more than')
+      expect(commands.executeCommand).not.toHaveBeenCalled()
+    })
+
+    it('fails when the viewer shows other images than the whole folder', async () => {
       commands.executeCommand.mockImplementation(async (_command, uri) => {
         openPanel(uri as Uri).ready()
       })
-      await call(await connect(await start()), 'open_file', { path: 'dcm' })
-      expect(compared.panel.reveal).not.toHaveBeenCalled()
-      expect(commands.executeCommand).toHaveBeenCalledTimes(1)
+      const { error } = await call(await connect(await start()), 'open_file', { path: 'dcm' })
+      expect(error).toContain('dcm did not load as a whole. Close the tab 1.dcm')
     })
 
-    it('says so when the folder has no DICOM file', async () => {
+    it('leaves out a file that cannot be read', async () => {
+      const read = workspace.fs.readFile.getMockImplementation()!
+      workspace.fs.readFile.mockImplementation(async (uri: Uri) => {
+        if (uri.path.endsWith('/1.dcm')) throw new Error('locked')
+        return read(uri)
+      })
+      await openBeside(openPanel(new Uri('memfs', '', '/ws/a.nii')))
+      expect(String(commands.executeCommand.mock.calls[0][1])).toBe('memfs:/ws/dcm/2.dcm')
+    })
+
+    it('says so when no file of the folder is recognized as DICOM', async () => {
       workspace.fs.readDirectory.mockResolvedValue([['README', 1]])
       const { error } = await call(await connect(await start()), 'open_file', { path: 'dcm' })
-      expect(error).toContain('dcm is a folder without DICOM files')
+      expect(error).toContain('No file of the folder dcm can be read and recognized as DICOM')
       expect(commands.executeCommand).not.toHaveBeenCalled()
     })
   })
@@ -504,6 +550,20 @@ describe('tools', () => {
       const { scenes } = await call(await connect(await start()), 'list_scenes')
       expect(scenes[0]).toMatchObject({ folder: '/ws/dcm' })
       expect(scenes[0]).not.toHaveProperty('file')
+    })
+
+    it('is the folder itself for one that failed to open', async () => {
+      const tab = openPanel(new Uri('memfs', '', '/ws/dcm'), { viewType: 'niivue.webview' })
+      workspace.fs.readDirectory.mockRejectedValue(new Error('gone'))
+      const post = vi.fn()
+      await NiiVueEditorProvider.openDcmFolder(Uri.file('/ws/dcm'), {
+        webview: { postMessage: post },
+      } as any)
+      const { uri, loadError } = post.mock.calls[0][0].body
+      Object.assign(tab.described[0], { uri, error: loadError })
+      tab.ready()
+      const { scenes } = await call(await connect(await start()), 'list_scenes')
+      expect(scenes).toMatchObject([{ folder: '/ws/dcm', error: expect.any(String) }])
     })
 
     it('has no query, which can hold a key', async () => {
