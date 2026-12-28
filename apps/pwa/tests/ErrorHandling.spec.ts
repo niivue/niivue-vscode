@@ -51,4 +51,44 @@ test.describe('Error Handling', () => {
     await page.getByRole('button', { name: 'Close' }).click()
     await expect(page.locator('text=Image too large to display')).not.toBeVisible()
   })
+
+  test('says when the browser dropped an image because too many are open', async ({ page }) => {
+    await page.goto(BASE_URL)
+
+    const open = (n: number) =>
+      page.evaluate((n) => {
+        const size = 8
+        const data = new ArrayBuffer(352 + size ** 3)
+        const dv = new DataView(data)
+        dv.setInt32(0, 348, true) // sizeof_hdr -> NIfTI-1
+        ;[3, size, size, size, 1, 1, 1, 1].forEach((v, i) => dv.setInt16(40 + 2 * i, v, true))
+        dv.setInt16(70, 2, true) // datatype = uint8
+        dv.setInt16(72, 8, true) // bitpix
+        for (let i = 0; i < 4; i++) dv.setFloat32(76 + 4 * i, 1, true) // pixdim
+        dv.setFloat32(108, 352, true) // vox_offset
+        dv.setUint32(344, 0x6e2b3100, false) // magic "n+1"
+        new Uint8Array(data, 352).forEach((_, i, voxels) => (voxels[i] = i % 200))
+        window.postMessage({ type: 'initCanvas', body: { n } }, '*')
+        for (let i = 0; i < n; i++) {
+          window.postMessage({ type: 'addImage', body: { data, uri: `image${i}.nii` } }, '*')
+        }
+      }, n)
+    const dropped = page.getByText('Too many images open')
+    const close = page.getByRole('button', { name: 'Close' })
+
+    // Chromium keeps 16 contexts and drops the oldest.
+    await open(17)
+    await expect(dropped).toHaveCount(1, { timeout: 30000 })
+    await expect(page.getByText('Graphics initialization failed')).toBeHidden()
+
+    // What the message advises: close an image that shows, then open the dropped one again.
+    await close.nth(10).click()
+    await close.nth(0).click()
+    await expect(dropped).toHaveCount(0)
+    await open(1)
+    await expect(page.locator('canvas')).toHaveCount(16)
+    // A dropped image would show within this time; nothing signals that none was.
+    await page.waitForTimeout(2000)
+    await expect(dropped).toHaveCount(0)
+  })
 })
