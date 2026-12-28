@@ -37,7 +37,7 @@ export interface GuiHandle<TViewer> {
 export interface ViewerGui<TViewer> {
   /**
    * Fill `container`, whatever its size, and leave the page around it alone.
-   * Resolves when the active scene is on its canvas.
+   * Resolves when the GUI is in place; its scenes may still be drawing.
    */
   mount(container: HTMLElement, context: GuiContext<TViewer>): Promise<GuiHandle<TViewer>>
 }

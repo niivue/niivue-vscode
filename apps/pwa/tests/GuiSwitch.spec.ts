@@ -119,6 +119,83 @@ test('a drawing of FreeBrowse survives the change and can be continued', async (
   expect(mask.subarray(mask.readFloatLE(108)).filter(Boolean)).toHaveLength(both)
 })
 
+test('every mask is kept apart by scene and layer until it is saved', async ({ page }) => {
+  const images = ['lesion.nii.gz', 'pcasl.nii.gz'].map((name) => BASE_URL + name).join(',')
+  await page.goto(`${BASE_URL}?gui=freebrowse&images=${images}`)
+  const canvas = page.getByTestId('gui-freebrowse').locator('canvas')
+  const create = page.getByRole('button', { name: 'Create empty drawing layer' })
+  const change = async (gui: string) => {
+    await page.getByTestId('gui-switch').click()
+    await expect(page.getByTestId(`gui-${gui}`)).toBeVisible()
+    await expect(page.getByTestId('gui-switch')).toBeEnabled()
+  }
+  const draw = async (dy: number) => {
+    await create.click()
+    await page.locator('select', { has: page.locator('option[value=wand]') }).selectOption('pen')
+    const box = (await canvas.boundingBox())!
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2 + dy]
+    await page.mouse.move(x - 40, y)
+    await page.mouse.down()
+    await page.mouse.move(x + 40, y, { steps: 8 })
+    await page.mouse.up()
+  }
+  const leaveIsBlocked = () =>
+    page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })))
+
+  await expect(canvas).toHaveCount(1)
+  await page.getByRole('radio', { name: 'Axial' }).click()
+  await draw(0)
+  await page.getByRole('button', { name: 'Save Drawing' }).click()
+  await create.click()
+  expect(await leaveIsBlocked()).toBe(true)
+
+  await change('niivue')
+  await page.evaluate(() => {
+    const { nvArray, selection } = (window as any).appProps
+    selection.value = [1]
+    // As a scene file with a drawing does.
+    ;(window as any).second = nvArray.value[1]
+    ;(window as any).second.drawIsEnabled = true
+  })
+  await change('freebrowse')
+  expect(await page.evaluate(() => (window as any).second.drawIsEnabled)).toBe(false)
+  await expect(create).toBeEnabled()
+  await draw(20)
+
+  // Opening replaces the scene, and with it the mask.
+  const file = await (await page.request.get(BASE_URL + 'lesion.nii.gz')).body()
+  const open = () =>
+    page
+      .getByTestId('gui-host-files')
+      .setInputFiles({ name: 'other.nii.gz', mimeType: '', buffer: file })
+  page.once('dialog', (dialog) => dialog.dismiss())
+  await open()
+  await expect(page.getByRole('button', { name: 'Save Drawing' })).toBeVisible()
+  page.once('dialog', (dialog) => dialog.accept())
+  await open()
+  await expect(page.getByRole('button', { name: 'Save mask' })).toHaveCount(0)
+  await expect(page.getByTestId('gui-switch')).toBeEnabled()
+
+  // The overlay of the first scene is still not in a file.
+  expect(await leaveIsBlocked()).toBe(true)
+  await change('niivue')
+  // The images load at the same time, so either can be the first scene.
+  const first = await page.evaluate(() => {
+    const { nvArray, selection } = (window as any).appProps
+    selection.value = [0]
+    return nvArray.value[0].volumes[0].name as string
+  })
+  expect(first).not.toContain('other')
+  await change('freebrowse')
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Save mask' }).click()
+  expect((await download).suggestedFilename()).toBe(
+    first.split('/').pop()!.replace('.nii.gz', '_mask.nii.gz'),
+  )
+  await expect(page.getByTestId('gui-switch')).toBeEnabled()
+  expect(await leaveIsBlocked()).toBe(false)
+})
+
 for (const gui of ['niivue', 'freebrowse']) {
   test(`the host opens, saves and reopens a scene in ${gui}`, async ({ page }) => {
     await page.goto(`${BASE_URL}?gui=${gui}`)

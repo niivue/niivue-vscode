@@ -48,9 +48,12 @@ NiiVue 1.0.0-rc.335.
 
 - **Several scenes.** A GUI may show the active scene only. It keeps the others
   and hands them back.
-- **Everything else.** A host drives the scenes through the instances, so a GUI
-  needs no commands for it. Members added later are optional: a GUI ignores
-  those it does not know, and a host does not expect them.
+- **Everything else.** Members added later are optional: a GUI ignores those it
+  does not know, and a host does not expect them.
+
+A host can drive the scenes through the instances. Until `unmount` it does not
+learn which scene the user selected in a GUI that shows several, and it cannot
+add a scene.
 
 ## What a GUI must not assume
 

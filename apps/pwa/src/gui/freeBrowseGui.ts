@@ -3,8 +3,27 @@ import { mountFreeBrowse } from 'freebrowse'
 import 'freebrowse/style.css'
 import { releaseCanvas } from './handover'
 
-/** FreeBrowse keeps its choice of tool between mounts, but not on the instance. */
-let isPenSelected = false
+/**
+ * FreeBrowse shows the same tool and pen on every mount, but sets them on an
+ * instance only when the user changes them.
+ */
+let pen = { isEnabled: false, value: 1, isFilled: false, isOverwriting: false }
+
+function readPen(nv: ExtendedNiivue): typeof pen {
+  return {
+    isEnabled: nv.drawIsEnabled,
+    value: nv.drawPenValue,
+    isFilled: nv.drawPenFilled,
+    isOverwriting: nv.drawIsFillOverwriting,
+  }
+}
+
+function setPen(nv: ExtendedNiivue, { isEnabled, value, isFilled, isOverwriting }: typeof pen) {
+  nv.drawPenValue = value
+  nv.drawPenFilled = isFilled
+  nv.drawIsFillOverwriting = isOverwriting
+  nv.drawIsEnabled = isEnabled
+}
 
 /** FreeBrowse behind the common GUI interface. It shows the active scene and keeps the others. */
 export const freeBrowseGui: ViewerGui<ExtendedNiivue> = {
@@ -24,19 +43,17 @@ export const freeBrowseGui: ViewerGui<ExtendedNiivue> = {
       downloadDisabled: true,
     })
     await attached
-    if (nv.drawingVolume) {
-      // It reads a drawing from this event only, and would offer to create an empty one.
-      nv.dispatchEvent(new CustomEvent('drawingChanged', { detail: { action: 'load' } }))
-      nv.drawIsEnabled = isPenSelected
-    }
+    // It learns only from this event whether there is a drawing, and otherwise
+    // goes by the last scene it showed.
+    nv.dispatchEvent(new CustomEvent('drawingChanged', { detail: { action: 'load' } }))
+    // Also when off, as a scene file with a drawing turns the pen on.
+    setPen(nv, pen)
 
     return {
       async unmount() {
         freeBrowse.destroy()
-        if (nv.drawingVolume) {
-          isPenSelected = nv.drawIsEnabled
-          nv.drawIsEnabled = false
-        }
+        pen = readPen(nv)
+        nv.drawIsEnabled = false
         await releaseCanvas(nv)
         return { viewers, active: viewers.indexOf(nv) }
       },

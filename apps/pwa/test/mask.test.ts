@@ -1,52 +1,48 @@
+import type { ExtendedNiivue } from '@niivue/react'
 import { gunzipSync } from 'node:zlib'
 import { describe, expect, it, vi } from 'vitest'
-import type { ExtendedNiivue } from '@niivue/react'
-import { hasMask, maskChecksum, maskFile } from '../src/gui/mask'
+import { hasMask, maskChecksums, maskFiles } from '../src/gui/mask'
 
+const image = { name: 'data/sub-01.T1w.nii.gz', colormap: 'gray', img: [7, 7, 7] }
+const drawn = (...img: number[]) => ({ img: Uint8Array.from(img) })
 const viewer = (parts: object) =>
   ({
     drawingVolume: null,
-    volumes: [{ name: 'data/sub-01.T1w.nii.gz', colormap: 'gray' }],
-    saveVolume: vi.fn(async () => Uint8Array.from([1, 2, 3])),
+    volumes: [image],
+    saveVolume: vi.fn(async ({ volumeByIndex }) => Uint8Array.of(volumeByIndex)),
     ...parts,
-  }) as unknown as ExtendedNiivue & { saveVolume: ReturnType<typeof vi.fn> }
+  }) as unknown as ExtendedNiivue
 
-describe('mask of a scene', () => {
-  it('saves the open drawing next to the name of the image', async () => {
-    const nv = viewer({ drawingVolume: {} })
-    expect(hasMask(nv)).toBe(true)
-    const { name, bytes } = await maskFile(nv)
-    expect(name).toBe('sub-01.T1w_mask.nii.gz')
-    expect([...gunzipSync(bytes)]).toEqual([1, 2, 3])
-    expect(nv.saveVolume).toHaveBeenCalledWith(expect.objectContaining({ isSaveDrawing: true }))
-  })
-
-  it('finds a drawing that became an overlay', async () => {
-    const nv = viewer({
-      volumes: [
-        { name: 'a.mgz', colormap: 'gray' },
-        { name: 'drawing.nii', colormap: 'ROI_i256' },
-      ],
-    })
-    expect(hasMask(nv)).toBe(true)
-    expect((await maskFile(nv)).name).toBe('a_mask.nii.gz')
-    expect(nv.saveVolume).toHaveBeenCalledWith({ filename: '', volumeByIndex: 1 })
-  })
-
-  it('has none in a scene without a drawing', () => {
+describe('masks of a scene', () => {
+  it('has none without a drawing', () => {
     expect(hasMask(viewer({}))).toBe(false)
     expect(hasMask(undefined)).toBe(false)
+    expect(maskChecksums(viewer({}))).toEqual([])
   })
 
-  it('changes its checksum with every edit, and has none while empty', () => {
-    const sums = [
-      [0, 0, 0],
-      [0, 1, 0],
-      [0, 0, 1],
-      [0, 2, 0],
-    ].map((img) => maskChecksum(viewer({ drawingVolume: { img: Uint8Array.from(img) } })))
-    expect(sums[0]).toBe(0)
-    expect(maskChecksum(viewer({}))).toBe(0)
-    expect(new Set(sums).size).toBe(4)
+  it('saves the open drawing and those that became overlays, named after the image', async () => {
+    const nv = viewer({
+      drawingVolume: drawn(0, 1, 0),
+      volumes: [image, { ...drawn(1, 0, 0), colormap: 'ROI_i256' }, { ...image, colormap: 'hot' }],
+    })
+    expect(hasMask(nv)).toBe(true)
+    const files = await maskFiles(nv)
+    expect(files.map(({ name }) => name)).toEqual([
+      'sub-01.T1w_mask.nii.gz',
+      'sub-01.T1w_mask2.nii.gz',
+    ])
+    expect(files.map(({ bytes }) => [...gunzipSync(bytes)])).toEqual([[0], [1]])
+    expect(nv.saveVolume).toHaveBeenCalledWith(expect.objectContaining({ isSaveDrawing: true }))
+    expect(files.map(({ checksum }) => checksum)).toEqual(maskChecksums(nv))
+  })
+
+  it('tells every edit apart and leaves out empty masks', async () => {
+    const sums = [drawn(0, 1, 0), drawn(0, 0, 1), drawn(0, 2, 0)].flatMap((drawingVolume) =>
+      maskChecksums(viewer({ drawingVolume })),
+    )
+    expect(new Set(sums).size).toBe(3)
+    const empty = viewer({ drawingVolume: drawn(0, 0, 0) })
+    expect(maskChecksums(empty)).toEqual([])
+    await expect(maskFiles(empty)).rejects.toThrow('empty')
   })
 })

@@ -15,7 +15,7 @@ import { useSignal } from '@preact/signals'
 import type { ComponentType } from 'preact'
 import { useEffect, useMemo, useRef } from 'preact/hooks'
 import { createActiveSceneCommands } from './activeSceneCommands'
-import { hasMask, maskChecksum, maskFile } from './mask'
+import { hasMask, maskChecksums, maskFiles } from './mask'
 import { createOwnGui } from './ownGui'
 
 interface GuiEntry {
@@ -74,8 +74,13 @@ export function GuiHost({
     /** The instance of the scene the user works in. */
     active(): ExtendedNiivue | undefined
   }>({ all: () => [], active: () => undefined })
-  /** The checksum of each mask as it is in a file. */
-  const savedMasks = useMemo(() => new WeakMap<ExtendedNiivue, number>(), [])
+  /** The checksums of the masks that are in a file. */
+  const savedMasks = useMemo(() => new WeakMap<ExtendedNiivue, Set<number>>(), [])
+  // The app's GUI has no drawing tools, so a mask only it has shown counts as saved.
+  const hasUnsavedMask = (nv: ExtendedNiivue) => {
+    const saved = savedMasks.get(nv)
+    return saved !== undefined && maskChecksums(nv).some((checksum) => !saved.has(checksum))
+  }
   const subscriptionsRef = useRef<Disposable[]>([])
   const ownGui = useMemo(() => createOwnGui(appProps, Page), [])
   const guisRef = useRef<GuiEntry[] | null>(null)
@@ -125,23 +130,25 @@ export function GuiHost({
     const container = document.createElement('div')
     container.className = 'h-full w-full'
     containerRef.current!.replaceChildren(container)
-    const handle = await gui.mount(container, { scenes, saveFile })
-    guiRef.current = { ...commandsFor(scenes), ...handle }
-    const { nvArray, selection } = appProps
-    viewersRef.current =
-      gui === ownGui
-        ? {
-            all: () => nvArray.value,
-            active: () => nvArray.value[selection.value[0] ?? 0] ?? nvArray.value[0],
-          }
-        : { all: () => scenes.viewers, active: () => scenes.viewers[scenes.active] }
-    canSaveMask.value = hasMask(viewersRef.current.active())
+    viewersRef.current = {
+      all: () => scenes.viewers,
+      active: () => scenes.viewers[scenes.active],
+    }
     for (const nv of scenes.viewers) {
-      // A mask that no GUI showed before came with its scene from a file.
-      if (!savedMasks.has(nv)) {
-        savedMasks.set(nv, maskChecksum(nv))
+      if (gui !== ownGui && !savedMasks.has(nv)) {
+        savedMasks.set(nv, new Set(maskChecksums(nv)))
       }
     }
+    const handle = await gui.mount(container, { scenes, saveFile })
+    guiRef.current = { ...commandsFor(scenes), ...handle }
+    if (gui === ownGui) {
+      const { nvArray, selection } = appProps
+      viewersRef.current = {
+        all: () => nvArray.value,
+        active: () => nvArray.value[selection.value[0] ?? 0] ?? nvArray.value[0],
+      }
+    }
+    canSaveMask.value = hasMask(viewersRef.current.active())
     // For E2E tests, in place of the commands of the own GUI alone.
     ;(window as any).viewerClient = guiRef.current
     subscriptionsRef.current = [
@@ -179,39 +186,40 @@ export function GuiHost({
   }
 
   const save = async () => {
-    const bytes = new Uint8Array(
-      await guiRef.current!.getDocument({ scene: (await activeScene())?.scene }),
-    )
+    const nv = viewersRef.current.active()
+    const document = guiRef.current!.getDocument({ scene: (await activeScene())?.scene })
+    const checksums = nv ? maskChecksums(nv) : []
+    const bytes = new Uint8Array(await document)
     if ((await saveFile(bytes, 'scene.nvd', 'application/octet-stream')) !== null) {
       isModified.value = false
-      markMaskSaved()
+      checksums.forEach((checksum) => savedMasks.get(nv!)?.add(checksum))
     }
   }
 
-  const markMaskSaved = () => {
-    const nv = viewersRef.current.active()
-    if (nv) {
-      savedMasks.set(nv, maskChecksum(nv))
-    }
-  }
-
-  const saveMask = async () => {
-    const { name, bytes } = await maskFile(viewersRef.current.active()!)
-    if ((await saveFile(bytes, name, 'application/gzip')) !== null) {
-      markMaskSaved()
+  const saveMasks = async () => {
+    const nv = viewersRef.current.active()!
+    for (const { name, bytes, checksum } of await maskFiles(nv)) {
+      if ((await saveFile(bytes, name, 'application/gzip')) !== null) {
+        savedMasks.get(nv)?.add(checksum)
+      }
     }
   }
 
   const open = async () => {
     const files = [...(inputRef.current!.files ?? [])]
     inputRef.current!.value = ''
+    // The app's GUI opens each file as a scene of its own; the other replaces its scene.
+    const replaced = guis[shown.value]!.id === 'niivue' ? undefined : viewersRef.current.active()
+    if (replaced && hasUnsavedMask(replaced) && !confirm('Discard the mask that is not saved?')) {
+      return
+    }
     await guiRef.current!.openFiles(
       await Promise.all(
         files.map(async (file) => ({ name: file.name, data: await file.arrayBuffer() })),
       ),
     )
-    if (guis[shown.value]!.id !== 'niivue') {
-      markMaskSaved()
+    if (replaced) {
+      savedMasks.set(replaced, new Set(maskChecksums(replaced)))
     }
     // A scene brings its own settings.
     await readRadiological()
@@ -239,8 +247,7 @@ export function GuiHost({
 
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
-      const { all } = viewersRef.current
-      if (all().some((nv) => maskChecksum(nv) !== (savedMasks.get(nv) ?? maskChecksum(nv)))) {
+      if (viewersRef.current.all().some(hasUnsavedMask)) {
         e.preventDefault()
       }
     }
@@ -303,7 +310,7 @@ export function GuiHost({
             type="button"
             className={buttonClass}
             disabled={isBusy.value}
-            onClick={() => run(saveMask)}
+            onClick={() => run(saveMasks)}
           >
             Save mask
           </button>

@@ -48,6 +48,7 @@ const contentOf = (nv: ExtendedNiivue): unknown[] => [...nv.volumes, ...nv.meshe
 async function openFile(nv: ExtendedNiivue, file: SceneFile, isReplacing: boolean) {
   if (isNvdFile(file.name)) {
     await nv.loadDocument(await documentFile(file))
+    nv.drawIsEnabled = false // which a drawing in the document turns on
     return
   }
   const named = await fetchIfRenamed(file)
@@ -58,6 +59,9 @@ async function openFile(nv: ExtendedNiivue, file: SceneFile, isReplacing: boolea
   // NiiVue only logs a mesh it cannot read.
   if (!contentOf(nv).some(isAdded)) {
     throw new Error(`${file.name} could not be read`)
+  }
+  if (isReplacing) {
+    nv.closeDrawing() // of the image before
   }
   // It replaces volumes by volumes and meshes by meshes only.
   if (isReplacing && !nv.volumes.some(isAdded)) {
