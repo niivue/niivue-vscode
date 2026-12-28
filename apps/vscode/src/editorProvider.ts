@@ -56,6 +56,7 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
     const defaultOverlayColormap = config.get<string>('defaultOverlayColormap', 'redyell')
     const defaultOverlayOpacity = config.get<number>('defaultOverlayOpacity', 0.5)
     const defaultMeshOverlayColormap = config.get<string>('defaultMeshOverlayColormap', 'hsv')
+    const freeBrowse = config.get<boolean>('experimental.freeBrowse', false)
 
     panel.webview.postMessage({
       type: 'initSettings',
@@ -69,6 +70,7 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
         defaultOverlayColormap,
         defaultOverlayOpacity,
         defaultMeshOverlayColormap,
+        freeBrowse,
       },
     })
   }
@@ -199,7 +201,12 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
           await NiiVueEditorProvider.openDocument(panel)
           return
         case 'saveFile':
-          await NiiVueEditorProvider.saveFile(e.body, sourceUri)
+          {
+            const path = await NiiVueEditorProvider.saveFile(e.body, sourceUri)
+            if (e.body?.id) {
+              panel.webview.postMessage({ type: 'fileSaved', body: { id: e.body.id, path } })
+            }
+          }
           return
       }
     })
@@ -247,14 +254,15 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
    * Save a file the webview produced (e.g. a screenshot), since a webview
    * cannot download. The dialog suggests the opened file's folder, or the
    * first workspace folder when that file is not on a writable file system
-   * (a web link). Writing through `workspace.fs` also works remotely.
+   * (a web link). Writing through `workspace.fs` also works remotely. Returns the
+   * path written, or null when the user cancels or the write fails.
    */
   static async saveFile(
     body: { filename?: unknown; mimeType?: unknown; data?: unknown; cite?: unknown } | undefined,
     sourceUri: vscode.Uri,
-  ): Promise<void> {
+  ): Promise<string | null> {
     if (typeof body?.data !== 'string') {
-      return
+      return null
     }
     // Only a plain name is accepted; directories come from the dialog.
     const suggested = typeof body.filename === 'string' ? body.filename.split(/[/\\]/).pop() : ''
@@ -273,7 +281,7 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
           NiiVueEditorProvider.saveFiltersByExtension.get(extension),
       })
       if (!target) {
-        return
+        return null
       }
       name = target.path.split('/').pop() ?? filename
       await vscode.workspace.fs.writeFile(target, NiiVueEditorProvider.base64ToBytes(body.data))
@@ -283,12 +291,14 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
           ? `${saved}. If you publish this figure, please cite [${CITATION_SHORT}](${CITATION_DOI_URL}).`
           : saved,
       )
+      return target.path
     } catch (error) {
       vscode.window.showErrorMessage(
         NiiVueEditorProvider.plainText(
           `Could not save ${name}: ${error instanceof Error ? error.message : String(error)}`,
         ),
       )
+      return null
     }
   }
 
