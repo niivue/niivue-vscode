@@ -2,12 +2,12 @@
 
 ![coverage](https://img.shields.io/endpoint?url=https://niivue.github.io/niivue-vscode/coverage/main/badge.json)
 
-**Overall line coverage: 74.7% (+0.8) vs `main`**
+**Overall line coverage: 71.4% (−3.3) vs `main`**
 
 | Package | Statements | Branches | Functions | Lines |
 | --- | --- | --- | --- | --- |
-| Shared core (`packages/niivue-react`) | 79.1% (+1) | 74.7% (+0.6) | 81% (+0.6) | 80.1% (+1.1) |
-| `apps/pwa` | 36.1% | 33.3% | 80% | 38.2% |
+| Shared core (`packages/niivue-react`) | 79.7% (+0.6) | 75.2% (+0.5) | 82.1% (+1.1) | 80.6% (+0.5) |
+| `apps/pwa` | 5.3% (−30.8) | 5.6% (−27.7) | 12.3% (−67.7) | 5.7% (−32.5) |
 | `apps/jupyter` | 41.3% | 40.3% | 40% | 40.3% |
 | `apps/streamlit` | 87.5% | 81.3% | 80.7% | 87.2% |
 | `apps/vscode` | 68.9% | 65.2% | 71% | 68.3% |
