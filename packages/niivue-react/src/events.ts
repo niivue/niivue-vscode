@@ -119,6 +119,7 @@ export function addImage(body: any, appProps: AppProps): ExtendedNiivue {
   const { nvArray } = appProps
   const nv = getUnitinializedNvInstance(nvArray)
   nv.uri = body.uri
+  nv.seriesOf = body.seriesOf ?? ''
   nv.isNew = false
   if (body.loadError) {
     // Surface the error in the existing on-canvas error overlay
@@ -588,6 +589,7 @@ export class ExtendedNiivue extends NiiVue {
   loadError = ''
   overlayErrors: string[] = [] // overlays that failed; the image stays
   uri = ''
+  seriesOf = '' // address of a file in the DICOM folder of a further series
   key = NaN
   documentData: DocumentSource | null = null // the .nvd that is loading
   loaded: Promise<void> = Promise.resolve() // settles with the load in progress

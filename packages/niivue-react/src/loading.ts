@@ -169,7 +169,10 @@ async function loadDicomSeries(
   // Extra series are already-decoded NIfTI buffers; route them back through
   // the image pipeline so each gets its own canvas.
   for (const file of rest) {
-    window.postMessage({ type: 'addImage', body: { data: file.data, uri: file.name } })
+    window.postMessage({
+      type: 'addImage',
+      body: { data: file.data, uri: file.name, seriesOf: uris[0] },
+    })
   }
 }
 
