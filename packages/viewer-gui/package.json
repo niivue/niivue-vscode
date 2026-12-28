@@ -1,0 +1,44 @@
+{
+  "name": "@niivue/viewer-gui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Types for viewer GUIs that a host can exchange while a scene is open: start on live viewer instances, hand them back, save through the host.",
+  "license": "BSD-2-Clause",
+  "homepage": "https://github.com/niivue/niivue-vscode/tree/main/packages/viewer-gui",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/niivue/niivue-vscode.git",
+    "directory": "packages/viewer-gui"
+  },
+  "bugs": {
+    "url": "https://github.com/niivue/niivue-vscode/issues"
+  },
+  "keywords": [
+    "niivue",
+    "neuroimaging",
+    "viewer",
+    "gui"
+  ],
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "clean": "rimraf dist",
+    "lint": "eslint src --ext ts --report-unused-disable-directives --max-warnings 0",
+    "type-check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "rimraf": "^6.1.3"
+  }
+}

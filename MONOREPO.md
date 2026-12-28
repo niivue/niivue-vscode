@@ -15,6 +15,7 @@ A modern monorepo containing multiple NiiVue applications and packages for neuro
 ### Packages (`packages/`)
 
 - **`niivue-react/`** - Core React components and utilities for NiiVue
+- **`viewer-gui/`** - Types for viewer GUIs that a host can exchange while a scene is open
 - **`viewer-protocol/`** - Viewer-Host Protocol contract (types and constants only) for niivue-based viewers
 
 ## Getting Started

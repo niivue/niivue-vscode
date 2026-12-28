@@ -29,6 +29,9 @@
       "path": "./packages/niivue-react"
     },
     {
+      "path": "./packages/viewer-gui"
+    },
+    {
       "path": "./packages/viewer-protocol"
     }
   ]
