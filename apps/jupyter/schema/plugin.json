@@ -6,7 +6,7 @@
     "freeBrowse": {
       "type": "boolean",
       "title": "FreeBrowse button (experimental)",
-      "description": "Show a button that opens the same images in FreeBrowse, for example to draw masks. Save a mask before you close the viewer, as nothing asks for it. Applies to viewers opened afterwards.",
+      "description": "Show a button that opens the same images in FreeBrowse, for example to draw masks. Applies to viewers opened afterwards.",
       "default": false
     }
   },

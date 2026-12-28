@@ -10,6 +10,7 @@ import { IDocumentManager } from '@jupyterlab/docmanager'
 import { ABCWidgetFactory, DocumentRegistry, DocumentWidget } from '@jupyterlab/docregistry'
 import { FileDialog } from '@jupyterlab/filebrowser'
 import { ServerConnection } from '@jupyterlab/services'
+import { type IMessageHandler, type Message, MessageLoop } from '@lumino/messaging'
 import { Widget } from '@lumino/widgets'
 import { CITATION_DOI_URL } from './citation'
 import { isNotFound, savedMessage, saveToWorkspace } from './save-file'
@@ -53,6 +54,8 @@ export class NiivueWidget extends Widget {
   private _serverSettings: ServerConnection.ISettings
   private readonly _lifetime = new AbortController()
   private _onMessage: (event: MessageEvent) => void
+  private _isAskingToClose = false
+  private _isCloseConfirmed = false
 
   constructor(
     context: DocumentRegistry.IContext<DocumentRegistry.IModel>,
@@ -611,6 +614,45 @@ export class NiivueWidget extends Widget {
         )
       }
     }
+  }
+
+  protected onAfterAttach(msg: Message): void {
+    super.onAfterAttach(msg)
+    // Installed after the hook of the document manager, so it runs first.
+    const tab = this.parent instanceof DocumentWidget ? this.parent : this
+    MessageLoop.installMessageHook(tab, this._confirmClose)
+  }
+
+  /** Ask before a tab with an unsaved mask closes. */
+  private readonly _confirmClose = (tab: IMessageHandler, msg: Message): boolean => {
+    if (msg.type !== 'close-request' || this._isCloseConfirmed || !this._hasUnsavedMask()) {
+      return true
+    }
+    if (!this._isAskingToClose) {
+      this._isAskingToClose = true
+      void showDialog({
+        title: 'Close Without Saving the Mask?',
+        body: 'The mask drawn in this viewer is not saved.',
+        buttons: [Dialog.cancelButton(), Dialog.warnButton({ label: 'Close' })],
+      })
+        .then(({ button }) => {
+          if (button.accept) {
+            this._isCloseConfirmed = true
+            ;(tab as Widget).close()
+          }
+        })
+        .finally(() => {
+          this._isAskingToClose = false
+        })
+    }
+    return false
+  }
+
+  /** Asks the viewer page as the browser does before it leaves a page. */
+  private _hasUnsavedMask(): boolean {
+    const event = new Event('beforeunload', { cancelable: true })
+    this._iframe.contentWindow?.dispatchEvent(event)
+    return event.defaultPrevented
   }
 
   onResize(): void {
