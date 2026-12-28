@@ -26,11 +26,11 @@ and put in an App Designer app, and everything in it is scriptable from the comm
 
 ## Requirements
 
-| | |
-|---|---|
-| MATLAB | **R2023b or newer** |
-| Platform | Windows, macOS or Linux, with a graphical session |
-| Toolboxes | none |
+|           |                                                   |
+| --------- | ------------------------------------------------- |
+| MATLAB    | **R2023b or newer**                               |
+| Platform  | Windows, macOS or Linux, with a graphical session |
+| Toolboxes | none                                              |
 
 R2023b is the oldest release the tests pass on. In R2023a, MATLAB's `uihtml` component did not load
 any page on the test machine, not even a one-line one. Releases before that lack
@@ -111,6 +111,8 @@ so this works in base MATLAB.
 
 - **Types**: `logical`, `uint8`, `int16`, `uint16`, `int32`, `single`, `double`. Anything else is
   promoted to `single` rather than refused.
+- **Complex** arrays are refused: pass `abs(Y)`, `angle(Y)`, `real(Y)` or `imag(Y)`.
+- **Size**: at most 32767 elements along each dimension, the limit of NIfTI-1.
 - **4-D** arrays become a series: `v.addVolume(T)` then `v.setFrame(3)` to scrub.
 - **Voxel size** defaults to `[1 1 1]`; pass `VoxelSize` in millimetres to get the geometry right.
 - **Name** it with `Name="mymap.nii"` so it is labelled in the layer list.
@@ -163,8 +165,10 @@ subjects = compose("sub-%02d", 1:12);
 niivue.compare(subjects + "/anat/T1w.nii.gz")
 ```
 
-`niivue.checkreg` is the same as `compare`, under the name SPM users reach for. Unlike
-`spm_check_registration` there is no 24-image limit.
+`niivue.checkreg` is the same as `compare`, under the name SPM users reach for.
+
+One viewer draws up to 80 panels on Windows desktop, fewer in other browsers. `compare`, `checkreg`
+and `openTiles` refuse more than 80 images, and warn when the browser dropped some of the panels.
 
 Panels are linked by world position, so the crosshair lands on the same anatomy in every image
 regardless of their voxel grids.
@@ -203,34 +207,34 @@ render its own bitmap and sends the pixels back, so the result behaves like any 
 
 ### `niivue.Viewer`
 
-| Member | What it does |
-|---|---|
-| `Viewer(parent)` | Open a viewer, optionally inside an existing container |
-| `addVolume(src, ...)` | Load a file path or a numeric array, stacked as a layer |
-| `openTiles(files)` | Open each image in its own linked panel |
-| `addMesh(src, ...)` | Load a surface |
-| `setVolume(i, ...)` | Restyle a loaded volume |
-| `removeVolume(i)` / `clear` | Remove one / all |
-| `numVolumes` / `volumeInfo(i)` | How many, and what they are |
-| `intensityAt(mm)` | Values of every layer at a world point |
-| `setFrame(n, i)` | Choose the volume of a 4-D series |
-| `set(...)` | Toggle colorbar, crosshair, radiological convention |
-| `snapshot(file)` | Capture the render, every panel included |
-| `Crosshair` | Get/set cursor position, world mm |
-| `Layout` | `"axial"`, `"coronal"`, `"sagittal"`, `"multiplanar"`, `"render"` |
-| `CrosshairMoved`, `VolumeLoaded` | Events, for `addlistener` |
+| Member                           | What it does                                                      |
+| -------------------------------- | ----------------------------------------------------------------- |
+| `Viewer(parent)`                 | Open a viewer, optionally inside an existing container            |
+| `addVolume(src, ...)`            | Load a file path or a numeric array, stacked as a layer           |
+| `openTiles(files)`               | Open each image in its own linked panel, up to 80                 |
+| `addMesh(src, ...)`              | Load a surface                                                    |
+| `setVolume(i, ...)`              | Restyle a loaded volume                                           |
+| `removeVolume(i)` / `clear`      | Remove one / all                                                  |
+| `numVolumes` / `volumeInfo(i)`   | How many, and what they are                                       |
+| `intensityAt(mm)`                | Values of every layer at a world point; moves the crosshair there |
+| `setFrame(n, i)`                 | Choose the volume of a 4-D series                                 |
+| `set(...)`                       | Toggle colorbar, crosshair, radiological convention               |
+| `snapshot(file)`                 | Capture the render, every panel included                          |
+| `Crosshair`                      | Get/set cursor position, world mm                                 |
+| `Layout`                         | `"axial"`, `"coronal"`, `"sagittal"`, `"multiplanar"`, `"render"` |
+| `CrosshairMoved`, `VolumeLoaded` | Events, for `addlistener`                                         |
 
 Name-value options on `addVolume`: `Colormap`, `Opacity`, `Threshold`, `Name`, `VoxelSize`.
 `Threshold` is `[low high]`: values below `low` are transparent, which is what an overlay wants.
 
 ### Functions
 
-| | |
-|---|---|
-| `niivue.show(files...)` | Open images stacked as overlays |
-| `niivue.compare(files)` | Open images side by side, crosshair linked |
-| `niivue.checkreg(files)` | `compare`, under the SPM name |
-| `niivue.diagnose` | Check this session and report what is missing |
+|                          |                                                     |
+| ------------------------ | --------------------------------------------------- |
+| `niivue.show(files...)`  | Open images stacked as overlays                     |
+| `niivue.compare(files)`  | Open up to 80 images side by side, crosshair linked |
+| `niivue.checkreg(files)` | `compare`, under the SPM name                       |
+| `niivue.diagnose`        | Check this session and report what is missing       |
 
 ## How it works
 

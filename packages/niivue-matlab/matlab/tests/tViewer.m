@@ -14,7 +14,7 @@ classdef tViewer < matlab.unittest.TestCase
         function openSharedViewer(tc)
             tc.assumeFalse(isMATLABReleaseOlderThan("R2023b"), ...
                 'Needs R2023b.');
-            tc.assumeTrue(usejava('jvm'), 'Needs a graphical session.');
+            tc.assumeTrue(niivue.internal.hasDisplay(), 'Needs a graphical session.');
             try
                 niivue.internal.viewerPage();
             catch
@@ -367,6 +367,25 @@ classdef tViewer < matlab.unittest.TestCase
             tc.verifyEqual(info.panels, 3, 'every panel must be composited');
             tc.verifyEqual(size(img, 2), info.width, 'width must match the composite');
             tc.verifyGreaterThan(numel(unique(img(:))), 1, 'the capture must not be blank');
+        end
+
+        function refusesMorePanelsThanTheBrowserDraws(tc)
+            tc.Viewer.openTiles(tc.threeFixtures());
+            files = repmat(string(tc.Fixture), 1, 81);
+            before = numel(findall(groot, 'Type', 'figure'));
+            tc.verifyError(@() tc.Viewer.openTiles(files), 'niivue:tooManyPanels');
+            tc.verifyError(@() niivue.compare(files), 'niivue:tooManyPanels');
+            tc.verifyError(@() niivue.checkreg(files), 'niivue:tooManyPanels');
+            tc.verifyEqual(numel(findall(groot, 'Type', 'figure')), before);
+            [~, info] = tc.Viewer.snapshot();
+            tc.verifyEqual(info.panels, 3, 'the open panels must stay');
+        end
+
+        function drawsMorePanelsThanADesktopBrowser(tc)
+            result = tc.Viewer.openTiles(repmat(string(tc.Fixture), 1, 17));
+            tc.verifyEqual(double(result.tiles), 17);
+            tc.verifyEmpty(result.failed);
+            tc.verifyEmpty(result.dropped);
         end
 
         function opensAnImageAfterOneThatFailed(tc)

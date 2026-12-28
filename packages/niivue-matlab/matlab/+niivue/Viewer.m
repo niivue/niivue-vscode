@@ -117,6 +117,9 @@ classdef Viewer < handle
             %   panel moves it in all of them, at the same world position. Use
             %   this to compare images. To stack them as overlays in a single
             %   panel, use addVolume instead.
+            %
+            %   One viewer draws up to 80 panels on Windows desktop, fewer in
+            %   other browsers. A warning says when panels were dropped.
             arguments
                 obj
                 files
@@ -124,6 +127,7 @@ classdef Viewer < handle
             obj.assertAlive();
 
             paths = niivue.internal.resolveFiles(files);
+            niivue.internal.assertPanelCount(numel(paths));
             items = struct('url', {}, 'name', {});
             for k = 1:numel(paths)
                 ref = niivue.internal.publish(obj.Bridge.SessionDir, paths(k));
@@ -143,6 +147,12 @@ classdef Viewer < handle
                 warning('niivue:someImagesFailed', ...
                     '%d of %d images could not be read.', ...
                     numel(result.failed), numel(paths));
+            end
+            if ~isempty(result.dropped)
+                warning('niivue:panelsDropped', ...
+                    ['%d of %d panels are blank: the browser cannot draw this ' ...
+                     'many at once. Open fewer images per viewer.'], ...
+                    numel(result.dropped), numel(paths));
             end
         end
 
@@ -222,6 +232,8 @@ classdef Viewer < handle
             %INTENSITYAT Voxel values of every loaded volume at a world point.
             %
             %   values = v.intensityAt([40 -22 52])
+            %
+            %   This moves the crosshair to that point.
             arguments
                 obj
                 mm (1,3) double

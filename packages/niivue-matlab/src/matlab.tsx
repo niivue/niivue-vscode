@@ -264,6 +264,9 @@ const methods: Record<string, (p: Params, props: AppProps) => Promise<unknown>> 
       tiles: tiles.length,
       names: tiles.map((nv) => nv.uri),
       failed: tiles.flatMap((nv, i) => (nv.loadError ? [i + 1] : [])),
+      dropped: tiles.flatMap((nv, i) =>
+        nv.canvas?.getContext('webgl2')?.isContextLost() ? [i + 1] : [],
+      ),
     }
   },
 

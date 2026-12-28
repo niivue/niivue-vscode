@@ -4,8 +4,8 @@ function v = checkreg(files, opts)
 %   niivue.checkreg(["mean.nii" "T1.nii" "atlas.nii"])
 %
 %   The name SPM users will reach for. Identical to NIIVUE.COMPARE, which is
-%   the same thing without the SPM vocabulary. Unlike spm_check_registration
-%   there is no 24-image limit.
+%   the same thing without the SPM vocabulary. One viewer draws
+%   up to 80 panels on Windows desktop, fewer in other browsers.
 %
 %   See also NIIVUE.COMPARE, NIIVUE.SHOW.
 

@@ -7,8 +7,8 @@ function v = compare(files, opts)
 %   niivue.compare(dir("**/*_bold.nii.gz"))
 %
 %   Each image gets its own panel and one crosshair drives all of them, at the
-%   same world position - so you are always comparing the same anatomy. There
-%   is no limit on the number of panels.
+%   same world position - so you are always comparing the same anatomy. One
+%   viewer draws up to 80 panels on Windows desktop, fewer in other browsers.
 %
 %   To stack images as overlays in a single panel instead, use NIIVUE.SHOW.
 %
@@ -21,6 +21,7 @@ function v = compare(files, opts)
     end
 
     files = niivue.internal.resolveFiles(files);
+    niivue.internal.assertPanelCount(numel(files));
     v = niivue.Viewer(Name=opts.Name);
     try
         v.openTiles(files);
