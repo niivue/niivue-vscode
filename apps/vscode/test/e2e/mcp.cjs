@@ -32,12 +32,19 @@ function post({ url, token }, method, params) {
 
 class NotOffered extends Error {}
 
-/** The viewer commands of `@niivue/viewer-protocol` over the agent's tools. */
+/**
+ * The viewer commands of `@niivue/viewer-protocol` over the agent's tools. The
+ * commands let a call leave out the only scene, the tools do not.
+ */
 function commandsOver(ask, open) {
+  const withScene = async ({ scene, ...args } = {}) => {
+    const { scenes } = await ask('list_scenes')
+    return { ...args, scene: scene ?? (scenes.length === 1 ? scenes[0].scene : undefined) }
+  }
   const point = ({ at = {}, ...options } = {}) => ({ ...at, ...options })
   const view = async (tool, args) => {
-    const { image, ...answer } = await ask(tool, args)
-    return answer
+    const { image, scene, file, name, ...answer } = await ask(tool, await withScene(args))
+    return tool === 'read_voxel' ? { scene, ...answer } : answer
   }
   return {
     async openFiles(files, { add } = {}) {
@@ -56,7 +63,8 @@ function commandsOver(ask, open) {
     setView: (change, options) => view('set_view', { ...change, ...options }),
     readVoxel: (options) => view('read_voxel', point(options)),
     async screenshot({ maxWidth, ...options } = {}) {
-      const { image, ...size } = await ask('screenshot', { max_width: maxWidth, ...options })
+      const args = await withScene({ max_width: maxWidth, ...options })
+      const { image, scene, file, name, ...size } = await ask('screenshot', args)
       const data = Uint8Array.from(Buffer.from(image.data, 'base64'))
       return { data, mimeType: image.mimeType, ...size }
     },
@@ -97,8 +105,8 @@ async function test(step) {
   })
 
   await step('NIfTI: opens and reads the stored value', async () => {
-    await open('volume.nii')
-    assert.equal(await valueAt([3, 4, 2]), 883)
+    const [scene] = await open('volume.nii')
+    assert.equal(await valueAt([3, 4, 2], scene), 883)
   })
 
   await step('MHD: brings its data file', async () => {
@@ -130,12 +138,25 @@ async function test(step) {
     assert.equal(await valueAt([3, 4, 2], scene), 'NaN')
   })
 
-  await step('with several scenes open, a call that names none fails and lists them', () =>
+  await step('a call that names no scene fails and lists them', () =>
     assert.rejects(
       valueAt([3, 4, 2]),
-      /Several scenes are open.*volume\.nii.*volume\.mhd.*\(series\)/,
+      /names no scene.*volume\.nii.*volume\.mhd.*series\/slice2\.dcm/,
     ),
   )
+
+  await step('the file of each scene opens it again', async () => {
+    const { scenes } = await ask('list_scenes')
+    const files = scenes.filter(({ file }) => file)
+    assert.equal(files.length, 5)
+    for (const { scene, file } of files) {
+      const reopened = await open(file)
+      assert.ok(
+        reopened.some((other) => other.scene === scene),
+        file,
+      )
+    }
+  })
 
   await step('after its page reloads, a viewer has its image under a new name', async () => {
     const [before] = await open('volume.nii')
@@ -151,13 +172,17 @@ async function test(step) {
     const paths = ['baseline/T1.nii', 'followup/T1.nii']
     const uris = paths.map((path) => vscode.Uri.joinPath(folder.uri, path).toString())
     await vscode.commands.executeCommand('niiVue.compareFromExplorer', undefined, uris)
-    let files = []
-    for (let i = 0; i < 20 && files.length < 2; i++) {
+    let compared = []
+    for (let i = 0; i < 20 && compared.length < 2; i++) {
       await settle(500)
       const { scenes } = await ask('list_scenes')
-      files = scenes.map(({ file }) => file).filter((file) => paths.includes(file))
+      compared = scenes.filter(({ file }) => paths.includes(file))
     }
-    assert.deepEqual(files.sort(), paths)
+    const values = {}
+    for (const scene of compared) {
+      values[scene.file] = await valueAt([3, 4, 2], scene)
+    }
+    assert.deepEqual(values, { 'baseline/T1.nii': 883, 'followup/T1.nii': 884 })
   })
 
   const { viewerContract } = require(process.env.NIIVUE_E2E_CONTRACT)

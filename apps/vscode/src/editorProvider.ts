@@ -19,8 +19,6 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
 
   private static readonly viewType = 'niiVue.default'
 
-  /** The panels whose viewer does not run yet, with what each one opens. */
-  static readonly startingPanels = new Map<vscode.WebviewPanel, vscode.Uri>()
   /** The panels whose viewer is running, with what each one opened. */
   static readonly readyPanels = new Map<vscode.WebviewPanel, vscode.Uri>()
   private static readonly panelReady = new vscode.EventEmitter<vscode.WebviewPanel>()
@@ -135,15 +133,10 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
 
   /** `sourceUri` is what the panel opened; saved files default to its folder. */
   private static addCommonListeners(panel: vscode.WebviewPanel, sourceUri: vscode.Uri) {
-    NiiVueEditorProvider.startingPanels.set(panel, sourceUri)
-    panel.onDidDispose(() => {
-      NiiVueEditorProvider.startingPanels.delete(panel)
-      NiiVueEditorProvider.readyPanels.delete(panel)
-    })
+    panel.onDidDispose(() => NiiVueEditorProvider.readyPanels.delete(panel))
     panel.webview.onDidReceiveMessage(async (e) => {
       switch (e.type) {
         case 'ready':
-          NiiVueEditorProvider.startingPanels.delete(panel)
           NiiVueEditorProvider.readyPanels.set(panel, sourceUri)
           NiiVueEditorProvider.panelReady.fire(panel)
           return
