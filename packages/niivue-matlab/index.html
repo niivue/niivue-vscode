@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NiiVue MATLAB Viewer</title>
+    <script>
+      // Reports startup errors to MATLAB, also when the viewer below does not run
+      ;(function () {
+        var host
+        var pending = [['page', navigator.userAgent]]
+        function report(name, payload) {
+          if (name) pending.push([name, payload])
+          while (host && pending.length) {
+            var next = pending.shift()
+            host.sendEventToMATLAB('nvevent', { name: next[0], payload: next[1] })
+          }
+        }
+        window.addEventListener('error', function (e) {
+          report('pageError', String(e.message))
+        })
+        window.addEventListener('unhandledrejection', function (e) {
+          report('pageError', String((e.reason && e.reason.message) || e.reason))
+        })
+        window.setup = function (htmlComponent) {
+          host = htmlComponent
+          report()
+        }
+      })()
+    </script>
+  </head>
+  <body>
+    <div id="app" style="width: 100%; height: 100vh; margin: 0; padding: 0;"></div>
+    <script type="module" src="/src/matlab.tsx"></script>
+  </body>
+</html>

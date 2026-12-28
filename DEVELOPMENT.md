@@ -53,6 +53,7 @@ niivue-vscode/
 ├── packages/
 │   ├── niivue-react/    # Shared React components
 │   ├── viewer-gui/      # Types for exchangeable viewer GUIs
+│   ├── niivue-matlab/   # MATLAB package
 │   └── viewer-protocol/ # Viewer-host protocol types
 └── turbo.json           # Turborepo configuration
 ```

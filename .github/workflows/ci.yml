@@ -29,6 +29,7 @@ jobs:
       streamlit: ${{ steps.filter.outputs.streamlit }}
       desktop: ${{ steps.filter.outputs.desktop }}
       desktop-rust: ${{ steps.filter.outputs.desktop-rust }}
+      matlab: ${{ steps.filter.outputs.matlab }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
@@ -68,6 +69,8 @@ jobs:
               - 'apps/desktop-tauri/package.json'
               - 'branding/niivue-icon.png'
               - '.github/workflows/ci.yml'
+            matlab:
+              - *shared
 
   lint-and-typecheck:
     runs-on: ubuntu-latest
@@ -736,3 +739,52 @@ jobs:
           name: coverage-publish
           path: coverage/publish/
           retention-days: 7
+
+  test-matlab:
+    needs: [changes, build]
+    if: needs.changes.outputs.matlab == 'true'
+    # Windows runners give uihtml a WebGL2 context (WARP software rendering)
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest supported release and the newest
+        matlab-version: ['R2023b', 'R2026a']
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the viewer bundle
+        run: pnpm turbo build --filter=@niivue/matlab
+
+      - name: Setup MATLAB
+        uses: matlab-actions/setup-matlab@2323adb8243827ea460b0def4c413545aaec46a9 # v3
+        with:
+          release: ${{ matrix.matlab-version }}
+
+      - name: Run MATLAB tests
+        uses: matlab-actions/run-command@75644028e1e2aa374bbfdc968a65718a178cc264 # v3
+        with:
+          command: |
+            cd(fullfile('packages','niivue-matlab','matlab','tests'));
+            runTests(RequireViewer=true, JUnit=fullfile(pwd,'..','..','..','..','test-results','matlab-${{ matrix.matlab-version }}.xml'));
+
+      - name: Upload test results
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: matlab-test-results-${{ matrix.matlab-version }}
+          path: test-results/
+          retention-days: 30
