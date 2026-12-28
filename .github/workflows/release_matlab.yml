@@ -59,6 +59,8 @@ jobs:
     needs: build
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
+    concurrency:
+      group: release-matlab-${{ github.ref_name }}
     permissions:
       contents: write
     steps:
