@@ -43,6 +43,7 @@ import { SelectionMode } from '../components/AppProps'
 import { Menu } from '../components/Menu'
 import { NiiVueCanvas } from '../components/NiiVueCanvas'
 import { initCanvas } from '../events'
+import { openDocument } from '../loading'
 import { defaultSettings } from '../settings'
 
 /** The menu and one canvas per instance, which share the app's signals. */
@@ -60,7 +61,7 @@ function mountApp(settings = {}) {
   const Tiles = () => (
     <>
       {props.nvArray.value.map((nv) => (
-        <NiiVueCanvas key={nv.key} nv={nv} width={9} height={9} render={signal(0)} {...props} />
+        <NiiVueCanvas key={nv.key} nv={nv} width={9} height={9} {...props} />
       ))}
     </>
   )
@@ -82,7 +83,7 @@ function openTile(app: App, content: Record<string, unknown>) {
   nv.loadDocument = vi.fn(async () => {
     Object.assign(nv, { volumes: [{}] }, content)
   })
-  nv.documentData = { name: 'scene.nvd', data: new Uint8Array([1]).buffer }
+  openDocument(nv, { name: 'scene.nvd', data: new Uint8Array([1]).buffer }, app as any)
   app.nvArray.value = [...app.nvArray.value]
   return nv
 }
