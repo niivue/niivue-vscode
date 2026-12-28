@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { ServerConnection } from '@jupyterlab/services'
 import { NVSlide } from '@niivue/niivue'
-import { slideStatus } from './slide'
-import { needsTiles, openTiffSource } from './tiff'
+import { slideStatus, trackFailedTiles } from './slide'
+import { needsTiles, NoPyramidError, openTiffSource } from './tiff'
 
 const baseUrl = 'https://hub.example.org/user/me@example.org/'
 const path = 'data/a #1%.OME.TIFF'
@@ -45,9 +45,10 @@ function store(key: string, overviewSize = 2048): Response {
   return new Response(null, { status: 404 })
 }
 
-// One 8192 x 8192 uint16 level, with 16 uncompressed 2048 x 2048 tiles.
+// One 8192 x 8192 uint16 level, uncompressed in 16 tiles of 2048 x 2048 or in
+// 16 strips of 512 rows, which hold as many bytes.
 // Serve its directory and synthesize the pixels only for requested ranges.
-function flatTiff() {
+function flatTiff(layout: 'tiles' | 'strips') {
   const tileBytes = 2048 * 2048 * 2
   const header = new DataView(new ArrayBuffer(512))
   const size = header.byteLength + 16 * tileBytes
@@ -62,11 +63,19 @@ function flatTiff() {
     [262, 3, 1],
     [277, 3, 1],
     [284, 3, 1],
-    [322, 4, 2048],
-    [323, 4, 2048],
-    [324, 4, 256, 16],
-    [325, 4, 320, 16],
-  ]
+    ...(layout === 'tiles'
+      ? [
+          [322, 4, 2048],
+          [323, 4, 2048],
+          [324, 4, 256, 16],
+          [325, 4, 320, 16],
+        ]
+      : [
+          [273, 4, 256, 16],
+          [278, 4, 512],
+          [279, 4, 320, 16],
+        ]),
+  ].sort(([a], [b]) => a - b)
   header.setUint16(8, tags.length, true)
   tags.forEach(([tag, type, value, count = 1], i) => {
     const pos = 10 + i * 12
@@ -145,22 +154,71 @@ describe('TIFF streaming', () => {
     try {
       slide.fitToScreen(screen)
       slide.requestVisibleTiles(screen)
-      expect(slideStatus(slide)).toContain('Only the center')
+      expect(slideStatus(slide, new Set())).toContain('Only the center')
       slide.zoomBy(16, 400, 400, screen)
       slide.requestVisibleTiles(screen)
-      expect(slideStatus(slide)).toContain('Drag to pan')
+      expect(slideStatus(slide, new Set())).toContain('Drag to pan')
     } finally {
       slide.dispose()
     }
   })
 
-  it('bounds all sampling reads together before rejecting a flat TIFF', async () => {
-    const tiff = flatTiff()
-    const settings = ServerConnection.makeSettings({ baseUrl, fetch: tiff.fetch })
-    await expect(openTiffSource(path, settings, signal)).rejects.toThrow(/tile service/i)
-    expect(tiff.bytes()).toBeGreaterThan(0)
-    expect(tiff.bytes()).toBeLessThanOrEqual(32 * 1024 ** 2)
+  it('reports failed tiles only until the automatic retry loads them', async () => {
+    let failing = false
+    const fetch = async (request: Request) => {
+      const key = request.url.split('?')[0].slice(root.length)
+      return failing && key.startsWith('0/c/') ? new Response(null, { status: 500 }) : store(key)
+    }
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const settings = ServerConnection.makeSettings({ baseUrl, fetch })
+    const slide = NVSlide.fromSource(await openTiffSource(path, settings, signal))
+    const failed = trackFailedTiles(slide)
+    failing = true
+    const screen = { widthCss: 800, heightCss: 800 }
+    const status = () => {
+      slide.requestVisibleTiles(screen)
+      return slideStatus(slide, failed)
+    }
+    try {
+      slide.fitToScreen(screen)
+      slide.zoomBy(128, 400, 400, screen)
+      expect(status()).toContain('Drag to pan')
+      await vi.waitFor(() => expect(status()).toContain('failed to load'), 5000)
+      expect(status()).not.toMatch(/reopen/i)
+      failing = false
+      await vi.waitFor(() => expect(status()).toContain('Drag to pan'), 5000)
+      expect(slide.stats.failures).toBeGreaterThan(0)
+    } finally {
+      slide.dispose()
+      vi.restoreAllMocks()
+    }
+  }, 15000)
+
+  it('reports a cached tile that lacks a channel shown later', () => {
+    const channels = [{ visible: true }, { visible: true }]
+    const slide = {
+      channels,
+      lastVisibleTiles: { tiles: [{ key: 'a' }] },
+      cachedTile: () => ({ channels: [0] }),
+    } as unknown as NVSlide
+    const failed = new Set(['a'])
+    expect(slideStatus(slide, failed)).toContain('failed to load')
+    channels[1].visible = false
+    expect(slideStatus(slide, failed)).toContain('Drag to pan')
   })
+
+  it.each(['tiles', 'strips'] as const)(
+    'bounds all sampling reads together before rejecting a flat TIFF in %s',
+    async (layout) => {
+      const tiff = flatTiff(layout)
+      const settings = ServerConnection.makeSettings({ baseUrl, fetch: tiff.fetch })
+      const error = await openTiffSource(path, settings, signal).catch((error) => error)
+      expect(error).toBeInstanceOf(NoPyramidError)
+      expect(error.message).toMatch(/tile service/i)
+      expect(tiff.bytes()).toBeGreaterThan(0)
+      expect(tiff.bytes()).toBeLessThanOrEqual(32 * 1024 ** 2)
+    },
+  )
 
   it('requires byte ranges when a server has no tile provider', async () => {
     const ranges: string[] = []
@@ -184,7 +242,9 @@ describe('TIFF streaming', () => {
   it.each([401, 403, 422, 500])('does not fall back after HTTP %i', async (status) => {
     const fetch = vi.fn(async () => new Response(null, { status }))
     const settings = ServerConnection.makeSettings({ baseUrl, fetch })
-    await expect(openTiffSource(path, settings, signal)).rejects.toThrow(String(status))
+    const error = await openTiffSource(path, settings, signal).catch((error) => error)
+    expect(error.message).toContain(String(status))
+    expect(error).not.toBeInstanceOf(NoPyramidError)
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 })

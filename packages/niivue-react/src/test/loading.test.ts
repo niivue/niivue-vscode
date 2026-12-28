@@ -1,0 +1,72 @@
+import { signal } from '@preact/signals'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('../dicom', () => ({ dicomToNifti: vi.fn() }))
+vi.mock('@niivue/minc-loader', () => ({ mnc2nii: vi.fn() }))
+
+vi.mock('@niivue/niivue', () => {
+  class NiiVueGPU {
+    volumes: unknown[] = []
+    meshes: unknown[] = []
+    signals: unknown[] = []
+    addVolume = vi.fn(async () => void this.volumes.push({}))
+    createOnLocationChange = vi.fn()
+  }
+  return {
+    __esModule: true,
+    default: NiiVueGPU,
+    SLICE_TYPE: { AXIAL: 0, CORONAL: 1, SAGITTAL: 2, MULTIPLANAR: 3, RENDER: 4 },
+    DRAG_MODE: { crosshair: 8 },
+  }
+})
+
+import type { AppProps } from '../components/AppProps'
+import { handleMessage } from '../events'
+import { defaultSettings } from '../settings'
+
+const makeProps = () =>
+  ({
+    nvArray: signal<any[]>([]),
+    sliceType: signal(3),
+    settings: signal({ ...defaultSettings }),
+  }) as unknown as AppProps
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
+
+describe('files that arrive while no canvas shows them', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  // .nrrd skips the NIfTI header peek.
+  const message = { type: 'addImage', body: { data: new ArrayBuffer(64), uri: 'a.nrrd' } }
+
+  it('wait for a canvas', async () => {
+    const props = makeProps()
+    await handleMessage(message, props)
+    await settle()
+
+    expect(props.nvArray.value[0].addVolume).not.toHaveBeenCalled()
+  })
+
+  it('load once the host allows it without one', async () => {
+    const props = makeProps()
+    await handleMessage(message, props)
+    const nv = props.nvArray.value[0]
+    nv.allowLoading()
+    await settle()
+
+    expect(nv.addVolume).toHaveBeenCalledTimes(1)
+    expect(nv.isLoaded).toBe(true)
+  })
+
+  it('report why they cannot be read', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const props = makeProps()
+    await handleMessage(message, props)
+    const nv = props.nvArray.value[0]
+    vi.mocked(nv.addVolume).mockResolvedValue(nv)
+    nv.allowLoading()
+    await settle()
+
+    expect(nv).toMatchObject({ isLoaded: false, loadError: 'The file could not be read' })
+  })
+})

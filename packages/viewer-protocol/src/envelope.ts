@@ -1,15 +1,14 @@
 /**
  * Message envelope for the Viewer-Host Protocol transport layer.
  *
- * Wire-compatible with niivue/mono's `@niivue/web-bridge` envelope
- * (`{ kind: 'call' | 'result' | 'event', ... }`) so local-first work converges
- * with NiiVue core later (VHP plan sections 9 and 12). web-bridge is
- * unpublished, so the shape is re-declared here rather than imported.
+ * Modeled on niivue/mono's unpublished `@niivue/web-bridge` envelope
+ * (`{ kind: 'call' | 'result' | 'event', ... }`), but not wire-compatible: a
+ * result there carries `value` and a text `error`.
  *
  * v1 is facade-first: these are declared for the upcoming VS Code / Jupyter
- * transports (Phase 1b+). The same-window PWA host calls the `ViewerClient`
- * facade directly and does not yet move messages over the wire, so nothing in
- * this file is exercised at runtime in v1.
+ * transports (Phase 1b+). The same-window PWA host calls the `ViewerCommands`
+ * directly and does not yet move messages over the wire, so nothing in this file
+ * is exercised at runtime in v1.
  */
 
 /** A request from one side to invoke a named method on the other. */

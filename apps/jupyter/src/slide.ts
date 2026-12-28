@@ -3,9 +3,35 @@ import { createSlideView, NVSlide } from '@niivue/niivue'
 import { attachSlideChannelPanel, attachSlidePlaneControl } from '@niivue/niivue/uikit'
 import { openTiffSource } from './tiff'
 
-export function slideStatus(slide: NVSlide): string {
-  if (slide.stats.failures) {
-    return 'Some tiles failed to load. Reopen the image to retry.'
+const TILES_FAILED = 'Some tiles failed to load. Retrying.'
+
+/** The keys of tiles whose last load failed. NiiVue retries them by itself. */
+export function trackFailedTiles(slide: NVSlide): Set<string> {
+  const failed = new Set<string>()
+  slide.addEventListener('tileerror', (event) => {
+    failed.add((event as CustomEvent<{ key: string }>).detail.key)
+  })
+  return failed
+}
+
+// A cached tile lacks the channels that were hidden when it was loaded.
+function isLoaded(slide: NVSlide, key: string): boolean {
+  const tile = slide.cachedTile(key)
+  return (
+    !!tile &&
+    slide.channels.every(({ visible }, i) => !visible || (tile.channels?.includes(i) ?? true))
+  )
+}
+
+export function slideStatus(slide: NVSlide, failed: Set<string>): string {
+  const visible = slide.lastVisibleTiles?.tiles ?? []
+  for (const { key } of visible) {
+    if (failed.has(key) && isLoaded(slide, key)) {
+      failed.delete(key)
+    }
+  }
+  if (visible.some(({ key }) => failed.has(key))) {
+    return TILES_FAILED
   }
   if (slide.lastVisibleTiles?.capped) {
     return 'Only the center is visible. Zoom in and pan to inspect the edges.'
@@ -44,13 +70,14 @@ export async function showSlide(
     source.dispose()
     throw error
   }
+  const failed = trackFailedTiles(slide)
   const view = await createSlideView(canvas, {
     slide,
     overlayStyle: { isRulerVisible: true },
     onRender: () => {
-      const message = slideStatus(slide)
+      const message = slideStatus(slide, failed)
       if (info.textContent !== message) {
-        info.classList.toggle('jp-mod-error', !!slide.stats.failures)
+        info.classList.toggle('jp-mod-error', message === TILES_FAILED)
         info.textContent = message
       }
     },

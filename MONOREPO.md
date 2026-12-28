@@ -15,6 +15,7 @@ A modern monorepo containing multiple NiiVue applications and packages for neuro
 ### Packages (`packages/`)
 
 - **`niivue-react/`** - Core React components and utilities for NiiVue
+- **`niivue-matlab/`** - MATLAB package: the viewer in a figure (`uihtml`), scriptable from MATLAB
 - **`viewer-protocol/`** - Viewer-Host Protocol contract (types and constants only) for niivue-based viewers
 
 ## Getting Started

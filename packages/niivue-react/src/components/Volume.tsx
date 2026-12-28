@@ -2,6 +2,7 @@ import '../styles/tokens.css'
 import './Volume.css'
 import { computed, Signal, useSignal } from '@preact/signals'
 import { useEffect, useRef } from 'preact/hooks'
+import { destroyWithContext } from '../droppedContext'
 import { ExtendedNiivue, postOverlays } from '../events'
 import { getSpatialUnit } from '../utility'
 import { AppProps, SelectionMode } from './AppProps'
@@ -20,7 +21,6 @@ export interface VolumeProps {
   dropSwapIndex: Signal<number | null>
   width: number
   height: number
-  render: Signal<number>
 }
 
 export const Volume = (props: AppProps & VolumeProps) => {
@@ -82,7 +82,7 @@ export const Volume = (props: AppProps & VolumeProps) => {
   useEffect(
     () => () => {
       if (!props.nvArray.peek().includes(nv)) {
-        Promise.resolve(nv.attached).then(() => nv.destroy())
+        Promise.resolve(nv.attached).then(() => destroyWithContext(nv))
       }
     },
     [],
@@ -343,7 +343,7 @@ export const Volume = (props: AppProps & VolumeProps) => {
           )}
         </div>
       ) : (
-        <NiiVueCanvas {...props} render={props.render} />
+        <NiiVueCanvas {...props} />
       )}
       {hideUI.value > 0 && !nv.loadError && (
         <>
