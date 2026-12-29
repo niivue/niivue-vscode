@@ -11,6 +11,7 @@ is described in [.changeset/README.md](.changeset/README.md).
 | JupyterLab extension | `@niivue/jupyter` | PyPI `jupyterlab_niivue` | PyPI `<next stable>.dev<run>` |
 | Streamlit component | `@niivue/streamlit` | PyPI `niivue-streamlit` | PyPI `<next stable>.dev<run>` |
 | Desktop app | `@niivue/tauri` | GitHub release with installers, marked latest | GitHub pre-release, `<next stable>-beta.<run>` |
+| MATLAB toolbox | `@niivue/matlab` | GitHub release with the `.mltbx` | none |
 | Web app | `@niivue/pwa` | GitHub Pages, deployed from `main` | none |
 
 The bundled libraries (`@niivue/react`, `@niivue/viewer-protocol`) and the
@@ -33,17 +34,19 @@ releases each app that ships it.
    changelogs, then merge it.
 4. The coordinator runs `changeset publish`, which tags every bumped package as
    `<package>@<version>`. Each tag starts that app's release workflow:
-   `release_vscode.yml`, `release_jupyterlab.yml`, `release_streamlit.yml` or
-   `release_desktop.yml`. All of them can also be started by hand
-   (`workflow_dispatch`) to repeat a release of the version in `package.json`.
-   The desktop one has to be started on the tag of that version, and stops if
-   the version is already published.
+   `release_vscode.yml`, `release_jupyterlab.yml`, `release_streamlit.yml`,
+   `release_desktop.yml` or `release_matlab.yml`. All of them can also be started
+   by hand (`workflow_dispatch`) to repeat a release of the version in
+   `package.json`. The desktop and MATLAB ones have to be started on the tag of
+   that version, and stop if the version is already published. On a branch the
+   MATLAB one only builds and checks the toolbox.
 
 The desktop release takes its notes from the new section of
 `apps/desktop-tauri/CHANGELOG.md`. Tauri reads the installer version from
 `src-tauri/tauri.conf.json` and `Cargo.toml`, which Changesets does not bump,
 so the workflow stamps the version from `package.json` into them before
-building (`set-desktop-version.mjs`).
+building (`set-desktop-version.mjs`). The MATLAB release takes its notes from
+`packages/niivue-matlab/CHANGELOG.md`.
 
 ### Version rules
 
