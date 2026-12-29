@@ -2,7 +2,7 @@
 
 ![coverage](https://img.shields.io/endpoint?url=https://niivue.github.io/niivue-vscode/coverage/main/badge.json)
 
-**Overall line coverage: 72% (−10.8) vs `main`**
+**Overall line coverage: 72%**
 
 | Package | Statements | Branches | Functions | Lines |
 | --- | --- | --- | --- | --- |
