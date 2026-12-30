@@ -109,6 +109,9 @@ export function createMaskKeeper(isSaved: (nv: ExtendedNiivue, checksum: number)
   let count = 0
   let last = Promise.resolve()
 
+  // Streamlit types `vscode` as undefined.
+  const post = (message: unknown) => vscode!.postMessage(message)
+
   const handOver = async (nv: ExtendedNiivue) => {
     const scene = scenes.get(nv)!
     const name = nameOf(nv)
@@ -134,7 +137,7 @@ export function createMaskKeeper(isSaved: (nv: ExtendedNiivue, checksum: number)
       const bytes = await gzip([copy.header, await inFileOrder(copy)])
       masks.push({ filename, mimeType: 'application/gzip', data: toBase64(bytes) })
     }
-    vscode.postMessage({ type: 'unsavedMasks', body: { ...name, masks } })
+    post({ type: 'unsavedMasks', body: { ...name, masks } })
     scene.kept = kept
   }
 
@@ -151,7 +154,7 @@ export function createMaskKeeper(isSaved: (nv: ExtendedNiivue, checksum: number)
       scenes.set(nv, scene)
       if (!scene.isPending && (scene.kept || hasMask(nv))) {
         scene.isPending = true
-        vscode.postMessage({ type: 'maskCopyPending', body: nameOf(nv) })
+        post({ type: 'maskCopyPending', body: nameOf(nv) })
       }
       clearTimeout(scene.timer)
       const timer = setTimeout(() => {
@@ -160,7 +163,7 @@ export function createMaskKeeper(isSaved: (nv: ExtendedNiivue, checksum: number)
           .then(() => {
             if (scene.isPending && scene.timer === timer) {
               scene.isPending = false
-              vscode.postMessage({ type: 'maskCopyDone', body: nameOf(nv) })
+              post({ type: 'maskCopyDone', body: nameOf(nv) })
             }
           })
           .catch((error) => console.error(error))
