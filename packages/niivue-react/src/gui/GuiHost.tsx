@@ -9,7 +9,7 @@ import { pageFileSaver, saveInHost } from '../document'
 import { ExtendedNiivue } from '../events'
 import { createViewerCommands } from '../viewerCommands'
 import { createActiveSceneCommands } from './activeSceneCommands'
-import { hasMask, maskChecksums, maskFiles } from './mask'
+import { hasMask, maskChecksums, maskFiles, sourceOf } from './mask'
 import { createMaskKeeper } from './maskKeeper'
 import { createOwnGui } from './ownGui'
 
@@ -189,7 +189,7 @@ export function GuiHost({
     const document = guiRef.current!.getDocument({ scene: (await activeScene())?.scene })
     const checksums = nv ? maskChecksums(nv) : []
     const bytes = new Uint8Array(await document)
-    if ((await saveInHost(bytes, 'scene.nvd', 'application/octet-stream')) !== null) {
+    if ((await saveInHost(bytes, 'scene.nvd', 'application/octet-stream', sourceOf(nv))) !== null) {
       isModified.value = false
       checksums.forEach((checksum) => savedMasks.get(nv!)?.add(checksum))
       keepMasks(nv, 0)
@@ -199,7 +199,7 @@ export function GuiHost({
   const saveMasks = async () => {
     const nv = viewersRef.current.active()!
     for (const { name, bytes, checksum } of await maskFiles(nv)) {
-      if ((await saveInHost(bytes, name, 'application/gzip')) !== null) {
+      if ((await saveInHost(bytes, name, 'application/gzip', sourceOf(nv))) !== null) {
         savedMasks.get(nv)?.add(checksum)
         keepMasks(nv, 0)
       }

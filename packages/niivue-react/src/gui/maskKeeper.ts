@@ -1,7 +1,15 @@
 import { hdrToArrayBuffer } from '@niivue/niivue'
 import { toBase64 } from '../document'
 import type { ExtendedNiivue } from '../events'
-import { checksum, hasMask, imageName, maskName, maskSources, type MaskSource } from './mask'
+import {
+  checksum,
+  hasMask,
+  imageName,
+  maskName,
+  maskSources,
+  sourceOf,
+  type MaskSource,
+} from './mask'
 
 /** Shorter than a user needs to close the viewer, and once for quick strokes. */
 const DELAY_MS = 500
@@ -103,7 +111,7 @@ export function createMaskKeeper(isSaved: (nv: ExtendedNiivue, checksum: number)
 
   const handOver = async (nv: ExtendedNiivue) => {
     const scene = scenes.get(nv)!
-    const image = imageName(nv)
+    const name = nameOf(nv)
     blockedSince = performance.now()
     const copies = maskSources(nv).map((source) => copyOf(nv, source))
     const unsaved: { filename: string; checksum: number; copy: MaskCopy }[] = []
@@ -111,7 +119,7 @@ export function createMaskKeeper(isSaved: (nv: ExtendedNiivue, checksum: number)
     for (const copy of copies) {
       const checksum = await checksumOf(copy)
       if (checksum !== 0) {
-        const filename = maskName(image, count++)
+        const filename = maskName(name.image, count++)
         if (!isSaved(nv, checksum)) {
           unsaved.push({ filename, checksum, copy })
         }
@@ -126,11 +134,15 @@ export function createMaskKeeper(isSaved: (nv: ExtendedNiivue, checksum: number)
       const bytes = await gzip([copy.header, await inFileOrder(copy)])
       masks.push({ filename, mimeType: 'application/gzip', data: toBase64(bytes) })
     }
-    vscode.postMessage({ type: 'unsavedMasks', body: { scene: scene.id, image, masks } })
+    vscode.postMessage({ type: 'unsavedMasks', body: { ...name, masks } })
     scene.kept = kept
   }
 
-  const nameOf = (nv: ExtendedNiivue) => ({ scene: scenes.get(nv)!.id, image: imageName(nv) })
+  const nameOf = (nv: ExtendedNiivue) => ({
+    scene: scenes.get(nv)!.id,
+    image: imageName(nv),
+    source: sourceOf(nv),
+  })
 
   return {
     /** Call it after every change of the scene, and without a delay after every save. */

@@ -9,6 +9,7 @@ const postMessage = vi.fn()
 const hdr = createNiftiHeader([3, 1, 1], [1, 1, 1], [], 2)
 const viewer = (voxels: number[]) =>
   ({
+    uri: 'https://host/T1w.nii.gz',
     drawingVolume: { img: Uint8Array.from(voxels), hdr },
     volumes: [
       {
@@ -44,6 +45,7 @@ it('hands over the mask once after quick strokes, and none once it is saved', as
     body: {
       scene: 0,
       image: 'T1w.nii.gz',
+      source: 'https://host/T1w.nii.gz',
       masks: [
         { filename: 'T1w_mask.nii.gz', mimeType: 'application/gzip', data: expect.any(String) },
       ],
@@ -57,7 +59,12 @@ it('hands over the mask once after quick strokes, and none once it is saved', as
   expect(masksSent()).toHaveLength(1)
   maskChecksums(nv).forEach((sum) => saved.add(sum))
   keeper.check(nv)
-  expect((await sent(2)).body).toEqual({ scene: 0, image: 'T1w.nii.gz', masks: [] })
+  expect((await sent(2)).body).toEqual({
+    scene: 0,
+    image: 'T1w.nii.gz',
+    source: 'https://host/T1w.nii.gz',
+    masks: [],
+  })
 })
 
 it('hands over nothing for an empty mask', async () => {

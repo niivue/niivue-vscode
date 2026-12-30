@@ -263,17 +263,35 @@ it('says once when a copy cannot be written', async () => {
 })
 
 it('is wired to the messages and the end of every viewer tab', async () => {
+  files.set('/data/sub-02/T1w.nii.gz', { data: new Uint8Array(4), mtime: 0 })
   const listeners: ((e: unknown) => Promise<void>)[] = []
   let dispose = () => {}
   const viewer = {
     webview: { onDidReceiveMessage: (cb: any) => listeners.push(cb) },
     onDidDispose: (cb: any) => (dispose = cb),
   }
-  const keeper = { keep: vi.fn(), viewerGone: vi.fn() }
+  const keeper = { keep: vi.fn(), copyPending: vi.fn(), viewerGone: vi.fn() }
   NiiVueEditorProvider.maskCopies = keeper as unknown as MaskCopies
   ;(NiiVueEditorProvider as any).addCommonListeners(viewer, source)
   await listeners[0]({ type: 'unsavedMasks', body: scene() })
   expect(keeper.keep).toHaveBeenCalledWith(viewer, source, scene())
+
+  // In a compare view, each image counts with its own folder.
+  const image = Uri.file('/data/sub-02/T1w.nii.gz') as any
+  const webview = Object.assign(viewer.webview, { options: {} }) as any
+  const sent = await NiiVueEditorProvider.uriToImageBody(image, webview)
+  const named = { ...scene(), source: sent.uri }
+  const resolved = { ...named, image: 'sub-02/T1w.nii.gz' }
+  await listeners[0]({ type: 'maskCopyPending', body: named })
+  expect(keeper.copyPending).toHaveBeenCalledWith(viewer, resolved)
+  await listeners[0]({ type: 'unsavedMasks', body: named })
+  expect(keeper.keep).toHaveBeenLastCalledWith(viewer, image, resolved)
+  const save = vi.spyOn(NiiVueEditorProvider, 'saveFile').mockResolvedValue(null)
+  await listeners[0]({ type: 'saveFile', body: { ...mask, source: sent.uri } })
+  expect(save).toHaveBeenCalledWith(expect.anything(), image)
+  await listeners[0]({ type: 'saveFile', body: mask })
+  expect(save).toHaveBeenLastCalledWith(expect.anything(), source)
+
   await listeners[0]({ type: 'ready' })
   dispose()
   expect(keeper.viewerGone).toHaveBeenCalledTimes(2)

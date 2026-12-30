@@ -71,6 +71,12 @@ export function imageName(nv: ExtendedNiivue): string {
   return (nv.volumes[0]?.name ?? '').split(/[/\\]/).pop() ?? ''
 }
 
+/** The `uri` that the host sent the image with, for a series that of its first file. */
+export function sourceOf(nv: ExtendedNiivue | undefined): string | undefined {
+  const uri: unknown = nv?.uri
+  return (Array.isArray(uri) ? uri[0] : uri) as string | undefined
+}
+
 /** The file name of a mask by its place among those of the image. */
 export function maskName(image: string, place: number): string {
   const base = image.replace(/(\.nii)?\.gz$|\.[^.]+$/i, '') || 'image'

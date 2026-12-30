@@ -140,12 +140,14 @@ let saveCount = 0
 
 /**
  * `pageFileSaver`, which in a webview also waits for the host. Resolves to where
- * the file went, or null when the user cancelled or it could not be written.
+ * the file went, or null when the user cancelled or it could not be written. The
+ * host suggests the folder of `source`, the `uri` it sent the image with.
  */
 export async function saveInHost(
   bytes: Uint8Array<ArrayBuffer>,
   filename: string,
   mimeType: string,
+  source?: string,
 ): Promise<string | null> {
   if (typeof vscode !== 'object') {
     return pageFileSaver(bytes, filename, mimeType)
@@ -162,7 +164,7 @@ export async function saveInHost(
   })
   vscode.postMessage({
     type: 'saveFile',
-    body: { id, filename, mimeType, data: toBase64(bytes), cite: false },
+    body: { id, filename, mimeType, data: toBase64(bytes), cite: false, source },
   })
   return answer
 }
