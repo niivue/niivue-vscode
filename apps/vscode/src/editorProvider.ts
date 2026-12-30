@@ -60,7 +60,6 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
     const defaultOverlayColormap = config.get<string>('defaultOverlayColormap', 'redyell')
     const defaultOverlayOpacity = config.get<number>('defaultOverlayOpacity', 0.5)
     const defaultMeshOverlayColormap = config.get<string>('defaultMeshOverlayColormap', 'hsv')
-    const freeBrowse = config.get<boolean>('experimental.freeBrowse', false)
 
     panel.webview.postMessage({
       type: 'initSettings',
@@ -74,8 +73,7 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
         defaultOverlayColormap,
         defaultOverlayOpacity,
         defaultMeshOverlayColormap,
-        freeBrowse,
-        keepsUnsavedMasks: freeBrowse && !!NiiVueEditorProvider.maskCopies,
+        keepsUnsavedMasks: !!NiiVueEditorProvider.maskCopies,
       },
     })
   }

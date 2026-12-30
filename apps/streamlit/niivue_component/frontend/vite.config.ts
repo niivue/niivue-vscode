@@ -3,10 +3,12 @@ import { resolve } from 'path'
 import { defineConfig } from 'vite'
 import virtual from 'vite-plugin-virtual'
 import { dcm2niixWorkerModule } from '../../../../packages/niivue-react/vite/dcm2niix-worker'
+import { otherGuiLicenses } from '../../../../packages/niivue-react/vite/other-guis'
 
 export default defineConfig({
   plugins: [
     preact(),
+    otherGuiLicenses(),
     virtual({
       'dcm2niix-worker': dcm2niixWorkerModule(),
     }),

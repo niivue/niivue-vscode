@@ -7,7 +7,6 @@ vi.mock('@jupyterlab/translation', () => ({
   ITranslator: {},
   nullTranslator: { load: () => ({ __: (text: string) => text }) },
 }))
-vi.mock('@jupyterlab/settingregistry', () => ({ ISettingRegistry: {} }))
 vi.mock('./viewer', () => ({
   NiivueViewer: {
     FACTORY_NAME: 'Niivue Viewer',
@@ -28,7 +27,7 @@ function activate() {
     commands: { addCommand: vi.fn() },
     contextMenu: { addItem: vi.fn() },
   }
-  void plugin.activate(app as any, {}, {}, null, null)
+  void plugin.activate(app as any, {}, {}, null)
   const { options } = docRegistry.addWidgetFactory.mock.calls[0][0]
   const registered = new Map<string, string[]>(
     docRegistry.addFileType.mock.calls.map(([type]) => [type.name, type.extensions]),

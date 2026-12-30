@@ -5,21 +5,18 @@ import { useSignal } from '@preact/signals'
 import type { ComponentType } from 'preact'
 import { useEffect, useMemo, useRef } from 'preact/hooks'
 import type { AppProps } from '../components/AppProps'
-import { pageFileSaver, saveInHost } from '../document'
+import { currentFileSaver, pageFileSaver, saveInHost } from '../document'
 import { ExtendedNiivue } from '../events'
 import { createViewerCommands } from '../viewerCommands'
 import { createActiveSceneCommands } from './activeSceneCommands'
+import './GuiHost.css'
 import { hasMask, maskChecksums, maskFiles, sourceOf } from './mask'
 import { createMaskKeeper } from './maskKeeper'
+import { OtherGuis } from './OtherGuis'
 import { createOwnGui } from './ownGui'
+import { otherGuis, type GuiEntry } from './registry'
 
-interface GuiEntry {
-  id: string
-  label: string
-  load(): Promise<ViewerGui<ExtendedNiivue>>
-  /** What the host drives the GUI by. It acts on the scenes, not on the GUI. */
-  commandsFor(scenes: Scenes<ExtendedNiivue>): ViewerCommands
-}
+const OWN_GUI = 'niivue'
 
 /** `?gui=` is for developers: it also shows what the commands of the host do. */
 const isDeveloper = new URLSearchParams(window.location.search).has('gui')
@@ -45,15 +42,18 @@ function describe({ mm, values }: SceneLocation): string {
 
 /**
  * Host for exchangeable GUIs: it owns the scenes and a small toolbar, and drives
- * whichever GUI is shown through the interface of `@niivue/viewer-gui` only.
- * `?gui=<id>` picks the GUI to start with, once the images of the URL are loaded.
+ * whichever GUI is shown through the interface of `@niivue/viewer-gui` only. It
+ * starts with the GUI the user opened on the scenes of the app, or else with the
+ * app and then the GUI of `?gui=<id>`, once the images of the URL are loaded.
  */
 export function GuiHost({
   appProps,
   Page,
+  start,
 }: {
   appProps: AppProps
   Page: ComponentType<{ appProps: AppProps }>
+  start?: { id: string; scenes: Scenes<ExtendedNiivue> }
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const inputRef = useRef<HTMLInputElement | null>(null)
@@ -80,22 +80,26 @@ export function GuiHost({
     }
   }
   const subscriptionsRef = useRef<Disposable[]>([])
-  const ownGui = useMemo(() => createOwnGui(appProps, Page), [])
-  const guisRef = useRef<GuiEntry[] | null>(null)
-  const guis = (guisRef.current ??= [
-    {
-      id: 'niivue',
-      label: 'NiiVue',
-      load: async () => ownGui,
-      commandsFor: () => createViewerCommands(appProps),
-    },
-    {
-      id: 'freebrowse',
-      label: 'FreeBrowse',
-      load: async () => (await import('./freeBrowseGui')).freeBrowseGui,
-      commandsFor: ({ viewers, active }) => createActiveSceneCommands(viewers[active]!),
-    },
-  ])
+  const openRef = useRef((_id: string) => {})
+  const ownGui = useMemo(() => {
+    const menu = { guis: otherGuis, open: (id: string) => openRef.current(id) }
+    const PageWithMenu = (props: { appProps: AppProps }) => (
+      <OtherGuis.Provider value={menu}>
+        <Page {...props} />
+      </OtherGuis.Provider>
+    )
+    return createOwnGui(appProps, PageWithMenu)
+  }, [])
+  // An app can have a saver of its own, which its GUI sets and clears while it is shown.
+  const appSaver = useMemo(currentFileSaver, [])
+  const saveFile: typeof saveInHost = (bytes, name, mimeType, source) =>
+    appSaver === pageFileSaver
+      ? saveInHost(bytes, name, mimeType, source)
+      : appSaver(bytes, name, mimeType)
+  const guis = useMemo<GuiEntry[]>(
+    () => [{ id: OWN_GUI, label: 'NiiVue', load: async () => ownGui }, ...otherGuis],
+    [],
+  )
   const shown = useSignal(0)
   const isBusy = useSignal(true)
   const isModified = useSignal(false)
@@ -120,7 +124,6 @@ export function GuiHost({
 
   const mount = async (
     gui: ViewerGui<ExtendedNiivue>,
-    { commandsFor }: GuiEntry,
     { viewers, active }: Scenes<ExtendedNiivue>,
   ) => {
     const scenes =
@@ -137,8 +140,13 @@ export function GuiHost({
         savedMasks.set(nv, new Set(maskChecksums(nv)))
       }
     }
-    const handle = await gui.mount(container, { scenes, saveFile: pageFileSaver })
-    guiRef.current = { ...commandsFor(scenes), ...handle }
+    const handle = await gui.mount(container, { scenes, saveFile: appSaver })
+    // They act on the scenes, not on the GUI. Another GUI shows the active one only.
+    const commands =
+      gui === ownGui
+        ? createViewerCommands(appProps)
+        : createActiveSceneCommands(scenes.viewers[scenes.active]!)
+    guiRef.current = { ...commands, ...handle }
     if (gui === ownGui) {
       const { nvArray, selection } = appProps
       viewersRef.current = {
@@ -179,8 +187,8 @@ export function GuiHost({
     const old = guiRef.current!
     subscriptionsRef.current.forEach((subscription) => subscription.dispose())
     const scenes = await old.unmount()
-    await mount(next, guis[index]!, scenes)
     shown.value = index
+    await mount(next, scenes)
     await readRadiological()
   }
 
@@ -189,7 +197,7 @@ export function GuiHost({
     const document = guiRef.current!.getDocument({ scene: (await activeScene())?.scene })
     const checksums = nv ? maskChecksums(nv) : []
     const bytes = new Uint8Array(await document)
-    if ((await saveInHost(bytes, 'scene.nvd', 'application/octet-stream', sourceOf(nv))) !== null) {
+    if ((await saveFile(bytes, 'scene.nvd', 'application/octet-stream', sourceOf(nv))) !== null) {
       isModified.value = false
       checksums.forEach((checksum) => savedMasks.get(nv!)?.add(checksum))
       keepMasks(nv, 0)
@@ -199,7 +207,7 @@ export function GuiHost({
   const saveMasks = async () => {
     const nv = viewersRef.current.active()!
     for (const { name, bytes, checksum } of await maskFiles(nv)) {
-      if ((await saveInHost(bytes, name, 'application/gzip', sourceOf(nv))) !== null) {
+      if ((await saveFile(bytes, name, 'application/gzip', sourceOf(nv))) !== null) {
         savedMasks.get(nv)?.add(checksum)
         keepMasks(nv, 0)
       }
@@ -210,7 +218,7 @@ export function GuiHost({
     const files = [...(inputRef.current!.files ?? [])]
     inputRef.current!.value = ''
     // The app's GUI opens each file as a scene of its own; the other replaces its scene.
-    const replaced = guis[shown.value]!.id === 'niivue' ? undefined : viewersRef.current.active()
+    const replaced = guis[shown.value]!.id === OWN_GUI ? undefined : viewersRef.current.active()
     if (replaced && hasUnsavedMask(replaced) && !confirm('Discard the mask that is not saved?')) {
       return
     }
@@ -233,16 +241,32 @@ export function GuiHost({
     isRadiological.value = view.radiological
   }
 
+  openRef.current = (id) => {
+    const index = guis.findIndex((gui) => gui.id === id)
+    if (index > 0 && !isBusy.value) {
+      run(() => show(index))
+    }
+  }
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
-    const start = guis.findIndex(({ id }) => id === params.get('gui'))
+    const indexOf = (id: string | null) => guis.findIndex((gui) => gui.id === id)
     run(async () => {
-      await mount(await guis[0]!.load(), guis[0]!, { viewers: [], active: 0 })
-      if (start > 0) {
+      if (start) {
+        const index = indexOf(start.id)
+        const gui = await guis[index]!.load()
+        shown.value = index
+        await mount(gui, start.scenes)
+        await readRadiological()
+        return
+      }
+      await mount(ownGui, { viewers: [], active: 0 })
+      const index = indexOf(params.get('gui'))
+      if (index > 0) {
         if (params.has('images')) {
           await imagesLoaded(appProps)
         }
-        await show(start)
+        await show(index)
       }
     })
   }, [])
@@ -257,83 +281,74 @@ export function GuiHost({
     return () => window.removeEventListener('beforeunload', warn)
   }, [])
 
-  const next = (shown.value + 1) % guis.length
-  const buttonClass = 'rounded bg-blue-700 px-2 py-1 disabled:opacity-50'
-  return (
-    <div className="h-full w-full">
-      <div
-        ref={containerRef}
-        className="h-full w-full"
-        data-testid={`gui-${guis[shown.value]!.id}`}
-      />
-      <div
-        data-testid="gui-host"
-        className="fixed bottom-8 right-2 z-50 flex items-center gap-2 rounded bg-gray-900 p-1 text-xs text-white"
-      >
-        {!isDeveloper ? (
-          message.value && <span data-testid="gui-host-status">{message.value}</span>
-        ) : (
-          <>
-            <span data-testid="gui-host-status">
-              {message.value || location.value}
-              {isModified.value && ' (modified)'}
-            </span>
-            <label>
-              <input
-                type="checkbox"
-                checked={isRadiological.value}
-                disabled={isBusy.value}
-                onChange={(e) => run(() => setRadiological(e.currentTarget.checked))}
-              />{' '}
-              Radiological
-            </label>
+  const isOwnShown = shown.value === 0
+  const status = [message.value || (isDeveloper && location.value), isModified.value && isDeveloper && '(modified)']
+    .filter(Boolean)
+    .join(' ')
+  const button = (label: string, onClick: () => void) => (
+    <button type="button" className="nv-gui-btn" disabled={isBusy.value} onClick={onClick}>
+      {label}
+    </button>
+  )
+  const controls = (
+    <>
+      {(status || isDeveloper) && <span data-testid="gui-host-status">{status}</span>}
+      {isDeveloper && (
+        <>
+          <label>
             <input
-              ref={inputRef}
-              type="file"
-              multiple
-              hidden
-              data-testid="gui-host-files"
-              onChange={() => run(open)}
-            />
-            <button
-              type="button"
-              className={buttonClass}
+              type="checkbox"
+              checked={isRadiological.value}
               disabled={isBusy.value}
-              onClick={() => inputRef.current!.click()}
-            >
-              Open
-            </button>
-            <button
-              type="button"
-              className={buttonClass}
-              disabled={isBusy.value}
-              onClick={() => run(save)}
-            >
-              Save
-            </button>
-          </>
-        )}
-        {canSaveMask.value && (
+              onChange={(e) => run(() => setRadiological(e.currentTarget.checked))}
+            />{' '}
+            Radiological
+          </label>
+          <input
+            ref={inputRef}
+            type="file"
+            multiple
+            hidden
+            data-testid="gui-host-files"
+            onChange={() => run(open)}
+          />
+          {button('Open', () => inputRef.current!.click())}
+          {button('Save', () => run(save))}
+        </>
+      )}
+      {canSaveMask.value && button('Save mask', () => run(saveMasks))}
+    </>
+  )
+  const hasControls = isDeveloper || canSaveMask.value || !!status
+  return (
+    <div className={isOwnShown ? 'h-full w-full' : 'nv-gui-frame'} data-testid="gui-host">
+      {!isOwnShown && (
+        <div className="nv-gui-bar" data-testid="gui-controls">
           <button
             type="button"
-            className={buttonClass}
+            data-testid="gui-back"
+            className="nv-gui-btn nv-gui-back"
             disabled={isBusy.value}
-            onClick={() => run(saveMasks)}
+            onClick={() => run(() => show(0))}
           >
-            Save mask
+            &larr; Back to NiiVue
           </button>
-        )}
-        <button
-          type="button"
-          data-testid="gui-switch"
-          title="Experimental: shows the same images in the other viewer"
-          className={buttonClass}
-          disabled={isBusy.value}
-          onClick={() => run(() => show(next))}
-        >
-          Switch to {guis[next]!.label}
-        </button>
-      </div>
+          <span className="nv-gui-name">{guis[shown.value]!.label} (experimental)</span>
+          {controls}
+        </div>
+      )}
+      <div
+        ref={containerRef}
+        key="content"
+        className={isOwnShown ? 'h-full w-full' : 'nv-gui-content'}
+        data-testid={`gui-${guis[shown.value]!.id}`}
+        data-busy={isBusy.value}
+      />
+      {isOwnShown && hasControls && (
+        <div className="nv-gui-controls" data-testid="gui-controls">
+          {controls}
+        </div>
+      )}
     </div>
   )
 }

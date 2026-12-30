@@ -5,7 +5,7 @@ import { defineConfig } from 'vite'
 import dts from 'vite-plugin-dts'
 import virtual from 'vite-plugin-virtual'
 import { dcm2niixWorkerModule } from './vite/dcm2niix-worker'
-import { freeBrowseLicenses } from './vite/freebrowse'
+import { otherGuiLicenses } from './vite/other-guis'
 
 // Standalone app bundles for embedding hosts (VS Code webview, Jupyter widget).
 // Each gets its own outDir so it never overwrites the library build in dist/.
@@ -41,7 +41,7 @@ export default defineConfig(({ mode }) => ({
           copyDtsFiles: true,
         }),
       ]),
-    ...(appTarget ? [freeBrowseLicenses()] : []),
+    ...(appTarget ? [otherGuiLicenses()] : []),
     virtual({
       'dcm2niix-worker': dcm2niixWorkerModule(),
     }),

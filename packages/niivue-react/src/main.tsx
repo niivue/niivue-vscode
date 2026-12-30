@@ -1,9 +1,8 @@
 import { render } from 'preact'
-import { lazy, Suspense } from 'preact/compat'
-import { useState } from 'preact/hooks'
 import { App } from './components/App'
 import { useAppState } from './components/AppProps'
 import { addImageFromURLParams, handleMessage } from './events'
+import { GuiSwitch } from './gui/GuiSwitch'
 import './index.css'
 import '@fontsource/inter/400.css'
 import '@fontsource/inter/500.css'
@@ -27,9 +26,6 @@ function setupMessageListener() {
       localStorage.setItem('userSettings', JSON.stringify(settings)) // Save settings to localStorage
       const app = document.getElementById('app')
       if (app) {
-        if (settings.freeBrowse && !isAppReady) {
-          app.replaceChildren() // the loading text, which the wait for the host would keep
-        }
         render(<AppWithSettings settings={settings} />, app)
       }
     } else if (isAppReady && appProps) {
@@ -58,12 +54,8 @@ function handleAppMessage(message: any, appProps: any) {
   handleMessage(message, appProps).catch((error) => console.error('Message failed:', error))
 }
 
-// Loaded only with the experimental setting, FreeBrowse itself by its button.
-const GuiHost = lazy(async () => (await import('./gui')).GuiHost)
-
 function AppWithSettings({ settings }: { settings: any }) {
   const props = useAppState(settings)
-  const [hasFreeBrowse] = useState(settings.freeBrowse === true)
 
   // Set app as ready and store props
   appProps = props
@@ -75,14 +67,7 @@ function AppWithSettings({ settings }: { settings: any }) {
     processQueuedMessages()
   }, 0)
 
-  if (hasFreeBrowse) {
-    return (
-      <Suspense fallback={null}>
-        <GuiHost appProps={props} Page={App} />
-      </Suspense>
-    )
-  }
-  return <App appProps={props} />
+  return <GuiSwitch appProps={props} Page={App} />
 }
 
 // Set up the comprehensive message listener immediately

@@ -472,14 +472,6 @@
           "type": "string",
           "default": "hsv",
           "description": "Default colormap to use for mesh overlays."
-        },
-        "niivue.experimental.freeBrowse": {
-          "type": "boolean",
-          "default": false,
-          "tags": [
-            "experimental"
-          ],
-          "description": "Show a button that opens the same images in FreeBrowse, for example to draw masks. A mask that you have not saved is kept in the storage of this extension until you answer whether to save it, which is asked after the viewer closed or at the next start. Applies to viewers opened afterwards."
         }
       }
     }

@@ -5,7 +5,7 @@ import type { AppProps } from '../components/AppProps'
 import { setFileSaver } from '../document'
 import type { ExtendedNiivue } from '../events'
 import { adoptSceneSettings } from '../sceneSettings'
-import { releaseCanvas, uploadOnAttach } from './handover'
+import { takeScenes, uploadOnAttach } from './handover'
 
 /** The app's own GUI behind the common GUI interface. It shows every scene. */
 export function createOwnGui(
@@ -64,16 +64,10 @@ export function createOwnGui(
 
       return {
         async unmount() {
-          await Promise.all(nvArray.value.map((nv) => nv.loaded))
-          const viewers = nvArray.value
-          const active = Math.max(0, viewers.indexOf(viewers[selection.value[0] ?? 0]!))
-          await Promise.all(viewers.map(releaseCanvas))
-          // Before the list is emptied: a tile destroys an instance that left the list.
-          render(null, container)
+          const scenes = await takeScenes(appProps, () => render(null, container))
           setFileSaver(null)
-          nvArray.value = []
           loadHidden()
-          return { viewers, active }
+          return scenes
         },
       }
     },

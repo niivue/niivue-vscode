@@ -14,8 +14,12 @@ vi.mock('@tauri-apps/api/core', () => ({
 }))
 
 vi.mock('@tauri-apps/plugin-dialog', () => ({
+  ask: vi.fn(),
   message: vi.fn().mockResolvedValue(undefined),
 }))
+
+const onCloseRequested = vi.hoisted(() => vi.fn())
+vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => ({ onCloseRequested }) }))
 
 vi.mock('@tauri-apps/plugin-store', () => ({
   load: vi.fn().mockResolvedValue({
@@ -29,6 +33,7 @@ vi.mock('@tauri-apps/plugin-store', () => ({
 // in the heavy NiiVue/WebGL initialisation surface.
 vi.mock('@niivue/react', () => ({
   Container: () => null,
+  GuiSwitch: () => null,
   ImageDrop: ({ children }: { children: unknown }) => children,
   Menu: () => null,
   listenToMessages: vi.fn(),
@@ -36,8 +41,8 @@ vi.mock('@niivue/react', () => ({
 }))
 
 import { invoke } from '@tauri-apps/api/core'
-import { message } from '@tauri-apps/plugin-dialog'
-import { loadFileFromPath, saveWithNativeDialog } from '../src/components/DesktopApp'
+import { ask, message } from '@tauri-apps/plugin-dialog'
+import { askBeforeClosing, loadFileFromPath, saveWithNativeDialog } from '../src/components/DesktopApp'
 
 const mockInvoke = vi.mocked(invoke)
 
@@ -67,6 +72,26 @@ describe('saveWithNativeDialog', () => {
       title: 'Could not save brain.nvd',
       kind: 'error',
     })
+  })
+})
+
+describe('askBeforeClosing', () => {
+  it('asks only when the viewer has something unsaved', async () => {
+    await askBeforeClosing()
+    const close = async () => {
+      const event = { preventDefault: vi.fn() }
+      await onCloseRequested.mock.calls[0]![0](event)
+      return event.preventDefault.mock.calls.length === 0
+    }
+    expect(await close()).toBe(true)
+    expect(ask).not.toHaveBeenCalled()
+
+    const unsaved = (event: Event) => event.preventDefault()
+    window.addEventListener('beforeunload', unsaved)
+    vi.mocked(ask).mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+    expect(await close()).toBe(false)
+    expect(await close()).toBe(true)
+    window.removeEventListener('beforeunload', unsaved)
   })
 })
 

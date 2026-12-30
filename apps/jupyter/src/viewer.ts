@@ -15,7 +15,6 @@ import { Widget } from '@lumino/widgets'
 import { CITATION_DOI_URL } from './citation'
 import { isNotFound, savedMessage, saveToWorkspace } from './save-file'
 import { isTiff, needsTiles, NoPyramidError } from './tiff'
-import { hasFreeBrowse } from './viewer-settings'
 import {
   fetchArrayBuffer,
   fetchJson,
@@ -138,7 +137,7 @@ export class NiivueWidget extends Widget {
         console.log('Iframe loaded, initializing viewer')
         // Send initial settings to initialize the app
         setTimeout(() => {
-          void this._sendInitSettings()
+          this._sendInitSettings()
           // Then send the image
           setTimeout(() => {
             console.log('Sending message with image: ', filePath)
@@ -191,8 +190,7 @@ export class NiivueWidget extends Widget {
           </html>`
   }
 
-  protected async _sendInitSettings(): Promise<void> {
-    const freeBrowse = await hasFreeBrowse()
+  protected _sendInitSettings(): void {
     if (this._iframe.contentWindow) {
       const defaultSettings = {
         showCrosshairs: true,
@@ -202,7 +200,6 @@ export class NiivueWidget extends Widget {
         zoomDragMode: false,
         defaultVolumeColormap: 'gray',
         defaultOverlayColormap: 'redyell',
-        freeBrowse,
       }
 
       console.log('Sending init settings:', defaultSettings)
@@ -751,7 +748,7 @@ class CompareWidget extends NiivueWidget {
     this._iframe.onload = () => {
       console.log('Compare view iframe loaded')
       setTimeout(() => {
-        void this._sendInitSettings()
+        this._sendInitSettings()
         // Initialize with multiple panels
         if (this._iframe.contentWindow) {
           this._iframe.contentWindow.postMessage(

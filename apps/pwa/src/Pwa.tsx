@@ -1,5 +1,6 @@
 import {
   Container,
+  GuiSwitch,
   ImageDrop,
   Menu,
   StatusBar,
@@ -8,7 +9,7 @@ import {
   type AppProps,
 } from '@niivue/react'
 import { computed } from '@preact/signals'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect } from 'preact/hooks'
 import { HomeScreen } from './components/HomeScreen'
 
 // Build metadata for the brand menu's About dialog (injected by vite.config.ts).
@@ -18,13 +19,7 @@ const appInfo = {
   repoUrl: __GIT_REPO_URL__,
 }
 
-const hasGuiParameter = new URLSearchParams(window.location.search).has('gui')
-
 export const Pwa = ({ appProps }: { appProps: AppProps }) => {
-  // Experimental, a setting that takes effect at the start. Nothing of it loads otherwise.
-  const [hasGuiSwitch] = useState(hasGuiParameter || appProps.settings.value.freeBrowse === true)
-  const [guiHost, setGuiHost] = useState<typeof import('@niivue/react/gui') | null>(null)
-
   useEffect(() => {
     listenToMessages(appProps)
     // Expose appProps + the Viewer-Host Protocol commands to window for E2E
@@ -59,17 +54,10 @@ export const Pwa = ({ appProps }: { appProps: AppProps }) => {
       })
     }
 
-    if (hasGuiSwitch) {
-      import('@niivue/react/gui').then(setGuiHost, console.error)
-    }
-
     document.dispatchEvent(new Event('AppReady'))
   }, [])
 
-  if (hasGuiSwitch) {
-    return guiHost && <guiHost.GuiHost appProps={appProps} Page={Page} />
-  }
-  return <Page appProps={appProps} />
+  return <GuiSwitch appProps={appProps} Page={Page} />
 }
 
 const Page = ({ appProps }: { appProps: AppProps }) => {

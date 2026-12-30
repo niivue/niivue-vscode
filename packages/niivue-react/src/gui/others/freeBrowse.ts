@@ -1,8 +1,8 @@
 import type { ViewerGui } from '@niivue/viewer-gui'
 import { mountFreeBrowse } from 'freebrowse'
 import styles from 'freebrowse/style.css?inline'
-import type { ExtendedNiivue } from '../events'
-import { releaseCanvas } from './handover'
+import type { ExtendedNiivue } from '../../events'
+import { releaseCanvas } from '../handover'
 
 /**
  * FreeBrowse shows the same tool and pen on every mount, but sets them on an
@@ -37,8 +37,6 @@ export const freeBrowseGui: ViewerGui<ExtendedNiivue> = {
     const style = document.createElement('style')
     style.textContent = styles
     document.head.append(style)
-    // It takes the size of the page and would scroll where the page has a padding.
-    Object.assign(container.style, { position: 'fixed', inset: '0' })
     const freeBrowse = mountFreeBrowse(container, {
       nv,
       backend: null,

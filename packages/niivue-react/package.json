@@ -37,10 +37,6 @@
       "import": "./dist/index.js",
       "types": "./dist/index.d.ts"
     },
-    "./gui": {
-      "types": "./dist/gui/index.d.ts",
-      "import": "./src/gui/index.ts"
-    },
     "./components": {
       "import": "./dist/components/index.js",
       "types": "./dist/components/index.d.ts"

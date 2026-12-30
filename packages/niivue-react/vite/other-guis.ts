@@ -2,10 +2,10 @@ import fs from 'fs'
 import path from 'path'
 import type { Plugin, Rollup } from 'vite'
 
-/** Puts the licenses of FreeBrowse and of what it contains next to its code. */
-export function freeBrowseLicenses(): Plugin {
+/** Puts the licenses of the other GUIs, and of what they contain, next to their code. */
+export function otherGuiLicenses(): Plugin {
   return {
-    name: 'freebrowse-licenses',
+    name: 'other-gui-licenses',
     apply: 'build',
     generateBundle() {
       const source = fs
@@ -24,22 +24,23 @@ export function freeBrowseLicenses(): Plugin {
 }
 
 /**
- * Collects in `files` the chunks that only FreeBrowse needs, for a service
- * worker that must not load them ahead.
+ * Collects in `files` the chunks that only the GUIs in `src/gui/others` need, for
+ * a service worker that must not load them ahead.
  */
-export function freeBrowseChunks(files: Set<string>): Plugin {
+export function otherGuiChunks(files: Set<string>): Plugin {
   return {
-    name: 'freebrowse-chunks',
+    name: 'other-gui-chunks',
     apply: 'build',
     generateBundle(_options, bundle) {
       const chunks = Object.values(bundle).filter((file) => file.type === 'chunk')
-      const isFreeBrowse = (chunk: Rollup.OutputChunk) => chunk.name === 'freeBrowseGui'
-      if (!chunks.some(isFreeBrowse)) {
-        throw new Error('No chunk of FreeBrowse found')
+      const isOtherGui = ({ facadeModuleId }: Rollup.OutputChunk) =>
+        /[/\\]gui[/\\]others[/\\]/.test(facadeModuleId ?? '')
+      if (!chunks.some(isOtherGui)) {
+        throw new Error('No chunk of another GUI found')
       }
       const needed = new Set<string>()
       const add = (chunk?: Rollup.OutputAsset | Rollup.OutputChunk) => {
-        if (chunk?.type !== 'chunk' || needed.has(chunk.fileName) || isFreeBrowse(chunk)) {
+        if (chunk?.type !== 'chunk' || needed.has(chunk.fileName) || isOtherGui(chunk)) {
           return
         }
         needed.add(chunk.fileName)

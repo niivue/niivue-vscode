@@ -13,8 +13,6 @@ export interface MenuItems {
   navigation?: boolean
   saveScene?: boolean
   screenshot?: boolean
-  /** The setting for the experimental FreeBrowse button, for apps that can show it. */
-  freeBrowse?: boolean
 }
 
 export interface NiiVueSettings {
@@ -31,8 +29,6 @@ export interface NiiVueSettings {
    *  apps can omit it; reads fall back to DEFAULT_TILE_SPACING. */
   tileSpacing?: number
   menuItems?: MenuItems
-  /** Experimental: a button that shows the images in FreeBrowse. Read once, at the start. */
-  freeBrowse?: boolean
   /** Set by a host that keeps the `unsavedMasks` it is sent. */
   keepsUnsavedMasks?: boolean
 }

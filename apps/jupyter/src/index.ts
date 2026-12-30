@@ -2,10 +2,8 @@ import { JupyterFrontEnd, JupyterFrontEndPlugin } from '@jupyterlab/application'
 import { IDocumentManager } from '@jupyterlab/docmanager'
 import { TextModelFactory } from '@jupyterlab/docregistry'
 import { IFileBrowserFactory } from '@jupyterlab/filebrowser'
-import { ISettingRegistry } from '@jupyterlab/settingregistry'
 import { ITranslator, nullTranslator } from '@jupyterlab/translation'
 import { NiivueViewer } from './viewer'
-import { followSettings } from './viewer-settings'
 
 const COMPARE_COMMAND_ID = 'jupyterlab-niivue:compare'
 
@@ -22,21 +20,17 @@ class ViewerModelFactory extends TextModelFactory {
 }
 
 const plugin: JupyterFrontEndPlugin<void> = {
-  id: '@niivue/jupyter:plugin',
+  id: 'jupyterlab-niivue:plugin',
   description: 'A JupyterLab extension for viewing NIfTI files with NiiVue',
   autoStart: true,
   requires: [IDocumentManager, IFileBrowserFactory],
-  optional: [ITranslator, ISettingRegistry],
+  optional: [ITranslator],
   activate: (
     app: JupyterFrontEnd,
     docManager: IDocumentManager,
     browserFactory: IFileBrowserFactory,
     translator: ITranslator | null,
-    settingRegistry: ISettingRegistry | null,
   ) => {
-    if (settingRegistry) {
-      followSettings(settingRegistry, plugin.id)
-    }
     console.log('JupyterLab extension jupyterlab-niivue is activated!')
     const trans = (translator ?? nullTranslator).load('jupyterlab')
 

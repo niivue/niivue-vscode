@@ -82,7 +82,7 @@ for (const query of ['', '?gui=niivue', '?gui=freebrowse']) {
         await page.waitForFunction(() => (window as any).viewerClient)
         if (query) {
           await expect(page.getByTestId(`gui-${query.slice(5)}`)).toBeVisible()
-          await expect(page.getByTestId('gui-switch')).toBeEnabled()
+          await expect(page.locator('[data-busy=false]')).toBeVisible()
         }
         await run(await commandsOf(page))
       })

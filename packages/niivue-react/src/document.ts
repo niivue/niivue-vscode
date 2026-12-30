@@ -106,8 +106,13 @@ export function setFileSaver(saver: FileSaver | null): void {
   hostFileSaver = saver
 }
 
-/** Save bytes as a file, through a saver the host registered or else `pageFileSaver`. */
-export const saveFile: FileSaver = (...file) => (hostFileSaver ?? pageFileSaver)(...file)
+/** The saver the host registered, or else `pageFileSaver`. */
+export function currentFileSaver(): FileSaver {
+  return hostFileSaver ?? pageFileSaver
+}
+
+/** Save bytes as a file through `currentFileSaver`. */
+export const saveFile: FileSaver = (...file) => currentFileSaver()(...file)
 
 /**
  * Save bytes as a file in what this page has: in webview

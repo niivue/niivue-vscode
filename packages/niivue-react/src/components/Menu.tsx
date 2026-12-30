@@ -4,7 +4,7 @@ import { niivueLogo } from '../assets/niivue-logo'
 import { DRAG_MODE, SHOW_RENDER, SLICE_TYPE } from '@niivue/niivue'
 import type { SceneDocument } from '@niivue/viewer-protocol'
 import { Signal, computed, useSignal } from '@preact/signals'
-import { useMemo } from 'preact/hooks'
+import { useContext, useMemo } from 'preact/hooks'
 import { NIIVUE_CORE_SHORTCUTS, UI_SHORTCUTS, formatShortcut } from '../constants/keyboardShortcuts'
 import { downloadNvd, downloadSceneJson, saveFile } from '../document'
 import {
@@ -16,6 +16,7 @@ import {
     openImageFromURL,
     syncMrsiSignals,
 } from '../events'
+import { OtherGuis } from '../gui/OtherGuis'
 import { useImmediateSignalEffect } from '../hooks/useImmediateSignalEffect'
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts'
 import { showCrosshair } from '../sceneSettings'
@@ -43,6 +44,8 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
   const { selection, selectionMode, nvArray, sliceType, hideUI, settings, appInfo } = props
   const isVscode = typeof (globalThis as any).vscode === 'object'
 
+  const otherGuis = useContext(OtherGuis)
+
   // State
   const headerDialog = useSignal(false)
   const aboutDialog = useSignal(false)
@@ -57,7 +60,6 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
   const colorbar = useSignal(settings.value.colorbar)
   const zoomDragMode = useSignal(settings.value.zoomDragMode)
   const tileSpacing = useSignal(settings.value.tileSpacing ?? DEFAULT_TILE_SPACING)
-  const freeBrowse = useSignal(settings.value.freeBrowse === true)
   const selectionActive = useSignal(false)
   const selectMultiple = useSignal(false)
 
@@ -264,7 +266,6 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
       colorbar: colorbar.value,
       zoomDragMode: zoomDragMode.value,
       tileSpacing: tileSpacing.value,
-      freeBrowse: freeBrowse.value,
     }
     localStorage.setItem('userSettings', JSON.stringify(currentSettings))
     alert('Settings saved!')
@@ -700,10 +701,6 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
             shortcut={formatShortcut(UI_SHORTCUTS.TOGGLE_CROSSHAIR)}
           />
           <hr />
-          {!isVscode && settings.value.menuItems?.freeBrowse && (
-            // Takes effect at the next start, so only together with "Save Settings".
-            <ToggleEntry label="FreeBrowse Button (experimental)" state={freeBrowse} />
-          )}
           {!isVscode && <MenuEntry label="Save Settings" onClick={saveSettings} />}
         </>
       ),
@@ -857,6 +854,18 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
     },
   ]
 
+  const moreItems: BarItem[] = [
+    {
+      key: 'experimental',
+      type: 'menu',
+      label: 'Experimental',
+      visible: !!otherGuis?.guis.length,
+      children: otherGuis?.guis.map(({ id, label }) => (
+        <MenuEntry key={id} label={label} onClick={() => otherGuis.open(id)} />
+      )),
+    },
+  ]
+
   return (
     <>
       <div className="nv-topbar">
@@ -868,7 +877,7 @@ export const Menu = (props: AppProps & { appInfo?: AppInfo }) => {
             onAbout={() => (aboutDialog.value = true)}
             onCite={() => (citeDialog.value = true)}
           />
-          <MenuBar items={barItems} />
+          <MenuBar items={barItems} moreItems={moreItems} />
         </div>
         <div className="nv-topbar-right">
           <ImageSelect label="Select" state={selectionActive} visible={multipleVolumes}>
