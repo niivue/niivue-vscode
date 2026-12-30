@@ -165,7 +165,7 @@ In the styled viewer, **NVDocument** saves the scene as a download, and **NVDocu
 
 ### Drawing Masks with FreeBrowse (Experimental)
 
-In the styled viewer, the **...** menu in the menu bar has **Experimental > FreeBrowse**, which opens the same images in [FreeBrowse](https://github.com/freesurfer/freebrowse), another interface for viewing and drawing masks. **Back to NiiVue** at the top returns to NiiVue with your images and masks. **Save mask** downloads a NIfTI file on the grid of the image; the mask is not passed to Python.
+In the styled viewer, the **...** menu in the menu bar has **Experimental > FreeBrowse**, which opens the same images in [FreeBrowse](https://github.com/freesurfer/freebrowse), another interface for viewing and drawing masks. **Back to NiiVue** at the top returns to NiiVue with your images and masks. **Save mask to file** downloads a NIfTI file on the grid of the image; the mask is not passed to Python. FreeBrowse's own **Save Drawing** writes no file: it turns the drawing into an overlay, which **Save mask to file** saves as well.
 
 Save the mask before the app shows another image or removes the viewer: an unsaved mask can then be lost without a question. Use `styled=False` for a viewer without the menu.
 

@@ -39,7 +39,7 @@ Visit the live demo and click "Install" when prompted by your browser to add Nii
 
 ### Drawing Masks with FreeBrowse (Experimental)
 
-The **...** menu in the menu bar has **Experimental > FreeBrowse**, which opens the same images in [FreeBrowse](https://github.com/freesurfer/freebrowse), another interface for viewing and drawing masks. **Back to NiiVue** at the top returns to NiiVue with your images and masks. **Save mask** downloads a NIfTI file on the grid of the image, and the browser asks before you leave the page with an unsaved mask. FreeBrowse is loaded when you open it, so it needs a connection.
+The **...** menu in the menu bar has **Experimental > FreeBrowse**, which opens the same images in [FreeBrowse](https://github.com/freesurfer/freebrowse), another interface for viewing and drawing masks. **Back to NiiVue** at the top returns to NiiVue with your images and masks. **Save mask to file** downloads a NIfTI file on the grid of the image, and the browser asks before you leave the page with an unsaved mask. FreeBrowse's own **Save Drawing** writes no file: it turns the drawing into an overlay, which **Save mask to file** saves as well. FreeBrowse is loaded when you open it, so it needs a connection.
 
 ### Keyboard Shortcuts
 

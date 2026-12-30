@@ -36,7 +36,7 @@ Stacks written by ImageJ or Fiji have no pyramid. For a TIFF without a usable py
 
 ### Drawing Masks with FreeBrowse (Experimental)
 
-The **...** menu in the menu bar has **Experimental > FreeBrowse**, which opens the same images in [FreeBrowse](https://github.com/freesurfer/freebrowse), another interface for viewing and drawing masks. **Back to NiiVue** at the top returns to NiiVue with your images and masks. **Save mask** writes a NIfTI file on the grid of the image into the workspace.
+The **...** menu in the menu bar has **Experimental > FreeBrowse**, which opens the same images in [FreeBrowse](https://github.com/freesurfer/freebrowse), another interface for viewing and drawing masks. **Back to NiiVue** at the top returns to NiiVue with your images and masks. **Save mask to file** writes a NIfTI file on the grid of the image into the workspace. FreeBrowse's own **Save Drawing** writes no file: it turns the drawing into an overlay, which **Save mask to file** saves as well.
 
 JupyterLab asks before a tab with an unsaved mask closes. Save the mask before you drag the tab to another area: that reloads the viewer, and an unsaved mask is lost without a question.
 

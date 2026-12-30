@@ -51,6 +51,10 @@ export const freeBrowseGui: ViewerGui<ExtendedNiivue> = {
     // It learns only from this event whether there is a drawing, and otherwise
     // goes by the last scene it showed.
     nv.dispatchEvent(new CustomEvent('drawingChanged', { detail: { action: 'load' } }))
+    // Its footer has no coordinates before the first of these events.
+    if (nv.volumes.length > 0) {
+      nv.createOnLocationChange()
+    }
     // Also when off, as a scene file with a drawing turns the pen on.
     setPen(nv, pen)
 

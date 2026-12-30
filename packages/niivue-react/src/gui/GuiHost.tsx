@@ -317,7 +317,7 @@ export function GuiHost({
           {button('Save', () => run(save))}
         </>
       )}
-      {canSaveMask.value && button('Save mask', () => run(saveMasks))}
+      {canSaveMask.value && button('Save mask to file', () => run(saveMasks))}
     </>
   )
   const hasControls = isDeveloper || canSaveMask.value || !!status

@@ -13,7 +13,7 @@ A standalone desktop application for viewing medical images (NIfTI, DICOM, and m
 
 ### Drawing Masks with FreeBrowse (Experimental)
 
-The **...** menu in the menu bar has **Experimental > FreeBrowse**, which opens the same images in [FreeBrowse](https://github.com/freesurfer/freebrowse), another interface for viewing and drawing masks. **Back to NiiVue** at the top returns to NiiVue with your images and masks. **Save mask** opens the save dialog and writes a NIfTI file on the grid of the image. NiiVue asks before it closes with an unsaved mask.
+The **...** menu in the menu bar has **Experimental > FreeBrowse**, which opens the same images in [FreeBrowse](https://github.com/freesurfer/freebrowse), another interface for viewing and drawing masks. **Back to NiiVue** at the top returns to NiiVue with your images and masks. **Save mask to file** opens the save dialog and writes a NIfTI file on the grid of the image. NiiVue asks before it closes with an unsaved mask. FreeBrowse's own **Save Drawing** writes no file: it turns the drawing into an overlay, which **Save mask to file** saves as well.
 
 ## Prerequisites
 

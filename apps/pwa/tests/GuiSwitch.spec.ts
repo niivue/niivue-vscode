@@ -39,6 +39,7 @@ for (const [size, width] of Object.entries({ wide: 1400, narrow: 360 })) {
     await page.getByRole('button', { name: 'FreeBrowse' }).click()
     await expect(page.getByTestId('gui-freebrowse').locator('canvas')).toHaveCount(1)
     expect([isLoaded('GuiHost'), isLoaded('freeBrowse')]).toEqual([true, true])
+    await expect(page.getByText('Load images to see coordinates')).toHaveCount(0)
     await change(page, 'niivue')
     await expect(page.getByTestId('image-drop').locator('canvas')).toHaveCount(1)
     await expect(page.getByTestId('gui-controls')).toHaveCount(0)
@@ -157,7 +158,7 @@ test('a drawing of FreeBrowse survives the change and can be continued', async (
   await stroke(60)
   expect(await leaveIsBlocked()).toBe(true)
   const download = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Save mask' }).click()
+  await page.getByRole('button', { name: 'Save mask to file' }).click()
   const file = await download
   expect(file.suggestedFilename()).toBe('lesion_mask.nii.gz')
   const mask = gunzipSync(await readFile(await file.path()))
@@ -251,7 +252,7 @@ test('every mask is kept apart by scene and layer until it is saved', async ({ p
   await expect(page.getByRole('button', { name: 'Save Drawing' })).toBeVisible()
   page.once('dialog', (dialog) => dialog.accept())
   await open()
-  await expect(page.getByRole('button', { name: 'Save mask' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Save mask to file' })).toHaveCount(0)
   await isIdle(page)
 
   // The overlay of the first scene is still not in a file.
@@ -266,7 +267,7 @@ test('every mask is kept apart by scene and layer until it is saved', async ({ p
   expect(first).not.toContain('other')
   await change(page, 'freebrowse')
   const download = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Save mask' }).click()
+  await page.getByRole('button', { name: 'Save mask to file' }).click()
   expect((await download).suggestedFilename()).toBe(
     first.split('/').pop()!.replace('.nii.gz', '_mask.nii.gz'),
   )

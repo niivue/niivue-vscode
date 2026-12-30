@@ -35,7 +35,7 @@ Click **Screenshot** in the menu bar to save the visible tiles as a PNG at twice
 
 ### Drawing Masks with FreeBrowse (Experimental)
 
-The **...** menu in the menu bar has **Experimental > FreeBrowse**, which opens the same images in [FreeBrowse](https://github.com/freesurfer/freebrowse), another interface for viewing and drawing masks. **Back to NiiVue** at the top returns to NiiVue with your images and masks. **Save mask** writes a NIfTI file on the grid of the image.
+The **...** menu in the menu bar has **Experimental > FreeBrowse**, which opens the same images in [FreeBrowse](https://github.com/freesurfer/freebrowse), another interface for viewing and drawing masks. **Back to NiiVue** at the top returns to NiiVue with your images and masks. **Save mask to file** writes a NIfTI file on the grid of the image. FreeBrowse's own **Save Drawing** writes no file: it turns the drawing into an overlay, which **Save mask to file** saves as well.
 
 When you close a viewer or VS Code with a mask that is not saved, you are asked for it, after a crash or restart at the next start. For this the extension keeps a copy of the mask in its own storage until you save or discard it. Nothing is stored before you draw. The last one or two seconds of drawing can be missing in the copy of a large image.
 
