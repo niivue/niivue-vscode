@@ -283,7 +283,10 @@ export function GuiHost({
   }, [])
 
   const isOwnShown = shown.value === 0
-  const status = [message.value || (isDeveloper && location.value), isModified.value && isDeveloper && '(modified)']
+  const status = [
+    message.value || (isDeveloper && location.value),
+    isModified.value && isDeveloper && '(modified)',
+  ]
     .filter(Boolean)
     .join(' ')
   const button = (label: string, onClick: () => void) => (

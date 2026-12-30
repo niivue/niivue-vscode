@@ -25,7 +25,9 @@ const change = async (page: Page, gui: 'niivue' | 'freebrowse') => {
 }
 
 for (const [size, width] of Object.entries({ wide: 1400, narrow: 360 })) {
-  test(`the menu opens FreeBrowse in a ${size} window, and nothing loads before`, async ({ page }) => {
+  test(`the menu opens FreeBrowse in a ${size} window, and nothing loads before`, async ({
+    page,
+  }) => {
     const loaded: string[] = []
     page.on('request', (request) => loaded.push(new URL(request.url()).pathname))
     const isLoaded = (name: string) => loaded.some((path) => path.includes(name))
