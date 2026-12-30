@@ -1,23 +1,34 @@
-import {
-  createSceneCommands,
-  documentFile,
-  fetchIfRenamed,
-  findScene,
-  isNvdFile,
-  sceneIdOf,
-  type ExtendedNiivue,
-  type SceneFile,
-  type ViewerGui,
-} from '@niivue/react'
+import type { ExtendedNiivue, ViewerGui } from '@niivue/react'
 import { mountFreeBrowse } from 'freebrowse'
 import 'freebrowse/style.css'
 import { releaseCanvas } from './handover'
 
-/** FreeBrowse behind the common GUI contract. It shows one scene and keeps the others. */
+/**
+ * FreeBrowse shows the same tool and pen on every mount, but sets them on an
+ * instance only when the user changes them.
+ */
+let pen = { isEnabled: false, value: 1, isFilled: false, isOverwriting: false }
+
+function readPen(nv: ExtendedNiivue): typeof pen {
+  return {
+    isEnabled: nv.drawIsEnabled,
+    value: nv.drawPenValue,
+    isFilled: nv.drawPenFilled,
+    isOverwriting: nv.drawIsFillOverwriting,
+  }
+}
+
+function setPen(nv: ExtendedNiivue, { isEnabled, value, isFilled, isOverwriting }: typeof pen) {
+  nv.drawPenValue = value
+  nv.drawPenFilled = isFilled
+  nv.drawIsFillOverwriting = isOverwriting
+  nv.drawIsEnabled = isEnabled
+}
+
+/** FreeBrowse behind the common GUI interface. It shows the active scene and keeps the others. */
 export const freeBrowseGui: ViewerGui<ExtendedNiivue> = {
-  async mount(container, { scenes, createViewer, services }) {
-    const viewers = scenes.viewers.length > 0 ? scenes.viewers : [createViewer()]
-    const nv = viewers[scenes.active] ?? viewers[0]!
+  async mount(container, { scenes: { viewers, active } }) {
+    const nv = viewers[active] ?? viewers[0]!
     const attached = new Promise((resolve) =>
       nv.addEventListener('viewAttached', resolve, { once: true }),
     )
@@ -29,75 +40,23 @@ export const freeBrowseGui: ViewerGui<ExtendedNiivue> = {
       // Shows the canvas at once instead of FreeBrowse's drop zone.
       dragDrop: false,
       // It can only save through a browser download, not through the host.
-      downloadDisabled: services.saveFile !== undefined,
+      downloadDisabled: true,
     })
     await attached
-    const shown = () => {
-      if (contentOf(nv).length === 0) {
-        return []
-      }
-      nv.loadError = '' // of a file that another GUI could not open in it
-      return [nv]
-    }
+    // It learns only from this event whether there is a drawing, and otherwise
+    // goes by the last scene it showed.
+    nv.dispatchEvent(new CustomEvent('drawingChanged', { detail: { action: 'load' } }))
+    // Also when off, as a scene file with a drawing turns the pen on.
+    setPen(nv, pen)
 
     return {
-      ...createSceneCommands({
-        viewers: shown,
-        active: () => nv,
-        watch(cb) {
-          cb([nv])
-          return () => {}
-        },
-      }),
-      async openFiles(files, { add = false, scene } = {}) {
-        if (add) {
-          findScene(shown(), { scene })
-        } else if (files.length === 0) {
-          return []
-        }
-        for (const [i, file] of files.entries()) {
-          await openFile(nv, file, !add && i === 0)
-        }
-        return [sceneIdOf(nv)]
-      },
       async unmount() {
         freeBrowse.destroy()
+        pen = readPen(nv)
+        nv.drawIsEnabled = false
         await releaseCanvas(nv)
         return { viewers, active: viewers.indexOf(nv) }
       },
     }
   },
-}
-
-const contentOf = (nv: ExtendedNiivue): unknown[] => [...nv.volumes, ...nv.meshes, ...nv.signals]
-
-/** Add a file to the scene of `nv`, or put it in place of what the scene holds. */
-async function openFile(nv: ExtendedNiivue, file: SceneFile, isReplacing: boolean) {
-  if (isNvdFile(file.name)) {
-    await nv.loadDocument(await documentFile(file))
-    return
-  }
-  const named = await fetchIfRenamed(file)
-  const source = 'url' in named ? named.url : new File([named.data], named.name)
-  const before = new Set(contentOf(nv))
-  const isAdded = (item: unknown) => !before.has(item)
-  await (isReplacing ? nv.loadImage(source) : nv.addImage(source))
-  // NiiVue only logs a mesh it cannot read.
-  if (!contentOf(nv).some(isAdded)) {
-    throw new Error(`${file.name} could not be read`)
-  }
-  // It replaces volumes by volumes and meshes by meshes only.
-  if (isReplacing && !nv.volumes.some(isAdded)) {
-    await nv.removeAllVolumes()
-  }
-  if (isReplacing && !nv.meshes.some(isAdded)) {
-    await nv.removeAllMeshes()
-  }
-  if (isReplacing) {
-    for (let i = nv.signals.length - 1; i >= 0; i--) {
-      if (!isAdded(nv.signals[i])) {
-        nv.removeSignal(i)
-      }
-    }
-  }
 }

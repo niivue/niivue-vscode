@@ -4,8 +4,8 @@ import type { ExtendedNiivue } from '@niivue/react'
  * Take a NiiVue instance off its canvas, so that another GUI can attach it to
  * its own. NiiVue has no public counterpart to `attachToCanvas`: `destroy()`
  * ends the instance, and a second attach keeps the first view and its GPU
- * resources, which belong to the old canvas. Attaching also uploads nothing,
- * so what is loaded is sent to the next view once it is there.
+ * resources, which belong to the old canvas. Attaching also leaves out the
+ * drawing, so what is loaded is sent to the next view once it is there.
  */
 export async function releaseCanvas(nv: ExtendedNiivue): Promise<void> {
   // An attach in progress would finish on the canvas this GUI removes.
@@ -33,7 +33,7 @@ export async function releaseCanvas(nv: ExtendedNiivue): Promise<void> {
   uploadOnAttach(nv)
 }
 
-/** Send what is loaded to the GPU once `nv` has a canvas, as attaching does not. */
+/** Send what is loaded, the drawing included, to the GPU once `nv` has a canvas. */
 export function uploadOnAttach(nv: ExtendedNiivue): void {
   const upload = async () => {
     try {

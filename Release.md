@@ -14,8 +14,8 @@ is described in [.changeset/README.md](.changeset/README.md).
 | MATLAB toolbox | `@niivue/matlab` | GitHub release with the `.mltbx` | none |
 | Web app | `@niivue/pwa` | GitHub Pages, deployed from `main` | none |
 
-The bundled libraries (`@niivue/react`, `@niivue/viewer-protocol`) and the
-Streamlit frontend are versioned and tagged but never published. Every app
+The bundled libraries (`@niivue/react`, `@niivue/viewer-gui`,
+`@niivue/viewer-protocol`) and the Streamlit frontend are versioned and tagged but never published. Every app
 declares the libraries it bundles as `dependencies`, so a change to a library
 releases each app that ships it.
 

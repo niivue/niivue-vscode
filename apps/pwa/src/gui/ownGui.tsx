@@ -1,7 +1,6 @@
 import { SHOW_RENDER } from '@niivue/niivue'
 import {
   adoptSceneSettings,
-  createViewerCommands,
   setFileSaver,
   type AppProps,
   type ExtendedNiivue,
@@ -10,7 +9,7 @@ import {
 import { render, type ComponentType } from 'preact'
 import { releaseCanvas, uploadOnAttach } from './handover'
 
-/** The app's own GUI behind the common GUI contract. It shows every scene. */
+/** The app's own GUI behind the common GUI interface. It shows every scene. */
 export function createOwnGui(
   appProps: AppProps,
   Page: ComponentType<{ appProps: AppProps }>,
@@ -37,7 +36,7 @@ export function createOwnGui(
   loadHidden()
 
   return {
-    async mount(container, { scenes, services }) {
+    async mount(container, { scenes, saveFile }) {
       stopLoadingHidden()
       // One still loading would reach the GPU while its canvas is attached.
       await Promise.all(nvArray.value.map((nv) => nv.loaded))
@@ -62,11 +61,10 @@ export function createOwnGui(
       }
       // Behind them, what the app's messages opened while another GUI was shown.
       nvArray.value = [...viewers, ...nvArray.value]
-      setFileSaver(services.saveFile ?? null)
+      setFileSaver(saveFile)
       render(<Page appProps={appProps} />, container)
 
       return {
-        ...createViewerCommands(appProps),
         async unmount() {
           await Promise.all(nvArray.value.map((nv) => nv.loaded))
           const viewers = nvArray.value

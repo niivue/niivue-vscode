@@ -232,6 +232,27 @@ export const viewerContract: ContractCase[] = [
     },
   },
   {
+    name: 'the name of a scene never stands for another image',
+    needs: ['openFiles', 'describeScenes', 'readVoxel', 'setView'],
+    async run(commands) {
+      const [first] = await commands.openFiles([nifti({ name: 'one.nii' })])
+      await commands.setView({ slice: 'coronal' }, { scene: first })
+      const overlay = nifti({ name: 'overlay.nii' })
+      assert.deepEqual(await commands.openFiles([overlay], { add: true, scene: first }), [first])
+
+      const [second] = await commands.openFiles([nifti({ name: 'two.nii', value: () => 2 })])
+      assert.notEqual(second, first)
+      const { values } = await commands.readVoxel({ scene: second })
+      assert.equal(values[0]?.name, 'two.nii')
+      const isFirstOpen = (await commands.describeScenes()).some(({ scene }) => scene === first)
+      if (isFirstOpen) {
+        assert.equal((await commands.readVoxel({ scene: first })).values[0]?.name, 'one.nii')
+      } else {
+        await assert.rejects(commands.readVoxel({ scene: first }), /no scene/)
+      }
+    },
+  },
+  {
     name: 'a screenshot is a PNG no wider than asked for',
     needs: ['openFiles', 'screenshot'],
     async run(commands) {

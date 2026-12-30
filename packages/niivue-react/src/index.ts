@@ -25,22 +25,18 @@ export { adoptSceneSettings } from './sceneSettings'
 export * from './settings'
 export * from './utility'
 export { createViewerCommands, fetchIfRenamed } from './viewerCommands'
+export type { GuiContext, GuiHandle, Scenes, ViewerGui } from '@niivue/viewer-gui'
 // Re-export the Viewer-Host Protocol contract so apps depend only on
 // @niivue/react (the adapter), not on @niivue/viewer-protocol directly.
 export type {
   Disposable,
-  GuiContext,
-  HostServices,
-  MountedGui,
   SceneDescription,
   SceneDocument,
   SceneFile,
   SceneId,
   SceneLocation,
   SceneView,
-  Scenes,
   ViewerCommands,
   ViewerEvent,
   ViewerEventMap,
-  ViewerGui,
 } from '@niivue/viewer-protocol'

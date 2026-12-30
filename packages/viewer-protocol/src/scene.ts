@@ -6,7 +6,15 @@
  * whatever order the file stores, and voxels are counted from 0.
  */
 
-/** Names a scene as long as it is open, also when others close. Never used again. */
+/**
+ * Names a scene as long as it is open and shows the same image, also when
+ * others close. Never used again.
+ *
+ * Once the first volume (without volumes: the first mesh) is another one, by
+ * whatever means, the scene has a new name and the old one is an error. It
+ * keeps the name when overlays, layers or drawings are added, the frame or the
+ * view changes, or another GUI shows it.
+ */
 export type SceneId = string
 
 /**

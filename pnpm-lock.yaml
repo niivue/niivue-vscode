@@ -538,6 +538,9 @@ importers:
       '@niivue/niivue':
         specifier: 1.0.0-rc.335
         version: 1.0.0-rc.335(@webgpu/types@0.1.74)
+      '@niivue/viewer-gui':
+        specifier: workspace:*
+        version: link:../viewer-gui
       '@niivue/viewer-protocol':
         specifier: workspace:*
         version: link:../viewer-protocol
@@ -593,6 +596,12 @@ importers:
       vitest:
         specifier: ^4.1.6
         version: 4.1.12(@types/node@26.6.6)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(jsdom@30.1.3)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1)(terser@5.51.4)(yaml@2.9.1))
+
+  packages/viewer-gui:
+    devDependencies:
+      rimraf:
+        specifier: ^6.1.3
+        version: 6.1.4
 
   packages/viewer-protocol:
     devDependencies:

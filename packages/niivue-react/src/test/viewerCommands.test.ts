@@ -95,6 +95,32 @@ describe('commands of the own GUI', () => {
     await expect(commands.getView({ scene: first })).rejects.toThrow('no scene')
   })
 
+  it('gives a scene a new name once its first image is another, whoever replaced it', async () => {
+    const { props, commands } = makeViewer()
+    const [first] = await commands.openFiles([file('a.nrrd')])
+    const nv = props.nvArray.value[0] as any // the mock lets its images be set
+    const named = async () => (await commands.describeScenes())[0].scene
+
+    const [image] = nv.volumes
+    const other = { ...image, name: 'b.nrrd' }
+    nv.volumes = [image, other]
+    nv.meshes = [{ name: 'c.mz3' }]
+    expect(await named()).toBe(first)
+
+    nv.volumes = [other, image]
+    const reordered = await named()
+    expect(reordered).not.toBe(first)
+    await expect(commands.getView({ scene: first })).rejects.toThrow('no scene')
+
+    nv.volumes = []
+    const mesh = await named()
+    expect([first, reordered]).not.toContain(mesh)
+
+    // An earlier image does not bring its name back.
+    nv.volumes = [image]
+    expect([first, reordered, mesh]).not.toContain(await named())
+  })
+
   it('rejects with the reason a file cannot be opened, and describes it', async () => {
     const { commands } = makeViewer()
     await expect(commands.openFiles([file('broken.nrrd')])).rejects.toThrow('Not an image')

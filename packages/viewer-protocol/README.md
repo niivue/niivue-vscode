@@ -7,24 +7,22 @@ NiiVue, no framework. It is the shared vocabulary; adapters (e.g.
 
 ## What's here
 
-| Module           | Exports                                                        |
-| ---------------- | ------------------------------------------------------------- |
-| `envelope.ts`    | `CallEnvelope` / `ResultEnvelope` / `EventEnvelope` (+ guards) |
-| `capabilities.ts`| `HostCapabilities`, `defaultBrowserCapabilities`              |
-| `document.ts`    | `SceneDocument` (NiiVue `NVDocument` / `.nvd`, adopted as-is)  |
-| `client.ts`      | `ViewerCommands`, `SceneFile`, `ViewerEventMap`, `Disposable`  |
-| `scene.ts`       | `SceneCommands` (part of `ViewerCommands`) and their values    |
-| `gui.ts`         | `ViewerGui`, `MountedGui`, `GuiContext`, `HostServices`        |
+| Module            | Exports                                                        |
+| ----------------- | -------------------------------------------------------------- |
+| `envelope.ts`     | `CallEnvelope` / `ResultEnvelope` / `EventEnvelope` (+ guards) |
+| `capabilities.ts` | `HostCapabilities`, `defaultBrowserCapabilities`               |
+| `document.ts`     | `SceneDocument` (NiiVue `NVDocument` / `.nvd`, adopted as-is)  |
+| `client.ts`       | `ViewerCommands`, `SceneFile`, `ViewerEventMap`, `Disposable`  |
+| `scene.ts`        | `SceneCommands` (part of `ViewerCommands`) and their values    |
 
 A host drives the viewer by the `ViewerCommands`: open files, describe the
 scenes, get and set the view, read a voxel, take a screenshot, save. They use
-plain data only, so they can cross a process boundary. `ViewerGui` mounts an
-exchangeable GUI on live viewer instances and works only inside one page.
-`test/contract.ts` checks any implementation of the commands.
+plain data only, so they can cross a process boundary. `test/contract.ts` checks
+any implementation of the commands.
 
 `@niivue/react` implements the commands for the viewer's own GUI
-(`createViewerCommands`). Only the developer switch of the PWA (`?gui=`) mounts
-GUIs through `ViewerGui`; nothing uses `pickFiles` yet.
+(`createViewerCommands`). GUIs that are exchanged on live instances have their
+own package, `@niivue/viewer-gui`.
 
 ## Scope (v1, facade-first)
 

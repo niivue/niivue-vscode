@@ -35,14 +35,20 @@ const SLICE_TYPES: Record<SliceName, number> = {
   none: SLICE_TYPE.NONE,
 }
 
-const sceneIds = new WeakMap<ExtendedNiivue, SceneId>()
+/** `first` is what the name stands for, not set until the scene holds something. */
+const sceneNames = new WeakMap<ExtendedNiivue, { id: SceneId; first?: object }>()
 let sceneCount = 0
 
-/** The name of the scene in `nv`, the same as long as the instance lives. */
+/** The name of the scene in `nv`, a new one once its first image is another. */
 export function sceneIdOf(nv: ExtendedNiivue): SceneId {
-  const id = sceneIds.get(nv) ?? `scene-${++sceneCount}`
-  sceneIds.set(nv, id)
-  return id
+  const first: object | undefined = nv.volumes[0] ?? nv.meshes[0] ?? nv.signals?.[0]
+  let name = sceneNames.get(nv)
+  if (!name || (name.first && name.first !== first)) {
+    name = { id: `scene-${++sceneCount}` }
+    sceneNames.set(nv, name)
+  }
+  name.first ??= first
+  return name.id
 }
 
 function sceneTitle(nv: ExtendedNiivue): string {
@@ -294,7 +300,13 @@ export function createSceneCommands(
       return readVoxel(find(options), options?.at)
     },
     async screenshot(options) {
-      return screenshot(find(options), options?.maxWidth)
+      const nv = find(options)
+      const id = sceneIdOf(nv)
+      const picture = await screenshot(nv, options?.maxWidth)
+      if (sceneIdOf(nv) !== id) {
+        throw new Error(`There is no scene ${id} any more, its image was replaced`)
+      }
+      return picture
     },
     async getDocument(options) {
       return find(options).serializeDocument()
