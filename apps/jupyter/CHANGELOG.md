@@ -1,5 +1,13 @@
 # @niivue/jupyter
 
+## 0.6.1
+
+### Fixes and improvements
+
+- JupyterLab: TIFFs of 64 MiB or more without a usable pyramid, such as ImageJ and Fiji stacks, can be opened as a volume again. NiiVue shows the file size and loads the whole file only after a click, also for overlays. The message about failed tiles disappears once the tiles have loaded. ([#405](https://github.com/niivue/niivue-vscode/pull/405))
+- Opening a scene (`.nvd`) shows it as it was saved: with its view, interpolation, crosshair, radiological convention and colorbar. The menus follow, and other open images take these settings too. **Multiplanar + Render** brings back a 3D tile that the scene hides. The same holds for a view or setting that code sets on an open NiiVue instance. ([#400](https://github.com/niivue/niivue-vscode/pull/400))
+- An image that goes blank because too many are open now says so, instead of staying black or asking to turn on graphics acceleration. Closing an image makes room for another one right away. ([#406](https://github.com/niivue/niivue-vscode/pull/406))
+
 ## 0.6.0
 
 ### New features

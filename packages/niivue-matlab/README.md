@@ -45,21 +45,26 @@ niivue.diagnose
 
 ## Install
 
-Add the `matlab` folder to your path:
+1. Download `niivue-matlab.mltbx` from the newest **NiiVue for MATLAB** release on the
+   [releases page](https://github.com/niivue/niivue-vscode/releases?q=%22NiiVue+for+MATLAB%22).
+2. Open the file in MATLAB, or run `matlab.addons.toolbox.installToolbox("niivue-matlab.mltbx")`.
 
-```matlab
-addpath("path/to/niivue-matlab/matlab")
-savepath   % optional, to persist it
-```
+To update, install the newer file the same way. **Add-Ons > Manage Add-Ons** removes it.
 
-Or build an installable toolbox with `packaging/build_toolbox.m` and open the `.mltbx` file.
+### From source
 
-Working from a source checkout? Build the viewer bundle once first:
+Build the viewer bundle, then add the `matlab` folder to your path:
 
 ```bash
 pnpm install
-pnpm --filter @niivue/matlab build
+pnpm turbo build --filter=@niivue/matlab
 ```
+
+```matlab
+addpath("path/to/packages/niivue-matlab/matlab")
+```
+
+`packaging/build_toolbox.m` builds the `.mltbx` file.
 
 ## Quick start
 
