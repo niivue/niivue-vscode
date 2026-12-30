@@ -781,6 +781,14 @@ jobs:
             cd(fullfile('packages','niivue-matlab','matlab','tests'));
             runTests(RequireViewer=true, JUnit=fullfile(pwd,'..','..','..','..','test-results','matlab-${{ matrix.matlab-version }}.xml'));
 
+      - name: Build and check the toolbox
+        uses: matlab-actions/run-command@75644028e1e2aa374bbfdc968a65718a178cc264 # v3
+        with:
+          command: |
+            cd(fullfile('packages','niivue-matlab','packaging'));
+            build_toolbox();
+            check_toolbox(fullfile('..','niivue-matlab.mltbx'));
+
       - name: Upload test results
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()

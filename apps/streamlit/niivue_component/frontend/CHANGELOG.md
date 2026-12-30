@@ -1,5 +1,12 @@
 # niivue_viewer_frontend
 
+## 0.2.8
+
+### Fixes and improvements
+
+- Opening a scene (`.nvd`) shows it as it was saved: with its view, interpolation, crosshair, radiological convention and colorbar. The menus follow, and other open images take these settings too. **Multiplanar + Render** brings back a 3D tile that the scene hides. The same holds for a view or setting that code sets on an open NiiVue instance. ([#400](https://github.com/niivue/niivue-vscode/pull/400))
+- An image that goes blank because too many are open now says so, instead of staying black or asking to turn on graphics acceleration. Closing an image makes room for another one right away. ([#406](https://github.com/niivue/niivue-vscode/pull/406))
+
 ## 0.2.7
 
 ### Fixes and improvements

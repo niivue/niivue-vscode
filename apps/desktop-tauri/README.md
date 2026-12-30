@@ -63,11 +63,11 @@ The CSP is tight (no `unsafe-eval`); the only IPC-callable Rust commands are `re
 
 ## Updates
 
-At startup an installed app reads `latest.json` from the latest stable GitHub release (`src-tauri/src/updates.rs`). If it names a newer stable version, the app asks before it downloads it, and again before it installs it and restarts. Betas are never offered; an installed beta is offered its stable. Without a connection nothing happens.
+At startup an installed app reads `latest.json` from the latest stable GitHub release (`src-tauri/src/updates.rs`). If it names a newer stable version, the app asks before it downloads it, and again before it installs it and restarts. On Windows the installer closes every open window of the app, which the second question says. Betas are never offered; an installed beta is offered its stable. Without a connection nothing happens.
 
 The app accepts only updates signed with the key whose public half is `plugins.updater.pubkey` in `tauri.conf.json`. The private half and its password are the repository secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. **Do not lose or replace that key**: installed apps refuse updates signed with another one, and their users would have to install by hand.
 
-`release_desktop.yml` builds with `tauri.release.conf.json`, which turns signing on, so a local build needs no key. Before publishing, `scripts/release-files.mjs` checks that every file is there and that every signature fits the public key, and writes `latest.json` for a stable release.
+`release_desktop.yml` builds with `tauri.release.conf.json`, which turns signing on, so a local build needs no key. Before publishing, `scripts/release-files.mjs` checks that every file is there and that every signature fits the public key, and writes `latest.json` for a stable release. A run for a stable release stops if it was not started on the tag of that version, or if the release is already published.
 
 ## Architecture
 

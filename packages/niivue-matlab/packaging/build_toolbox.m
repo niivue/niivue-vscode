@@ -31,6 +31,7 @@ function out = build_toolbox(outFile)
     cleanup = onCleanup(@() rmdir(toolboxDir, 's'));
     copyfile(fullfile(pkgRoot, 'matlab', '+niivue'), fullfile(toolboxDir, '+niivue'));
     copyfile(fullfile(pkgRoot, 'matlab', 'examples'), fullfile(toolboxDir, 'examples'));
+    copyfile(fullfile(pkgRoot, 'LICENSE'), toolboxDir);
     mkdir(fullfile(toolboxDir, 'dist'));
     copyfile(bundle, fullfile(toolboxDir, 'dist', 'index.html'));
 
@@ -38,7 +39,8 @@ function out = build_toolbox(outFile)
     % .prj to keep in sync with the folder layout. Needs R2023a+.
     opts = matlab.addons.toolbox.ToolboxOptions(toolboxDir, 'niivue-matlab-0001');
     opts.ToolboxName = "NiiVue for MATLAB";
-    opts.ToolboxVersion = readVersion(pkgRoot);
+    pkg = jsondecode(fileread(fullfile(pkgRoot, 'package.json')));
+    opts.ToolboxVersion = pkg.version;
     opts.Description = "GPU-accelerated viewer for NIfTI, DICOM, meshes and tractography.";
     opts.Summary = "Interactive 3-D medical image viewer inside a MATLAB figure.";
     opts.AuthorName = "NiiVue contributors";
@@ -50,20 +52,5 @@ function out = build_toolbox(outFile)
 
     if nargout > 0
         out = outFile;
-    end
-end
-
-function v = readVersion(pkgRoot)
-    v = "0.1.0";
-    p = fullfile(pkgRoot, 'package.json');
-    if isfile(p)
-        try
-            j = jsondecode(fileread(p));
-            if isfield(j, 'version')
-                v = string(j.version);
-            end
-        catch
-            % keep the default
-        end
     end
 end

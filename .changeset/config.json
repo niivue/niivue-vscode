@@ -7,7 +7,6 @@
   "access": "public",
   "baseBranch": "main",
   "updateInternalDependencies": "patch",
-  "ignore": ["@niivue/matlab"],
   "privatePackages": {
     "version": true,
     "tag": true
