@@ -138,6 +138,12 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
           // Also comes when the tab moved to another window, which starts the viewer anew.
           await NiiVueEditorProvider.maskCopies?.viewerGone(panel)
           return
+        case 'maskCopyPending':
+          NiiVueEditorProvider.maskCopies?.copyPending(panel, e.body)
+          return
+        case 'maskCopyDone':
+          NiiVueEditorProvider.maskCopies?.copyDone(panel, e.body)
+          return
         case 'unsavedMasks':
           await NiiVueEditorProvider.maskCopies?.keep(panel, sourceUri, e.body)
           return

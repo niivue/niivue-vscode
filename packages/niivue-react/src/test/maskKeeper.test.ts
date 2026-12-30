@@ -19,9 +19,11 @@ const viewer = (voxels: number[]) =>
       },
     ],
   }) as unknown as ExtendedNiivue
+const masksSent = () =>
+  postMessage.mock.calls.flatMap(([message]) => (message.type === 'unsavedMasks' ? [message] : []))
 const sent = async (count: number) => {
-  await vi.waitFor(() => expect(postMessage).toHaveBeenCalledTimes(count), 3000)
-  return postMessage.mock.lastCall![0]
+  await vi.waitFor(() => expect(masksSent()).toHaveLength(count), 3000)
+  return masksSent().pop()!
 }
 const pause = () => new Promise((resolve) => setTimeout(resolve, 700))
 
@@ -47,12 +49,12 @@ it('hands over the mask once after quick strokes, and none once it is saved', as
       ],
     },
   })
-  const file = gunzipSync(Buffer.from(postMessage.mock.lastCall![0].body.masks[0].data, 'base64'))
+  const file = gunzipSync(Buffer.from(masksSent().pop()!.body.masks[0].data, 'base64'))
   // In the order of the image, which runs the other way than the drawing.
   expect([file.length, ...file.subarray(352)]).toEqual([355, 1, 2, 0])
   keeper.check(nv)
   await pause()
-  expect(postMessage).toHaveBeenCalledTimes(1)
+  expect(masksSent()).toHaveLength(1)
   maskChecksums(nv).forEach((sum) => saved.add(sum))
   keeper.check(nv)
   expect((await sent(2)).body).toEqual({ scene: 0, image: 'T1w.nii.gz', masks: [] })
@@ -61,7 +63,7 @@ it('hands over the mask once after quick strokes, and none once it is saved', as
 it('hands over nothing for an empty mask', async () => {
   createMaskKeeper(() => false).check(viewer([0, 0, 0]))
   await pause()
-  expect(postMessage).not.toHaveBeenCalled()
+  expect(masksSent()).toEqual([])
 })
 
 it('keeps the scenes apart', async () => {
@@ -69,5 +71,19 @@ it('keeps the scenes apart', async () => {
   keeper.check(viewer([1]))
   keeper.check(viewer([1]))
   await sent(2)
-  expect(postMessage.mock.calls.map(([{ body }]) => body.scene)).toEqual([0, 1])
+  expect(masksSent().map(({ body }) => body.scene)).toEqual([0, 1])
+})
+
+it('tells the host at once that its copy is old, until it is not', async () => {
+  const keeper = createMaskKeeper(() => false)
+  const nv = viewer([1])
+  const types = () => postMessage.mock.calls.map(([{ type }]) => type)
+  keeper.check(nv)
+  keeper.check(nv)
+  expect(types()).toEqual(['maskCopyPending'])
+  await pause()
+  expect(types()).toEqual(['maskCopyPending', 'unsavedMasks', 'maskCopyDone'])
+  keeper.check(nv)
+  await pause()
+  expect(types().slice(3)).toEqual(['maskCopyPending', 'maskCopyDone'])
 })

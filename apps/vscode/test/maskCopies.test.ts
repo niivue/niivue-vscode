@@ -156,6 +156,22 @@ describe('unsaved masks when a viewer closes', () => {
     expect(copies()).toEqual([])
   })
 
+  it('are asked for with a note when the last changes had not come', async () => {
+    const copiesOfWindow = newWindow()
+    const viewer = panel()
+    copiesOfWindow.copyPending(viewer, scene())
+    await copiesOfWindow.keep(viewer, source, scene())
+    copiesOfWindow.copyDone(viewer, scene())
+    copiesOfWindow.copyPending(viewer, scene())
+    copiesOfWindow.copyPending(viewer, { scene: 1, image: 'FLAIR.nii' })
+    copiesOfWindow.viewerGone(viewer)
+    await settle()
+    expect(asked()).toEqual([
+      'The viewer closed before the last changes to the mask of FLAIR.nii were kept.',
+      'The mask of T1w.nii.gz is not saved. The last changes may be missing.',
+    ])
+  })
+
   it('stay after a dismissed question and are asked for at the next start', async () => {
     const first = newWindow()
     const viewer = panel()
@@ -166,7 +182,7 @@ describe('unsaved masks when a viewer closes', () => {
     expect(copies()).toHaveLength(1)
     expect(asked()).toEqual([])
     vi.clearAllTimers()
-    await newWindow().start()
+    newWindow().start()
     await vi.advanceTimersByTimeAsync(20_000)
     expect(asked()).toHaveLength(1)
   })
@@ -177,7 +193,7 @@ describe('unsaved masks when a window closes', () => {
     const first = newWindow()
     await first.keep(panel(), source, scene())
     vi.clearAllTimers()
-    await newWindow().start()
+    newWindow().start()
     await vi.advanceTimersByTimeAsync(20_000)
     expect(asked()).toEqual(['The mask of T1w.nii.gz is not saved.'])
     await answer('Save')
@@ -187,17 +203,29 @@ describe('unsaved masks when a window closes', () => {
 
   it('are left alone while another window has them open', async () => {
     await newWindow().keep(panel(), source, scene())
-    await newWindow().start()
+    newWindow().start()
     await vi.advanceTimersByTimeAsync(600_000)
     expect(asked()).toEqual([])
     expect(copies()).toHaveLength(1)
+  })
+
+  it('are left alone after the computer slept', async () => {
+    await newWindow().keep(panel(), source, scene())
+    const beats = vi.spyOn(workspace.fs, 'writeFile')
+    beats.mockImplementation(async () => {}) // late ones of the first window
+    newWindow().start()
+    await settle()
+    vi.setSystemTime(Date.now() + 3_600_000)
+    await vi.advanceTimersByTimeAsync(9_000)
+    expect(asked()).toEqual([])
   })
 
   it('are asked for by one window only', async () => {
     const first = newWindow()
     await first.keep(panel(), source, scene())
     vi.clearAllTimers()
-    await Promise.all([newWindow().start(), newWindow().start()])
+    newWindow().start()
+    newWindow().start()
     await vi.advanceTimersByTimeAsync(600_000)
     expect(asked()).toHaveLength(1)
   })

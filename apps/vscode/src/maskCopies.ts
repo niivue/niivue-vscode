@@ -16,22 +16,25 @@ interface MaskCopy {
 
 const HAS_COPIES = 'niivue.hasMaskCopies'
 const SIGN_OF_LIFE = 'alive'
-const SIGN_OF_LIFE_MS = 4_000
-const LOST_AFTER_MS = 12_000
+const SIGN_OF_LIFE_MS = 3_000
+/** A sign that stays the same for this long is of a window that is gone. */
+const WATCH_MS = 8_000
 
 /**
  * Copies of the masks that are drawn but not saved, as VS Code cannot keep a
  * viewer open: once the viewer is gone, the user is asked for them.
  *
  * Each window has a folder in the storage of the extension, with a file for each
- * scene and a sign of life. Other windows leave the folder alone while the sign
- * is fresh. Without one, the first window that takes a file asks for it.
+ * scene and a sign of life that keeps changing. Other windows leave the folder
+ * alone while it does. After that, the first window that takes a file asks for it.
  */
 export class MaskCopies {
   private readonly root: vscode.Uri
   private readonly folder: vscode.Uri
   /** The files of the scenes that are open, by their viewer. */
   private readonly open = new Map<vscode.WebviewPanel, Map<number, vscode.Uri>>()
+  /** The images whose last edits are not in the copy yet, by viewer and scene. */
+  private readonly pending = new Map<vscode.WebviewPanel, Map<number, string>>()
   private count = 0
   private queue: Promise<unknown> = Promise.resolve()
   private heartbeat?: ReturnType<typeof setInterval>
@@ -80,14 +83,35 @@ export class MaskCopies {
     })
   }
 
+  /** The mask is being edited, so its copy lacks something until `copyDone`. */
+  copyPending(panel: vscode.WebviewPanel, { scene, image }: { scene: number; image: string }) {
+    const scenes = this.pending.get(panel) ?? new Map<number, string>()
+    this.pending.set(panel, scenes.set(scene, image))
+  }
+
+  copyDone(panel: vscode.WebviewPanel, { scene }: { scene: number }) {
+    this.pending.get(panel)?.delete(scene)
+  }
+
   /** Ask for what the viewer has not saved, after it closed or started anew. */
   async viewerGone(panel: vscode.WebviewPanel): Promise<void> {
+    const pending = this.pending.get(panel) ?? new Map<number, string>()
+    this.pending.delete(panel)
     const files = await this.inTurn(async () => {
-      const files = [...(this.open.get(panel)?.values() ?? [])]
+      const files = this.open.get(panel) ?? new Map<number, vscode.Uri>()
       this.open.delete(panel)
       return files
     })
-    await Promise.all(files.map((file) => this.ask(file)))
+    for (const [scene, image] of pending) {
+      if (!files.has(scene)) {
+        vscode.window.showWarningMessage(
+          NiiVueEditorProvider.plainText(
+            `The viewer closed before the last changes to the mask of ${image} were kept.`,
+          ),
+        )
+      }
+    }
+    await Promise.all([...files].map(([scene, file]) => this.ask(file, pending.has(scene))))
   }
 
   private inTurn<T>(action: () => Promise<T>): Promise<T> {
@@ -97,7 +121,7 @@ export class MaskCopies {
   }
 
   /** Dismissed, the copy stays for the next start. */
-  private async ask(file: vscode.Uri): Promise<void> {
+  private async ask(file: vscode.Uri, isOld = false): Promise<void> {
     const copy = await this.read(file)
     if (!copy) {
       return
@@ -106,7 +130,9 @@ export class MaskCopies {
     const image = copy.image || source.path.split('/').pop()
     while (copy.masks.length > 0) {
       const answer = await vscode.window.showWarningMessage(
-        NiiVueEditorProvider.plainText(`The mask of ${image} is not saved.`),
+        NiiVueEditorProvider.plainText(
+          `The mask of ${image} is not saved.${isOld ? ' The last changes may be missing.' : ''}`,
+        ),
         'Save',
         'Discard',
       )
@@ -132,32 +158,39 @@ export class MaskCopies {
     await this.remove(file)
   }
 
+  /** Goes on while other windows have masks, as those may be gone the next time. */
   private async search(): Promise<void> {
-    let isAnyAlive = false
-    for (const name of await this.list(this.root)) {
-      const folder = vscode.Uri.joinPath(this.root, name)
-      if (folder.path === this.folder.path) {
-        continue
+    let before = await this.signsOfOthers()
+    while (before.size > 0) {
+      const start = Date.now()
+      await new Promise((resolve) => setTimeout(resolve, WATCH_MS))
+      // Much longer when the computer slept, and the others with it.
+      if (Date.now() - start < 2 * WATCH_MS) {
+        for (const [name, sign] of await this.signsOfOthers()) {
+          if (before.get(name) === sign) {
+            await this.takeOver(vscode.Uri.joinPath(this.root, name))
+          }
+        }
       }
-      if (await this.isAlive(folder)) {
-        isAnyAlive = true
-      } else {
-        await this.takeOver(folder)
-      }
-    }
-    // The sign of a window that just closed is still fresh.
-    if (isAnyAlive) {
-      setTimeout(() => this.search().catch(console.error), LOST_AFTER_MS)
+      before = await this.signsOfOthers()
     }
   }
 
-  private async isAlive(folder: vscode.Uri): Promise<boolean> {
-    try {
-      const sign = await vscode.workspace.fs.stat(vscode.Uri.joinPath(folder, SIGN_OF_LIFE))
-      return Date.now() - sign.mtime < LOST_AFTER_MS
-    } catch {
-      return false
+  /** By the name of the folder; empty for one without a sign. */
+  private async signsOfOthers(): Promise<Map<string, string>> {
+    const signs = new Map<string, string>()
+    for (const name of await this.list(this.root)) {
+      const folder = vscode.Uri.joinPath(this.root, name)
+      if (folder.path !== this.folder.path) {
+        const file = vscode.Uri.joinPath(folder, SIGN_OF_LIFE)
+        const sign = await vscode.workspace.fs.readFile(file).then(
+          (bytes) => new TextDecoder().decode(bytes),
+          () => '',
+        )
+        signs.set(name, sign)
+      }
     }
+    return signs
   }
 
   private async takeOver(folder: vscode.Uri): Promise<void> {
@@ -200,7 +233,8 @@ export class MaskCopies {
       return
     }
     const sign = vscode.Uri.joinPath(this.folder, SIGN_OF_LIFE)
-    const show = () => vscode.workspace.fs.writeFile(sign, new Uint8Array())
+    const show = () =>
+      vscode.workspace.fs.writeFile(sign, new TextEncoder().encode(String(Date.now())))
     await show()
     this.heartbeat = setInterval(() => show().then(undefined, console.error), SIGN_OF_LIFE_MS)
     await this.context.globalState.update(HAS_COPIES, true)
