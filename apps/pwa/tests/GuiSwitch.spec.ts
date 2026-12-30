@@ -59,6 +59,25 @@ test('says so when FreeBrowse cannot be loaded, and keeps the image', async ({ p
   await expect(page.getByTestId('image-drop').locator('canvas')).toHaveCount(1)
 })
 
+test('returns to NiiVue with the image when FreeBrowse gets no WebGL2', async ({ page }) => {
+  await page.goto(`${BASE_URL}?images=${BASE_URL}lesion.nii.gz`)
+  await waitForImageLoad(page)
+  await page.evaluate(() => {
+    const { getContext } = HTMLCanvasElement.prototype
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args: any[]) {
+      const isRefused = args[0] === 'webgl2' && !!this.closest('[data-testid="gui-freebrowse"]')
+      return isRefused ? null : (getContext as any).apply(this, args)
+    } as typeof getContext
+  })
+  await openMenu(page)
+  await page.getByRole('button', { name: 'FreeBrowse' }).click()
+  await expect(page.getByTestId('gui-host-status')).toContainText('could not be opened')
+  await isIdle(page)
+  await expect(page.getByTestId('image-drop').locator('canvas')).toHaveCount(1)
+  expect(await scene(page)).toMatchObject([{ isOnPage: true }])
+  await expect(page.getByTestId('gui-host-status')).toHaveCount(0, { timeout: 12_000 })
+})
+
 function scene(page: Page) {
   return page.evaluate(() =>
     ((window as any).scenes ?? (window as any).appProps.nvArray.value).map((nv: any) => ({

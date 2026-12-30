@@ -4,12 +4,11 @@ import type { ComponentType } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import type { AppProps } from '../components/AppProps'
 import type { ExtendedNiivue } from '../events'
+import { showBriefly } from './briefly'
 import './GuiHost.css'
-import { takeScenes } from './handover'
+import { releaseCanvas, takeScenes } from './handover'
 import { OtherGuis } from './OtherGuis'
 import { otherGuis } from './registry'
-
-const MESSAGE_MS = 8_000
 
 type Host = typeof import('./GuiHost').GuiHost
 
@@ -43,7 +42,13 @@ export function GuiSwitch({
 
   useEffect(() => {
     if (parameter !== null) {
-      import('./GuiHost').then(({ GuiHost }) => setHost({ Host: GuiHost }), console.error)
+      import('./GuiHost').then(
+        ({ GuiHost }) => setHost({ Host: GuiHost }),
+        (error) => {
+          console.error(error)
+          setIsPageShown(true)
+        },
+      )
     }
   }, [])
 
@@ -54,26 +59,34 @@ export function GuiSwitch({
     }
     isOpening.current = true
     message.value = `Opening ${entry.label}...`
-    try {
-      // Loaded first, so that a failure leaves the app as it is.
-      const [{ GuiHost }] = await Promise.all([import('./GuiHost'), entry.load()])
-      const removePage = () =>
-        new Promise<void>((resolve) => {
+    let isLoaded = false
+    let isPageRemoved = false
+    const removePage = async () => {
+      if (!isPageRemoved) {
+        isPageRemoved = true
+        await new Promise<void>((resolve) => {
           pageRemoved.current = resolve
           setIsPageShown(false)
         })
+      }
+    }
+    try {
+      // Loaded first, so that a failure leaves the app as it is.
+      const [{ GuiHost }] = await Promise.all([import('./GuiHost'), entry.load()])
+      isLoaded = true
       const scenes = await takeScenes(appProps, removePage)
       setHost({ Host: GuiHost, start: { id, scenes } })
     } catch (error) {
       console.error(error)
+      if (isLoaded) {
+        // Some images may be off their canvas already: a new page gives each a new one.
+        await removePage()
+        await Promise.allSettled(appProps.nvArray.value.map(releaseCanvas))
+        setIsPageShown(true)
+      }
       isOpening.current = false
-      const text = `${entry.label} could not be opened: ${error instanceof Error ? error.message : error}`
-      message.value = text
-      setTimeout(() => {
-        if (message.value === text) {
-          message.value = ''
-        }
-      }, MESSAGE_MS)
+      const reason = error instanceof Error ? error.message : error
+      showBriefly(message, `${entry.label} could not be opened: ${reason}`)
     }
   }
 

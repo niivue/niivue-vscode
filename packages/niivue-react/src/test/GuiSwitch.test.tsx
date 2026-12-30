@@ -15,7 +15,7 @@ vi.mock('@niivue/niivue', () => ({
     volumes = []
     meshes = []
     signals = []
-    model = { clearAllGPUResources: vi.fn() }
+    model = { clearAllGPUResources: vi.fn(), scene: {} }
     _eventListeners = {}
     canvas: HTMLCanvasElement | null = null
     async attachToCanvas(canvas: HTMLCanvasElement) {
@@ -61,6 +61,15 @@ const openFromMenu = async (label: string) => {
   })
 }
 
+const showImage = async () => {
+  const nv = new ExtendedNiivue({})
+  Object.assign(nv, { key: 1, isNew: false, isLoaded: true, signals: [{}] })
+  await act(async () => {
+    appProps.nvArray.value = [nv]
+  })
+  return nv
+}
+
 beforeEach(() => {
   otherGuis.push(second)
   vi.mocked(second.load).mockClear()
@@ -101,11 +110,7 @@ it('offers a GUI of the registry in the menu of an app that does not know it', a
 
 it('hands over the scenes of the app, which its page does not destroy', async () => {
   render(<AnApp />)
-  const nv = new ExtendedNiivue({})
-  Object.assign(nv, { key: 1, isNew: false, isLoaded: true })
-  await act(async () => {
-    appProps.nvArray.value = [nv]
-  })
+  const nv = await showImage()
   await openFromMenu('Second')
   await screen.findByText('the second GUI')
   expect(context!.scenes.viewers).toHaveLength(1)
@@ -139,6 +144,44 @@ it('keeps the app when a GUI cannot be loaded, and says so', async () => {
   await openFromMenu('Second')
   await screen.findByText('Second could not be opened: offline')
   expect(screen.getByTestId('menu-overflow')).toBeTruthy()
+})
+
+it('returns to the app with its images when a GUI fails to start', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const canvas = document.createElement('canvas')
+  const mount = vi.spyOn(secondGui, 'mount').mockImplementationOnce(async (_container, given) => {
+    await given.scenes.viewers[0]!.attachToCanvas(canvas)
+    throw new Error('no WebGL2')
+  })
+  render(<AnApp />)
+  const nv = await showImage()
+  await openFromMenu('Second')
+  await screen.findByText('Second could not be opened: no WebGL2')
+  await screen.findByTestId('menu-overflow')
+  expect(appProps.nvArray.value).toEqual([nv])
+  await vi.waitFor(() => expect(nv.canvas?.isConnected).toBe(true))
+  expect(nv.canvas).not.toBe(canvas)
+  expect(nv.destroy).not.toHaveBeenCalled()
+
+  await openFromMenu('Second')
+  await screen.findByText('the second GUI')
+  expect(mount).toHaveBeenCalledTimes(2)
+})
+
+it('gives each image a canvas again when the app cannot hand them over', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  render(<AnApp />)
+  const nv = await showImage()
+  await vi.waitFor(() => expect(nv.canvas).not.toBeNull())
+  const canvas = nv.canvas
+  nv.loaded = Promise.reject(new Error('broken'))
+  await openFromMenu('Second')
+  await screen.findByText('Second could not be opened: broken')
+  await screen.findByTestId('menu-overflow')
+  expect(appProps.nvArray.value).toEqual([nv])
+  await vi.waitFor(() => expect(nv.canvas?.isConnected).toBe(true))
+  expect(nv.canvas).not.toBe(canvas)
+  expect(nv.destroy).not.toHaveBeenCalled()
 })
 
 it('has no entry in an app that does not use the switch', () => {

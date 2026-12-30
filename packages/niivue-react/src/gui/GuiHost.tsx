@@ -9,7 +9,9 @@ import { currentFileSaver, pageFileSaver, saveInHost } from '../document'
 import { ExtendedNiivue } from '../events'
 import { createViewerCommands } from '../viewerCommands'
 import { createActiveSceneCommands, shownElsewhere } from './activeSceneCommands'
+import { showBriefly } from './briefly'
 import './GuiHost.css'
+import { releaseCanvas } from './handover'
 import { hasMask, maskChecksums, maskFiles, sourceOf } from './mask'
 import { createMaskKeeper } from './maskKeeper'
 import { OtherGuis } from './OtherGuis'
@@ -116,12 +118,18 @@ export function GuiHost({
       await action()
     } catch (error) {
       console.error(error)
-      message.value = error instanceof Error ? error.message : String(error)
+      const text = error instanceof Error ? error.message : String(error)
+      if (shown.value === 0) {
+        showBriefly(message, text)
+      } else {
+        message.value = text
+      }
     } finally {
       isBusy.value = false
     }
   }
 
+  /** Shows the app again with the same images if another GUI fails to start. */
   const mount = async (
     gui: ViewerGui<ExtendedNiivue>,
     { viewers, active }: Scenes<ExtendedNiivue>,
@@ -140,7 +148,21 @@ export function GuiHost({
         savedMasks.set(nv, new Set(maskChecksums(nv)))
       }
     }
-    const handle = await gui.mount(container, { scenes, saveFile: appSaver })
+    let handle: GuiHandle<ExtendedNiivue>
+    try {
+      handle = await gui.mount(container, { scenes, saveFile: appSaver })
+    } catch (error) {
+      if (gui === ownGui) {
+        throw error
+      }
+      console.error(error)
+      const { label } = guis[shown.value]!
+      await Promise.allSettled(scenes.viewers.map(releaseCanvas))
+      shown.value = 0
+      await mount(ownGui, scenes)
+      const reason = error instanceof Error ? error.message : error
+      throw new Error(`${label} could not be opened: ${reason}`)
+    }
     // They act on the scenes, not on the GUI. Another GUI shows the active one only.
     shownElsewhere.nv = gui === ownGui ? null : scenes.viewers[scenes.active]!
     const commands =

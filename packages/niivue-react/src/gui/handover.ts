@@ -16,9 +16,15 @@ export async function releaseCanvas(nv: ExtendedNiivue): Promise<void> {
     return
   }
   nv.cancelPendingFrame()
-  nv.view?.destroy()
+  // What cannot be freed, as after a lost context, must not hold the image back.
+  for (const free of [() => nv.view?.destroy(), () => nv.model.clearAllGPUResources()]) {
+    try {
+      free()
+    } catch (error) {
+      console.error('Freeing GPU resources failed:', error)
+    }
+  }
   nv.view = null
-  nv.model.clearAllGPUResources()
   nv.resizeObserver?.disconnect()
   nv._dprMediaQuery?.mql.removeEventListener('change', nv._dprMediaQuery.handler)
   nv._dprMediaQuery = null
