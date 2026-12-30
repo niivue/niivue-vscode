@@ -10,6 +10,7 @@ import { ExtendedNiivue } from '../events'
 import { createViewerCommands } from '../viewerCommands'
 import { createActiveSceneCommands } from './activeSceneCommands'
 import { hasMask, maskChecksums, maskFiles } from './mask'
+import { createMaskKeeper } from './maskKeeper'
 import { createOwnGui } from './ownGui'
 
 interface GuiEntry {
@@ -65,9 +66,19 @@ export function GuiHost({
   /** The checksums of the masks that are in a file. */
   const savedMasks = useMemo(() => new WeakMap<ExtendedNiivue, Set<number>>(), [])
   // The app's GUI has no drawing tools, so a mask only it has shown counts as saved.
-  const hasUnsavedMask = (nv: ExtendedNiivue) => {
-    const saved = savedMasks.get(nv)
-    return saved !== undefined && maskChecksums(nv).some((checksum) => !saved.has(checksum))
+  const isSavedMask = (nv: ExtendedNiivue, checksum: number) =>
+    savedMasks.get(nv)?.has(checksum) ?? true
+  const hasUnsavedMask = (nv: ExtendedNiivue) =>
+    savedMasks.has(nv) && maskChecksums(nv).some((checksum) => !isSavedMask(nv, checksum))
+  const maskKeeper = useMemo(
+    () => (appProps.settings.value.keepsUnsavedMasks ? createMaskKeeper(isSavedMask) : null),
+    [],
+  )
+  const keepMasks = () => {
+    const nv = viewersRef.current.active()
+    if (nv) {
+      maskKeeper?.check(nv)
+    }
   }
   const subscriptionsRef = useRef<Disposable[]>([])
   const ownGui = useMemo(() => createOwnGui(appProps, Page), [])
@@ -144,6 +155,7 @@ export function GuiHost({
       guiRef.current.on('documentChanged', () => {
         isModified.value = true
         canSaveMask.value = hasMask(viewersRef.current.active())
+        keepMasks()
       }),
     ]
   }
@@ -181,6 +193,7 @@ export function GuiHost({
     if ((await saveInHost(bytes, 'scene.nvd', 'application/octet-stream')) !== null) {
       isModified.value = false
       checksums.forEach((checksum) => savedMasks.get(nv!)?.add(checksum))
+      keepMasks()
     }
   }
 
@@ -189,6 +202,7 @@ export function GuiHost({
     for (const { name, bytes, checksum } of await maskFiles(nv)) {
       if ((await saveInHost(bytes, name, 'application/gzip')) !== null) {
         savedMasks.get(nv)?.add(checksum)
+        keepMasks()
       }
     }
   }
@@ -208,6 +222,7 @@ export function GuiHost({
     )
     if (replaced) {
       savedMasks.set(replaced, new Set(maskChecksums(replaced)))
+      keepMasks()
     }
     // A scene brings its own settings.
     await readRadiological()

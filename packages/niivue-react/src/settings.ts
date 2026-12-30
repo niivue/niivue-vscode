@@ -33,6 +33,8 @@ export interface NiiVueSettings {
   menuItems?: MenuItems
   /** Experimental: a button that shows the images in FreeBrowse. Read once, at the start. */
   freeBrowse?: boolean
+  /** Set by a host that keeps the `unsavedMasks` it is sent. */
+  keepsUnsavedMasks?: boolean
 }
 
 /** Default gap (px) between canvas tiles; also the value used when a host

@@ -15,27 +15,43 @@ export function hasMask(nv: ExtendedNiivue | undefined): boolean {
   return !!nv && (!!nv.drawingVolume || drawnOverlays(nv).length > 0)
 }
 
-/** Tells masks apart by their voxels; 0 for an empty one. */
-function checksum(voxels: ArrayLike<number | bigint> | null | undefined): number {
-  let sum = 0
-  for (let i = 0; i < (voxels?.length ?? 0); i++) {
-    if (voxels![i]) {
-      sum = (Math.imul(sum, 31) + Math.imul(i + 1, Number(voxels![i]))) | 0
+type Voxels = NonNullable<ExtendedNiivue['volumes'][number]['img']>
+
+/** Tells masks apart by their voxels; 0 for an empty one. A part goes on from the `sum` before. */
+export function checksum(voxels: Voxels, start = 0, end = voxels.length, sum = 0): number {
+  // Most of a mask is empty, so its bytes are skipped four at a time.
+  const words =
+    voxels instanceof Uint8Array && voxels.byteOffset % 4 === 0
+      ? new Uint32Array(voxels.buffer, voxels.byteOffset, voxels.length >> 2)
+      : null
+  for (let i = start; i < end; i++) {
+    if (words && i % 4 === 0) {
+      while (words[i >> 2] === 0 && i + 4 < end) {
+        i += 4
+      }
+    }
+    if (voxels[i]) {
+      sum = (Math.imul(sum, 31) + Math.imul(i + 1, Number(voxels[i]))) | 0
     }
   }
   return sum
 }
 
+/** The open drawing and those that became overlays, empty ones too. */
+export function maskSources(nv: ExtendedNiivue) {
+  return [
+    ...(nv.drawingVolume ? [{ volume: nv.drawingVolume, isDrawing: true, index: 0 }] : []),
+    ...drawnOverlays(nv).map((index) => ({ volume: nv.volumes[index]!, isDrawing: false, index })),
+  ].filter(({ volume }) => volume.img)
+}
+export type MaskSource = ReturnType<typeof maskSources>[number]
+
 function masksOf(nv: ExtendedNiivue) {
-  const options = [
-    ...(nv.drawingVolume ? [{ filename: '', isSaveDrawing: true, volumeByIndex: 0 }] : []),
-    ...drawnOverlays(nv).map((volumeByIndex) => ({ filename: '', volumeByIndex })),
-  ]
-  return options
-    .map((option) => {
-      const volume = 'isSaveDrawing' in option ? nv.drawingVolume : nv.volumes[option.volumeByIndex]
-      return { option, checksum: checksum(volume?.img) }
-    })
+  return maskSources(nv)
+    .map(({ volume, isDrawing, index }) => ({
+      option: { filename: '', isSaveDrawing: isDrawing, volumeByIndex: index },
+      checksum: checksum(volume.img!),
+    }))
     .filter(({ checksum }) => checksum !== 0)
 }
 
@@ -51,10 +67,19 @@ export interface MaskFile {
   checksum: number
 }
 
+export function imageName(nv: ExtendedNiivue): string {
+  return (nv.volumes[0]?.name ?? '').split(/[/\\]/).pop() ?? ''
+}
+
+/** The file name of a mask by its place among those of the image. */
+export function maskName(image: string, place: number): string {
+  const base = image.replace(/(\.nii)?\.gz$|\.[^.]+$/i, '') || 'image'
+  return `${base}_mask${place > 0 ? place + 1 : ''}.nii.gz`
+}
+
 /** The masks as NIfTI files on the voxel grid of the image, named after it. */
 export async function maskFiles(nv: ExtendedNiivue): Promise<MaskFile[]> {
-  const image = (nv.volumes[0]?.name ?? '').split(/[/\\]/).pop()
-  const base = image?.replace(/(\.nii)?\.gz$|\.[^.]+$/i, '') || 'image'
+  const image = imageName(nv)
   // All start before the first is awaited, so they hold the voxels of this moment.
   const files = await Promise.all(
     masksOf(nv).map(async ({ option, checksum }, i) => {
@@ -66,7 +91,7 @@ export async function maskFiles(nv: ExtendedNiivue): Promise<MaskFile[]> {
         new CompressionStream('gzip'),
       )
       return {
-        name: `${base}_mask${i > 0 ? i + 1 : ''}.nii.gz`,
+        name: maskName(image, i),
         bytes: new Uint8Array(await new Response(gzip).arrayBuffer()),
         checksum,
       }

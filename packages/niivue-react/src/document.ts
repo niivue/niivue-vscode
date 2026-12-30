@@ -167,7 +167,7 @@ export async function saveInHost(
   return answer
 }
 
-function toBase64(bytes: Uint8Array): string {
+export function toBase64(bytes: Uint8Array): string {
   let binary = ''
   // Chunked: spreading a large array into fromCharCode overflows the stack.
   for (let i = 0; i < bytes.length; i += 0x8000) {

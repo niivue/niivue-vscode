@@ -2,6 +2,7 @@ import * as vscode from 'vscode'
 import { CITATION_DOI_URL, CITATION_SHORT } from './citation'
 import { NiiVueDocument } from './document'
 import { getHtmlForWebview } from './html'
+import type { MaskCopies } from './maskCopies'
 
 export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider<NiiVueDocument> {
   public static register(context: vscode.ExtensionContext): vscode.Disposable {
@@ -18,6 +19,7 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
   }
 
   private static readonly viewType = 'niiVue.default'
+  static maskCopies?: MaskCopies
   private readonly webviews = new WebviewCollection()
 
   constructor(private readonly _context: vscode.ExtensionContext) {}
@@ -71,6 +73,7 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
         defaultOverlayOpacity,
         defaultMeshOverlayColormap,
         freeBrowse,
+        keepsUnsavedMasks: freeBrowse && !!NiiVueEditorProvider.maskCopies,
       },
     })
   }
@@ -128,8 +131,16 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
 
   /** `sourceUri` is what the panel opened; saved files default to its folder. */
   private static addCommonListeners(panel: vscode.WebviewPanel, sourceUri: vscode.Uri) {
+    panel.onDidDispose(() => NiiVueEditorProvider.maskCopies?.viewerGone(panel))
     panel.webview.onDidReceiveMessage(async (e) => {
       switch (e.type) {
+        case 'ready':
+          // Also comes when the tab moved to another window, which starts the viewer anew.
+          await NiiVueEditorProvider.maskCopies?.viewerGone(panel)
+          return
+        case 'unsavedMasks':
+          await NiiVueEditorProvider.maskCopies?.keep(panel, sourceUri, e.body)
+          return
         case 'addOverlay':
           vscode.window
             .showOpenDialog({
