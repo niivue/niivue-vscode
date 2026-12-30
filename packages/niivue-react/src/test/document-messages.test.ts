@@ -128,6 +128,34 @@ describe('addImageFromURLParams', () => {
     expect(fetch).not.toHaveBeenCalled()
     vi.unstubAllGlobals()
   })
+
+  it.each([
+    ['scan.raw', 'scan.raw'],
+    ['scan#1.raw', 'scan%231.raw'],
+    ['scan?.raw', 'scan%3F.raw'],
+    ['a%20b.raw', 'a%2520b.raw'],
+    ['$&.raw', '%24%26.raw'],
+  ])('fetches the data file %s next to its header', async (name, encoded) => {
+    const posted: any[] = []
+    vi.spyOn(window, 'postMessage').mockImplementation((message: unknown) => {
+      posted.push(message)
+    })
+    const data = new ArrayBuffer(4)
+    const fetch = vi.fn(async (url: string) =>
+      url.endsWith('.mhd')
+        ? new Response(`ElementDataFile = ${name}\n`)
+        : { ok: true, arrayBuffer: async () => data },
+    )
+    vi.stubGlobal('fetch', fetch)
+    window.history.replaceState({}, '', '/?images=/study/scan.mhd')
+
+    addImageFromURLParams()
+    await vi.waitFor(() => expect(posted).toHaveLength(2))
+
+    expect(fetch).toHaveBeenLastCalledWith(`/study/${encoded}`)
+    expect(posted[1].body.pairedData).toBe(data)
+    vi.unstubAllGlobals()
+  })
 })
 
 describe('loadDocumentEvent', () => {
