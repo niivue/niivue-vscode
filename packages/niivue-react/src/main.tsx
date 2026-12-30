@@ -1,4 +1,5 @@
 import { render } from 'preact'
+import { handleAgentRequest } from './agent'
 import { App } from './components/App'
 import { useAppState } from './components/AppProps'
 import { addImageFromURLParams, handleMessage } from './events'
@@ -50,6 +51,15 @@ function processQueuedMessages() {
 
 // Handle app-specific messages (imported from events.ts logic)
 function handleAppMessage(message: any, appProps: any) {
+  if (message.type === 'agent') {
+    const { vscode } = window
+    if (vscode) {
+      handleAgentRequest(message.body, appProps, (body) =>
+        vscode.postMessage({ type: 'agent', body }),
+      ).catch((error) => console.error('Agent request failed:', error))
+    }
+    return
+  }
   handleMessage(message, appProps).catch((error) => console.error('Message failed:', error))
 }
 

@@ -53,24 +53,29 @@
     "compile": "pnpm run esbuild-base --minify",
     "build:css": "tailwindcss -i ./src/styles.css -o ./vscode-styles.css --minify",
     "build:webview": "node build-webview.mjs",
-    "esbuild-base": "esbuild ./src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node",
+    "esbuild-base": "esbuild ./src/extension.ts ./src/mcpServer.ts --bundle --outdir=dist --external:vscode --external:*/mcpServer --supported:dynamic-import=false --format=cjs --platform=node",
     "esbuild-watch": "pnpm run esbuild-base --sourcemap --watch",
     "clean": "rimraf dist niivue",
     "lint": "eslint src --ext .ts,.tsx --report-unused-disable-directives --max-warnings 0",
     "type-check": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:e2e": "node test/e2e/run.mjs",
     "package": "pnpm run build && vsce package --no-dependencies",
     "publish": "pnpm run build && vsce publish --no-dependencies",
     "test:coverage": "vitest run --coverage",
     "coverage": "pnpm run test:coverage"
   },
   "dependencies": {
-    "@niivue/react": "workspace:*"
+    "@modelcontextprotocol/sdk": "^1.30.0",
+    "@niivue/react": "workspace:*",
+    "zod": "^4.6.5"
   },
   "devDependencies": {
+    "@niivue/viewer-protocol": "workspace:*",
     "@types/vscode": "1.70.0",
     "@vitest/coverage-v8": "^4.1.6",
+    "@vscode/test-electron": "^2.5.2",
     "@vscode/vsce": "^4.1.1",
     "concurrently": "^9.2.4",
     "esbuild": "^0.28.1",
@@ -167,6 +172,11 @@
       {
         "command": "niivue.crosshairInferior",
         "title": "NiiVue: Crosshair Inferior"
+      },
+      {
+        "command": "niivue.copyMcpCommand",
+        "title": "NiiVue: Copy MCP Connection Command",
+        "enablement": "config.niivue.mcp.enabled"
       }
     ],
     "keybindings": [
@@ -472,6 +482,12 @@
           "type": "string",
           "default": "hsv",
           "description": "Default colormap to use for mesh overlays."
+        },
+        "niivue.mcp.enabled": {
+          "type": "boolean",
+          "default": false,
+          "scope": "machine",
+          "markdownDescription": "Experimental: let an AI agent on this computer work with the open viewers through an MCP server on `127.0.0.1`. The agent can open files of the workspace, change the view, read voxel values and take screenshots, and what it reads may be sent to its AI provider. Run *NiiVue: Copy MCP Connection Command* to connect one."
         }
       }
     }

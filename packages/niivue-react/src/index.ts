@@ -1,5 +1,6 @@
 import './index.css'
 
+export type { AgentMethods } from './agent'
 export { AboutDialog } from './components/AboutDialog'
 export { App } from './components/App'
 export { useAppState } from './components/AppProps'

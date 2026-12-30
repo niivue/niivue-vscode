@@ -33,6 +33,21 @@ Click **Screenshot** in the menu bar to save the visible tiles as a PNG at twice
 
 **NVDocument** in the menu bar saves the selected tile as a NiiVue scene document: its images with their display settings and the view. **Save** writes a `.nvd` file, **Save as JSON** a readable `.nvd.json`. Click a `.nvd` file in the Explorer to open the scene again, or use **NVDocument > Load**; a `.nvd.json` opens with right-click → "NiiVue: Open". The scene brings its view, interpolation, crosshair, radiological convention and colorbar, which then apply to all open images; a setting that the file does not name is at NiiVue's default.
 
+### AI Agents (experimental)
+
+An AI agent such as Claude Code can work with the viewers you have open: open images of the workspace, change the view, read voxel values and take screenshots.
+
+1. Turn on **NiiVue > Mcp: Enabled** in the user settings. It is off by default.
+2. Run **NiiVue: Copy MCP Connection Command** from the command palette and paste the command into a terminal in the workspace folder. Other agents take the address and the `Authorization` header from it.
+3. Ask the agent, for example: "Open sub-01/anat/T1w.nii.gz and show it in axial slices."
+
+> **Your data leaves the computer.** What the agent reads goes to its AI provider: voxel values, screenshots, file names. Do not connect one while images of patients or other people are in the workspace, unless your rules allow that provider to receive them.
+
+- The agent opens only image files inside the workspace, but it can read every viewer you have open, also one with a file from elsewhere.
+- The server accepts connections from this computer only, and only with the token in the copied command. Treat that command like a password.
+- Each workspace has its own address and token, so connect the agent once per workspace. If NiiVue reports that the port moved, run `claude mcp remove niivue` and connect again.
+- With SSH, WSL and containers the server runs on the remote side, so run the agent there too. In vscode.dev it is not available.
+
 ### Remote Development
 
 NiiVue works with VS Code's remote development features:
