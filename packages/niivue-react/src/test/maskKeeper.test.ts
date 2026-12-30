@@ -87,3 +87,8 @@ it('tells the host at once that its copy is old, until it is not', async () => {
   await pause()
   expect(types().slice(3)).toEqual(['maskCopyPending', 'maskCopyDone'])
 })
+
+it('hands over at once after a save', async () => {
+  createMaskKeeper(() => false).check(viewer([1]), 0)
+  await vi.waitFor(() => expect(masksSent()).toHaveLength(1), 400)
+})

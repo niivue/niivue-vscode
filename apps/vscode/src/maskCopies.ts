@@ -1,10 +1,13 @@
 import * as vscode from 'vscode'
 import { NiiVueEditorProvider } from './editorProvider'
 
-/** What the viewer sends of a scene, with the masks as `saveFile` takes them. */
-interface SceneMasks {
+interface SceneName {
   scene: number
   image: string
+}
+
+/** What the viewer sends of a scene, with the masks as `saveFile` takes them. */
+interface SceneMasks extends SceneName {
   masks: { filename: string; mimeType: string; data: string }[]
 }
 
@@ -12,6 +15,16 @@ interface MaskCopy {
   image: string
   source: string
   masks: SceneMasks['masks']
+}
+
+interface OpenScene {
+  image: string
+  /** Where the copy is, if there is one. */
+  file?: vscode.Uri
+  /** The last edits are not in the copy yet. */
+  isPending: boolean
+  /** The last copy could not be written. */
+  hasFailed: boolean
 }
 
 const HAS_COPIES = 'niivue.hasMaskCopies'
@@ -31,10 +44,7 @@ const WATCH_MS = 8_000
 export class MaskCopies {
   private readonly root: vscode.Uri
   private readonly folder: vscode.Uri
-  /** The files of the scenes that are open, by their viewer. */
-  private readonly open = new Map<vscode.WebviewPanel, Map<number, vscode.Uri>>()
-  /** The images whose last edits are not in the copy yet, by viewer and scene. */
-  private readonly pending = new Map<vscode.WebviewPanel, Map<number, string>>()
+  private readonly open = new Map<vscode.WebviewPanel, Map<number, OpenScene>>()
   private count = 0
   private queue: Promise<unknown> = Promise.resolve()
   private heartbeat?: ReturnType<typeof setInterval>
@@ -56,23 +66,24 @@ export class MaskCopies {
   /** Keep the masks in place of those kept of the same scene; none deletes the copy. */
   keep(panel: vscode.WebviewPanel, source: vscode.Uri, body: SceneMasks): Promise<void> {
     return this.inTurn(async () => {
-      const files = this.open.get(panel) ?? new Map<number, vscode.Uri>()
-      this.open.set(panel, files)
-      const file = files.get(body.scene)
-      if (body.masks.length === 0) {
-        if (file) {
-          await this.remove(file)
-          files.delete(body.scene)
+      const scene = this.sceneOf(panel, body)
+      const { image, masks } = body
+      if (masks.length === 0) {
+        if (scene.file) {
+          await this.remove(scene.file)
         }
+        scene.file = undefined
+        scene.hasFailed = false
         return
       }
-      const { image, masks } = body
-      const target = file ?? vscode.Uri.joinPath(this.folder, `${this.count++}.json`)
+      const file = scene.file ?? vscode.Uri.joinPath(this.folder, `${this.count++}.json`)
       try {
-        await this.write(target, { image, masks, source: source.toString() })
-        files.set(body.scene, target)
+        await this.write(file, { image, masks, source: source.toString() })
+        scene.file = file
+        scene.hasFailed = false
       } catch (error) {
         console.error(error)
+        scene.hasFailed = true
         if (!this.hasWarned) {
           this.hasWarned = true
           vscode.window.showWarningMessage(
@@ -84,34 +95,48 @@ export class MaskCopies {
   }
 
   /** The mask is being edited, so its copy lacks something until `copyDone`. */
-  copyPending(panel: vscode.WebviewPanel, { scene, image }: { scene: number; image: string }) {
-    const scenes = this.pending.get(panel) ?? new Map<number, string>()
-    this.pending.set(panel, scenes.set(scene, image))
+  copyPending(panel: vscode.WebviewPanel, body: SceneName): Promise<void> {
+    return this.inTurn(async () => {
+      this.sceneOf(panel, body).isPending = true
+    })
   }
 
-  copyDone(panel: vscode.WebviewPanel, { scene }: { scene: number }) {
-    this.pending.get(panel)?.delete(scene)
+  copyDone(panel: vscode.WebviewPanel, body: SceneName): Promise<void> {
+    return this.inTurn(async () => {
+      const scene = this.sceneOf(panel, body)
+      scene.isPending = scene.hasFailed
+    })
   }
 
   /** Ask for what the viewer has not saved, after it closed or started anew. */
   async viewerGone(panel: vscode.WebviewPanel): Promise<void> {
-    const pending = this.pending.get(panel) ?? new Map<number, string>()
-    this.pending.delete(panel)
-    const files = await this.inTurn(async () => {
-      const files = this.open.get(panel) ?? new Map<number, vscode.Uri>()
+    const scenes = await this.inTurn(async () => {
+      const scenes = [...(this.open.get(panel)?.values() ?? [])]
       this.open.delete(panel)
-      return files
+      return scenes
     })
-    for (const [scene, image] of pending) {
-      if (!files.has(scene)) {
-        vscode.window.showWarningMessage(
-          NiiVueEditorProvider.plainText(
-            `The viewer closed before the last changes to the mask of ${image} were kept.`,
-          ),
-        )
-      }
-    }
-    await Promise.all([...files].map(([scene, file]) => this.ask(file, pending.has(scene))))
+    await Promise.all(
+      scenes.map(async ({ image, file, isPending }) => {
+        if (file) {
+          await this.ask(file, isPending)
+        } else if (isPending) {
+          vscode.window.showWarningMessage(
+            NiiVueEditorProvider.plainText(
+              `If you just changed the mask of ${image}, the last changes are lost.`,
+            ),
+          )
+        }
+      }),
+    )
+  }
+
+  private sceneOf(panel: vscode.WebviewPanel, { scene: id, image }: SceneName): OpenScene {
+    const scenes = this.open.get(panel) ?? new Map<number, OpenScene>()
+    this.open.set(panel, scenes)
+    const scene = scenes.get(id) ?? { image, isPending: false, hasFailed: false }
+    scene.image = image
+    scenes.set(id, scene)
+    return scene
   }
 
   private inTurn<T>(action: () => Promise<T>): Promise<T> {

@@ -74,9 +74,9 @@ export function GuiHost({
     () => (appProps.settings.value.keepsUnsavedMasks ? createMaskKeeper(isSavedMask) : null),
     [],
   )
-  const keepMasks = (nv = viewersRef.current.active()) => {
+  const keepMasks = (nv = viewersRef.current.active(), delay?: number) => {
     if (nv) {
-      maskKeeper?.check(nv)
+      maskKeeper?.check(nv, delay)
     }
   }
   const subscriptionsRef = useRef<Disposable[]>([])
@@ -192,7 +192,7 @@ export function GuiHost({
     if ((await saveInHost(bytes, 'scene.nvd', 'application/octet-stream')) !== null) {
       isModified.value = false
       checksums.forEach((checksum) => savedMasks.get(nv!)?.add(checksum))
-      keepMasks(nv)
+      keepMasks(nv, 0)
     }
   }
 
@@ -201,7 +201,7 @@ export function GuiHost({
     for (const { name, bytes, checksum } of await maskFiles(nv)) {
       if ((await saveInHost(bytes, name, 'application/gzip')) !== null) {
         savedMasks.get(nv)?.add(checksum)
-        keepMasks(nv)
+        keepMasks(nv, 0)
       }
     }
   }

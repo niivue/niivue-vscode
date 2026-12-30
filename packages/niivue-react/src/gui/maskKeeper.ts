@@ -130,15 +130,16 @@ export function createMaskKeeper(isSaved: (nv: ExtendedNiivue, checksum: number)
     scene.kept = kept
   }
 
+  const nameOf = (nv: ExtendedNiivue) => ({ scene: scenes.get(nv)!.id, image: imageName(nv) })
+
   return {
-    /** Call it after every change of the scene and after every save. */
-    check(nv: ExtendedNiivue) {
+    /** Call it after every change of the scene, and without a delay after every save. */
+    check(nv: ExtendedNiivue, delay = DELAY_MS) {
       const scene = scenes.get(nv) ?? { id: count++, kept: '', isPending: false }
       scenes.set(nv, scene)
       if (!scene.isPending && (scene.kept || hasMask(nv))) {
         scene.isPending = true
-        const body = { scene: scene.id, image: imageName(nv) }
-        vscode.postMessage({ type: 'maskCopyPending', body })
+        vscode.postMessage({ type: 'maskCopyPending', body: nameOf(nv) })
       }
       clearTimeout(scene.timer)
       const timer = setTimeout(() => {
@@ -147,11 +148,11 @@ export function createMaskKeeper(isSaved: (nv: ExtendedNiivue, checksum: number)
           .then(() => {
             if (scene.isPending && scene.timer === timer) {
               scene.isPending = false
-              vscode.postMessage({ type: 'maskCopyDone', body: { scene: scene.id } })
+              vscode.postMessage({ type: 'maskCopyDone', body: nameOf(nv) })
             }
           })
           .catch((error) => console.error(error))
-      }, DELAY_MS)
+      }, delay)
       scene.timer = timer
     },
   }

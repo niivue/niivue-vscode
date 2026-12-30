@@ -160,14 +160,14 @@ describe('unsaved masks when a viewer closes', () => {
     const copiesOfWindow = newWindow()
     const viewer = panel()
     copiesOfWindow.copyPending(viewer, scene())
-    await copiesOfWindow.keep(viewer, source, scene())
+    copiesOfWindow.keep(viewer, source, scene())
     copiesOfWindow.copyDone(viewer, scene())
     copiesOfWindow.copyPending(viewer, scene())
     copiesOfWindow.copyPending(viewer, { scene: 1, image: 'FLAIR.nii' })
     copiesOfWindow.viewerGone(viewer)
     await settle()
-    expect(asked()).toEqual([
-      'The viewer closed before the last changes to the mask of FLAIR.nii were kept.',
+    expect(asked().sort()).toEqual([
+      'If you just changed the mask of FLAIR.nii, the last changes are lost.',
       'The mask of T1w.nii.gz is not saved. The last changes may be missing.',
     ])
   })
@@ -244,9 +244,22 @@ it('says once when a copy cannot be written', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   workspace.fs.writeFile.mockRejectedValue(new Error('disk full'))
   const copiesOfWindow = newWindow()
-  await copiesOfWindow.keep(panel(), source, scene())
-  await copiesOfWindow.keep(panel(), source, scene())
+  const viewer = panel()
+  await copiesOfWindow.keep(viewer, source, scene())
+  await copiesOfWindow.keep(viewer, source, scene())
   expect(asked()).toEqual([expect.stringContaining('could not keep a copy')])
+  copiesOfWindow.copyPending(viewer, scene())
+  copiesOfWindow.copyDone(viewer, scene())
+  await copiesOfWindow.viewerGone(viewer)
+  expect(asked()[1]).toContain('the last changes are lost')
+
+  const saved = panel()
+  await copiesOfWindow.keep(saved, source, scene())
+  copiesOfWindow.copyPending(saved, scene())
+  copiesOfWindow.keep(saved, source, scene([])) // saved by the user
+  copiesOfWindow.copyDone(saved, scene())
+  await copiesOfWindow.viewerGone(saved)
+  expect(asked()).toHaveLength(2)
 })
 
 it('is wired to the messages and the end of every viewer tab', async () => {
