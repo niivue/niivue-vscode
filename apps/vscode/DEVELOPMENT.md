@@ -55,7 +55,22 @@ pnpm dev:vscode
    - Press `Ctrl+R` (or `Cmd+R`) in the Extension Development Host window
    - Your changes will be reflected!
 
-### Debugging Tips
+### MCP Server (experimental)
+
+With `niivue.mcp.enabled` on (user settings only, off by default), the extension host serves
+`http://127.0.0.1:<port>/mcp`, so an AI agent can open workspace files, change the view, read voxels
+and take screenshots. *NiiVue: Copy MCP Connection Command* gives the command that connects one.
+
+- `src/mcp.ts` follows the setting and keeps each workspace's token and port. `src/mcpServer.ts`
+  holds the server and tools; it is a bundle of its own, loaded only while the setting is on.
+- The tools are the scene commands of `@niivue/viewer-protocol`, over all open viewers.
+  `packages/niivue-react/src/agent.ts` answers them in the webview.
+- The webview opens no connection: requests travel as `agent` messages between it and the extension.
+- `pnpm run build && pnpm run test:e2e` (in `apps/vscode`) drives it in a real VS Code with a temporary
+  profile. It uses the clipboard and restores its text. It also runs the contract test of `packages/viewer-protocol`
+  through the tools. Set `VSCODE_PATH` to use an installed VS Code.
+
+## Debugging Tips
 
 - **Web-based development**: New features implemented in `packages/niivue-react` can be debugged with hot reload from the `apps/pwa` project.
 - **WebView debugging**: Run command (ctrl+shift+p): `Developer: Open Webview Developer Tools`

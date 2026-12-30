@@ -8,7 +8,7 @@ import type { AppProps } from '../components/AppProps'
 import { currentFileSaver, pageFileSaver, saveInHost } from '../document'
 import { ExtendedNiivue } from '../events'
 import { createViewerCommands } from '../viewerCommands'
-import { createActiveSceneCommands } from './activeSceneCommands'
+import { createActiveSceneCommands, shownElsewhere } from './activeSceneCommands'
 import './GuiHost.css'
 import { hasMask, maskChecksums, maskFiles, sourceOf } from './mask'
 import { createMaskKeeper } from './maskKeeper'
@@ -142,6 +142,7 @@ export function GuiHost({
     }
     const handle = await gui.mount(container, { scenes, saveFile: appSaver })
     // They act on the scenes, not on the GUI. Another GUI shows the active one only.
+    shownElsewhere.nv = gui === ownGui ? null : scenes.viewers[scenes.active]!
     const commands =
       gui === ownGui
         ? createViewerCommands(appProps)

@@ -37,6 +37,7 @@ media/
 
 # IDE and editor files
 .vscode/
+.vscode-test/
 *.swp
 *.swo
 *~

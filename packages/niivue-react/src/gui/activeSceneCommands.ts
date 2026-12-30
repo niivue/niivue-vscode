@@ -4,6 +4,9 @@ import type { ExtendedNiivue } from '../events'
 import { createSceneCommands, findScene, sceneIdOf } from '../sceneCommands'
 import { fetchIfRenamed } from '../viewerCommands'
 
+/** The instance that a GUI other than the app's own shows now, when the app has no scenes. */
+export const shownElsewhere: { nv: ExtendedNiivue | null } = { nv: null }
+
 /** The commands for a GUI that shows the scene of `nv` only and follows its events. */
 export function createActiveSceneCommands(nv: ExtendedNiivue): ViewerCommands {
   const shown = () => {

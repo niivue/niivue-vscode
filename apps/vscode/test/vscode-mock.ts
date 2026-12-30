@@ -6,6 +6,7 @@
  * Only the symbols actually exercised by the units under test are provided —
  * extend as needed.
  */
+import { posix } from 'path'
 import { vi } from 'vitest'
 
 /**
@@ -61,7 +62,7 @@ export class Uri {
 
   static joinPath(base: Uri, ...parts: string[]): Uri {
     const tail = parts.join('/').replace(/^\/+/, '')
-    const joined = `${base.path.replace(/\/+$/, '')}/${tail}`.replace(/\/{2,}/g, '/')
+    const joined = posix.join(base.path, '/', tail)
     return new Uri(base.scheme, base.authority, joined || '/', base.query, base._hierarchical)
   }
 
@@ -100,6 +101,7 @@ export const workspace = {
     delete: vi.fn<(uri: Uri) => Promise<void>>(),
   },
   getConfiguration: vi.fn(),
+  onDidChangeConfiguration: vi.fn(() => ({ dispose: () => {} })),
   /** Like VS Code: relative to the containing workspace folder, else the path. */
   asRelativePath: (uri: Uri) => {
     const folder = workspace.workspaceFolders?.find((f) => uri.path.startsWith(`${f.uri.path}/`))
@@ -115,6 +117,17 @@ export const window = {
   showInformationMessage: vi.fn(),
   showWarningMessage: vi.fn(),
   showErrorMessage: vi.fn(),
+}
+
+export const commands = {
+  executeCommand: vi.fn<(command: string, ...args: unknown[]) => Promise<unknown>>(),
+  registerCommand: vi.fn((_command: string, _callback: (...args: never[]) => unknown) => ({
+    dispose: () => {},
+  })),
+}
+
+export const env = {
+  clipboard: { writeText: vi.fn<(text: string) => Promise<void>>() },
 }
 
 export const ViewColumn = { One: 1 }
@@ -190,6 +203,9 @@ export function __resetMock() {
   workspace.fs.rename.mockReset()
   workspace.fs.delete.mockReset()
   workspace.getConfiguration.mockReset()
+  commands.executeCommand.mockReset()
+  commands.registerCommand.mockClear()
+  env.clipboard.writeText.mockReset()
   window.registerCustomEditorProvider.mockReset()
   window.createWebviewPanel.mockReset()
   window.showOpenDialog.mockReset()

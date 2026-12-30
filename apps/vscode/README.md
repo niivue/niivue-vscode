@@ -39,6 +39,21 @@ The **...** menu in the menu bar has **Experimental > FreeBrowse**, which opens 
 
 When you close a viewer or VS Code with a mask that is not saved, you are asked for it, after a crash or restart at the next start. For this the extension keeps a copy of the mask in its own storage until you save or discard it. Nothing is stored before you draw. The last one or two seconds of drawing can be missing in the copy of a large image.
 
+### AI Agents (experimental)
+
+An AI agent such as Claude Code can work with the viewers you have open: open images of the workspace, change the view, read voxel values and take screenshots.
+
+1. Turn on **NiiVue > Mcp: Enabled** in the user settings. It is off by default.
+2. Run **NiiVue: Copy MCP Connection Command** from the command palette and paste the command into a terminal in the workspace folder. Other agents take the address and the `Authorization` header from it.
+3. Ask the agent, for example: "Open sub-01/anat/T1w.nii.gz and show it in axial slices."
+
+> **Your data leaves the computer.** What the agent reads goes to its AI provider: voxel values, screenshots, file names. Do not connect one while images of patients or other people are in the workspace, unless your rules allow that provider to receive them.
+
+- The agent opens only image files inside the workspace, but it can read every viewer you have open, also one with a file from elsewhere.
+- The server accepts connections from this computer only, and only with the token in the copied command. Treat that command like a password.
+- Each workspace has its own address and token, so connect the agent once per workspace. If NiiVue reports that the port moved, run `claude mcp remove niivue` and connect again.
+- With SSH, WSL and containers the server runs on the remote side, so run the agent there too. In vscode.dev it is not available.
+
 ### Remote Development
 
 NiiVue works with VS Code's remote development features:

@@ -21,6 +21,7 @@ vi.mock('@niivue/niivue', () => {
 })
 
 import type { AppProps } from '../components/AppProps'
+import { dicomToNifti } from '../dicom'
 import { handleMessage } from '../events'
 import { defaultSettings } from '../settings'
 
@@ -68,5 +69,27 @@ describe('files that arrive while no canvas shows them', () => {
     await settle()
 
     expect(nv).toMatchObject({ isLoaded: false, loadError: 'The file could not be read' })
+  })
+})
+
+describe('a DICOM folder with two series', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('keeps the folder for the series that gets its own canvas', async () => {
+    const data = new ArrayBuffer(64)
+    const converted = ['T1.nrrd', 'T2.nrrd'].map((name) => ({ name, data }))
+    vi.mocked(dicomToNifti).mockResolvedValue(converted as any)
+    const post = vi.spyOn(window, 'postMessage').mockImplementation(() => {})
+    const props = makeProps()
+    const uri = ['file:///dcm/1.dcm', 'file:///dcm/2.dcm']
+    await handleMessage({ type: 'addImage', body: { uri, data: [data, data] } }, props)
+    props.nvArray.value[0].allowLoading()
+    await settle()
+
+    expect(post).toHaveBeenCalledTimes(1)
+    await handleMessage(post.mock.calls[0][0], props)
+    const [first, further] = props.nvArray.value
+    expect(first).toMatchObject({ uri, seriesOf: '' })
+    expect(further).toMatchObject({ uri: 'T2.nrrd', seriesOf: 'file:///dcm/1.dcm' })
   })
 })

@@ -22,6 +22,13 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
   static maskCopies?: MaskCopies
   /** The files a viewer shows, by the `uri` they were sent with. */
   private static readonly sentFiles = new WeakMap<vscode.Webview, Map<string, vscode.Uri>>()
+
+  /** The panels whose viewer is running, with what each one opened. */
+  static readonly readyPanels = new Map<vscode.WebviewPanel, vscode.Uri>()
+  private static readonly panelReady = new vscode.EventEmitter<vscode.WebviewPanel>()
+  /** Fires again for a panel whose viewer was reloaded, as when its tab moves to another window. */
+  static readonly onPanelReady = NiiVueEditorProvider.panelReady.event
+
   private readonly webviews = new WebviewCollection()
 
   constructor(private readonly _context: vscode.ExtensionContext) {}
@@ -141,10 +148,15 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
       const file = sentFile(body)
       return file ? { ...body, image: NiiVueEditorProvider.shortPath(file) } : body
     }
-    panel.onDidDispose(() => NiiVueEditorProvider.maskCopies?.viewerGone(panel))
+    panel.onDidDispose(() => {
+      NiiVueEditorProvider.readyPanels.delete(panel)
+      return NiiVueEditorProvider.maskCopies?.viewerGone(panel)
+    })
     panel.webview.onDidReceiveMessage(async (e) => {
       switch (e.type) {
         case 'ready':
+          NiiVueEditorProvider.readyPanels.set(panel, sourceUri)
+          NiiVueEditorProvider.panelReady.fire(panel)
           // Also comes when the tab moved to another window, which starts the viewer anew.
           await NiiVueEditorProvider.maskCopies?.viewerGone(panel)
           return
@@ -391,6 +403,7 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
         type: 'addImage',
         body: {
           uri: folderUri.toString(),
+          seriesOf: `${folderUri}/`, // names the folder itself, not a file of it
           loadError: `Could not open ${folderUri.toString(true)}: ${
             error instanceof Error ? error.message : String(error)
           }`,
@@ -403,7 +416,7 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
   static readonly maxFolderBytes = 2 * 1024 ** 3
 
   /** Throws, before anything is read, when the files add up to more than `maxFolderBytes`. */
-  private static async checkFolderSize(uris: vscode.Uri[]): Promise<void> {
+  static async checkFolderSize(uris: vscode.Uri[]): Promise<void> {
     const sizes = await Promise.all(
       uris.map((uri) => vscode.workspace.fs.stat(uri).then((stat) => stat.size, () => 0)),
     )
@@ -714,6 +727,11 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
       // The options of a closed panel throw.
       return false
     }
+    return NiiVueEditorProvider.isInsideRoots(uri, roots)
+  }
+
+  /** Inside one of the folders, by its path and after symbolic links are resolved. */
+  static async isInsideRoots(uri: vscode.Uri, roots: readonly vscode.Uri[]): Promise<boolean> {
     if (!roots.some((root) => NiiVueEditorProvider.isInside(uri, root))) {
       return false
     }
@@ -800,6 +818,13 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
     const parentPath = slashIndex >= 0 ? mhdUri.path.substring(0, slashIndex) : ''
     const parentDir = mhdUri.with({ path: parentPath || '/' })
     return vscode.Uri.joinPath(parentDir, basename)
+  }
+
+  /** The voxel file an MHD or NHDR file names, null if it has none the viewer would load. */
+  static async pairedDataFile(uri: vscode.Uri): Promise<vscode.Uri | null> {
+    const header = new TextDecoder().decode(await NiiVueEditorProvider.readBytes(uri))
+    const ref = NiiVueEditorProvider.getMhdPairedRawRef(header)
+    return ref ? NiiVueEditorProvider.resolveMhdPairedRawUri(uri, ref) : null
   }
 
   private static isWebUri(uri: vscode.Uri): boolean {
