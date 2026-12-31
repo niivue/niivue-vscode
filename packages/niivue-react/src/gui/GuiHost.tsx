@@ -161,7 +161,8 @@ export function GuiHost({
       shown.value = 0
       await mount(ownGui, scenes)
       const reason = error instanceof Error ? error.message : error
-      throw new Error(`${label} could not be opened: ${reason}`)
+      showBriefly(message, `${label} could not be opened: ${reason}`)
+      return
     }
     // They act on the scenes, not on the GUI. Another GUI shows the active one only.
     shownElsewhere.nv = gui === ownGui ? null : scenes.viewers[scenes.active]!
