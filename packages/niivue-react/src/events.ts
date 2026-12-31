@@ -590,6 +590,7 @@ export class ExtendedNiivue extends NiiVue {
   overlayErrors: string[] = [] // overlays that failed; the image stays
   uri = ''
   seriesOf = '' // address of a file in the DICOM folder of a further series
+  uriItem?: object // the image of `uri` and `seriesOf`: the first one once they were loaded
   key = NaN
   documentData: DocumentSource | null = null // the .nvd that is loading
   loaded: Promise<void> = Promise.resolve() // settles with the load in progress

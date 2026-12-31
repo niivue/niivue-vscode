@@ -20,6 +20,7 @@ vi.mock('@niivue/niivue', () => {
   }
 })
 
+import { handleAgentRequest } from '../agent'
 import type { AppProps } from '../components/AppProps'
 import { dicomToNifti } from '../dicom'
 import { handleMessage } from '../events'
@@ -69,6 +70,46 @@ describe('files that arrive while no canvas shows them', () => {
     await settle()
 
     expect(nv).toMatchObject({ isLoaded: false, loadError: 'The file could not be read' })
+  })
+})
+
+describe('the address that an agent gets for a loaded image', () => {
+  async function loadAndAsk(seriesOf = '') {
+    const nvs = signal<any[]>([])
+    const props = { ...makeProps(), nvArray: nvs, selection: signal([]) } as unknown as AppProps
+    const body = { data: new ArrayBuffer(64), uri: 'file:///ws/a.nrrd', seriesOf }
+    await handleMessage({ type: 'addImage', body }, props)
+    const [nv] = nvs.value
+    nv.allowLoading()
+    await settle()
+    const list = async () => {
+      const post = vi.fn()
+      await handleAgentRequest(
+        { connection: 'c', id: 1, method: 'listScenes', args: [] },
+        props,
+        post,
+      )
+      return post.mock.calls[0][0].result.scenes[0]
+    }
+    return { nv, list }
+  }
+
+  it.each([
+    ['a file', '', { uri: 'file:///ws/a.nrrd', isSeries: false }],
+    ['a further series', 'file:///ws/dcm/1.dcm', { uri: 'file:///ws/dcm/1.dcm', isSeries: true }],
+  ])('of %s is left out while another image is the first', async (_, seriesOf, named) => {
+    const { nv, list } = await loadAndAsk(seriesOf)
+    expect(await list()).toMatchObject(named)
+    nv.volumes.push({ name: 'b.nii' })
+    expect(await list()).toMatchObject(named)
+
+    const [a, b] = nv.volumes
+    for (const volumes of [[b], [b, a]]) {
+      nv.volumes = volumes
+      expect(await list()).toMatchObject({ uri: '', isSeries: false, isWholeFolder: false })
+    }
+    nv.volumes = [a, b]
+    expect(await list()).toMatchObject(named)
   })
 })
 

@@ -5,11 +5,13 @@ import type { AppProps } from '../components/AppProps'
 import { shownElsewhere } from '../gui/activeSceneCommands'
 
 function fakeNv(name = 'brain.nii', isLoaded = true) {
+  const volume = { name, dimsRAS: [3, 4, 5, 6] }
   return {
     uri: `file:///ws/${name}`,
+    uriItem: volume,
     isLoaded,
     loadError: '',
-    volumes: [{ name, dimsRAS: [3, 4, 5, 6] }],
+    volumes: [volume],
     meshes: [],
   }
 }

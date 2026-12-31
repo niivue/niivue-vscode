@@ -82,6 +82,7 @@ async function openFile(nv: ExtendedNiivue, file: SceneFile, isReplacing: boolea
   if (isReplacing) {
     nv.closeDrawing() // of the image before
     nv.uri = file.name
+    nv.seriesOf = ''
   }
   // It replaces volumes by volumes and meshes by meshes only.
   if (isReplacing && !nv.volumes.some(isAdded)) {

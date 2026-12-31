@@ -576,6 +576,11 @@ class Viewers {
     if (scenes[0]?.error && scenes.every(({ error }) => error)) {
       throw new Error(scenes[0].error)
     }
+    if (!isFolder && scenes.every(({ file, folder }) => !file && !folder)) {
+      throw new Error(
+        `The tab ${viewer.panel.title} no longer shows ${pathOf(uri)}. Close it and try again.`,
+      )
+    }
     if (isFolder && !entryAt(wholeFolders, pathOf(uri), (path) => path)) {
       throw new Error(
         `${pathOf(uri)} did not load as a whole. Close the tab ${viewer.panel.title} and try again.`,
@@ -743,6 +748,7 @@ class Connection {
   private readonly calls = new Map<number, (answer: { result?: any; error?: string }) => void>()
   private readonly subscriptions: vscode.Disposable[]
   private nextCall = 1
+  private closedReason: string | undefined
 
   constructor(
     readonly panel: vscode.WebviewPanel,
@@ -761,6 +767,9 @@ class Connection {
   }
 
   call<M extends keyof AgentMethods>(method: M, args: unknown[]): Promise<Result<M>> {
+    if (this.closedReason !== undefined) {
+      return Promise.reject(new Error(this.closedReason))
+    }
     const id = this.nextCall++
     return new Promise((resolve, reject) => {
       const settle = ({ result, error }: { result?: Result<M>; error?: string }) => {
@@ -785,6 +794,7 @@ class Connection {
   }
 
   dispose(reason: string): void {
+    this.closedReason = reason
     this.subscriptions.forEach((subscription) => subscription.dispose())
     this.calls.forEach((settle) => settle({ error: reason }))
   }

@@ -342,6 +342,18 @@ describe('tools', () => {
     })
   })
 
+  it('says at once that the viewer closed between its two answers to a call', async () => {
+    const viewer = named('a')
+    const client = await connect(await start())
+    const scene = await sceneOf(client)
+    const answer = viewer.panel.webview.postMessage.getMockImplementation()!
+    viewer.panel.webview.postMessage.mockImplementationOnce((message) => {
+      answer(message)
+      viewer.disposed.fire()
+    })
+    expect((await call(client, 'get_view', { scene })).error).toBe('/ws/a.nii was closed.')
+  })
+
   it('leaves out a viewer that closes after its answer', async () => {
     const [a, b] = [named('a'), named('b')]
     const client = await connect(await start())
@@ -565,6 +577,17 @@ describe('tools', () => {
       const image = { scene, name: 'dropped.nii' }
       expect(await call(client, 'get_view', { scene })).toEqual({ ...image, ...VIEW })
       expect(await call(client, 'read_voxel', { scene })).toEqual({ ...image, values: [] })
+    })
+
+    it('is not given for an open tab that shows another image by now', async () => {
+      workspace.workspaceFolders = [{ uri: new Uri('memfs', '', '/ws') }]
+      workspace.fs.stat.mockResolvedValue({ size: 1, type: 1 } as any)
+      const viewer = openPanel(new Uri('memfs', '', '/ws/a.nii'))
+      Object.assign(viewer.described[0], { uri: '', volumes: [{ name: 'b.nii', dims: [] }] })
+      viewer.ready()
+      const client = await connect(await start())
+      const { error } = await call(client, 'open_file', { path: 'a.nii' })
+      expect(error).toContain('a.nii no longer shows a.nii')
     })
 
     it('is missing for a DICOM image, which has its series and folder instead', async () => {
@@ -903,5 +926,20 @@ describe('registerMcp', () => {
     const [command] = env.clipboard.writeText.mock.calls[0]
     expect(command).toContain(running.url)
     expect(command).toContain(`Bearer ${[...secrets.values()][0]}`)
+  })
+
+  it('copies nothing when it is turned off while the token is read', async () => {
+    let enabled = true
+    let onReadToken = () => {}
+    await register({ isEnabled: () => enabled, onReadToken: () => onReadToken() })
+    onReadToken = () => {
+      enabled = false
+      const [changed] = workspace.onDidChangeConfiguration.mock.calls.at(-1)!
+      changed({ affectsConfiguration: () => true } as any)
+    }
+    const copy = commands.registerCommand.mock.calls.find(([id]) => id === 'niivue.copyMcpCommand')!
+    await copy[1]()
+    expect(env.clipboard.writeText).not.toHaveBeenCalled()
+    expect(window.showWarningMessage.mock.calls[0][0]).toContain('is not running')
   })
 })
