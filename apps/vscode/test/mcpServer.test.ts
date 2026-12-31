@@ -579,17 +579,6 @@ describe('tools', () => {
       expect(await call(client, 'read_voxel', { scene })).toEqual({ ...image, values: [] })
     })
 
-    it('is not given for an open tab that shows another image by now', async () => {
-      workspace.workspaceFolders = [{ uri: new Uri('memfs', '', '/ws') }]
-      workspace.fs.stat.mockResolvedValue({ size: 1, type: 1 } as any)
-      const viewer = openPanel(new Uri('memfs', '', '/ws/a.nii'))
-      Object.assign(viewer.described[0], { uri: '', volumes: [{ name: 'b.nii', dims: [] }] })
-      viewer.ready()
-      const client = await connect(await start())
-      const { error } = await call(client, 'open_file', { path: 'a.nii' })
-      expect(error).toContain('a.nii no longer shows a.nii')
-    })
-
     it('is missing for a DICOM image, which has its series and folder instead', async () => {
       const viewer = openPanel(Uri.file('/ws/dcm/series2-1.dcm'), { scenes: 2 })
       showSeries(viewer, '/ws/dcm', ['T1', 'T1'])

@@ -576,11 +576,6 @@ class Viewers {
     if (scenes[0]?.error && scenes.every(({ error }) => error)) {
       throw new Error(scenes[0].error)
     }
-    if (!isFolder && scenes.every(({ file, folder }) => !file && !folder)) {
-      throw new Error(
-        `The tab ${viewer.panel.title} no longer shows ${pathOf(uri)}. Close it and try again.`,
-      )
-    }
     if (isFolder && !entryAt(wholeFolders, pathOf(uri), (path) => path)) {
       throw new Error(
         `${pathOf(uri)} did not load as a whole. Close the tab ${viewer.panel.title} and try again.`,

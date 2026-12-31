@@ -113,6 +113,27 @@ describe('the address that an agent gets for a loaded image', () => {
   })
 })
 
+describe('an overlay that arrives while its image is still loading', () => {
+  it('is added on top of it', async () => {
+    const nvs = signal<any[]>([])
+    const props = { ...makeProps(), nvArray: nvs } as unknown as AppProps
+    await handleMessage(
+      { type: 'addImage', body: { data: new ArrayBuffer(64), uri: 'a.nrrd' } },
+      props,
+    )
+    const [nv] = nvs.value
+    nv.addVolume = async ({ url }: { url: File }) => {
+      if (url.name === 'a.nrrd') await settle()
+      nv.volumes.push({ name: url.name })
+    }
+    nv.allowLoading()
+    const body = { index: -1, data: new ArrayBuffer(64), uri: 'b.nrrd' }
+    await handleMessage({ type: 'overlay', body }, props)
+    await nv.loaded
+    expect(nv.volumes.map(({ name }: any) => name)).toEqual(['a.nrrd', 'b.nrrd'])
+  })
+})
+
 describe('a DICOM folder with two series', () => {
   afterEach(() => vi.restoreAllMocks())
 

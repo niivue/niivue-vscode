@@ -58,6 +58,8 @@ export async function handleMessage(message: any, appProps: AppProps) {
         const index = body.index >= 0 ? body.index : nvArray.value.length - 1
         if (index >= 0 && index < nvArray.value.length) {
           const target = nvArray.value[index]
+          await target.loaded // or the overlay would become its first image
+          if (!nvArray.value.includes(target)) break
           const replaced =
             type === 'replaceOverlay' && target.volumes.length > 1
               ? target.volumes[target.volumes.length - 1]
