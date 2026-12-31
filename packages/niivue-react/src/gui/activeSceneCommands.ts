@@ -1,14 +1,11 @@
-import {
-  createSceneCommands,
-  documentFile,
-  fetchIfRenamed,
-  findScene,
-  isNvdFile,
-  sceneIdOf,
-  type ExtendedNiivue,
-  type SceneFile,
-  type ViewerCommands,
-} from '@niivue/react'
+import type { SceneFile, ViewerCommands } from '@niivue/viewer-protocol'
+import { documentFile, isNvdFile } from '../document'
+import type { ExtendedNiivue } from '../events'
+import { createSceneCommands, findScene, sceneIdOf } from '../sceneCommands'
+import { fetchIfRenamed } from '../viewerCommands'
+
+/** The instance that a GUI other than the app's own shows now, when the app has no scenes. */
+export const shownElsewhere: { nv: ExtendedNiivue | null } = { nv: null }
 
 /** The commands for a GUI that shows the scene of `nv` only and follows its events. */
 export function createActiveSceneCommands(nv: ExtendedNiivue): ViewerCommands {
@@ -84,6 +81,7 @@ async function openFile(nv: ExtendedNiivue, file: SceneFile, isReplacing: boolea
   }
   if (isReplacing) {
     nv.closeDrawing() // of the image before
+    nv.uri = file.name
   }
   // It replaces volumes by volumes and meshes by meshes only.
   if (isReplacing && !nv.volumes.some(isAdded)) {

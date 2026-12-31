@@ -2,13 +2,14 @@ import { expect, test } from './fixtures'
 import { BASE_URL, waitForImageLoad } from './utils'
 
 test.describe('Menu overflow', () => {
-  test('wide viewport keeps top-level menus inline (no More button)', { tag: '@dom' }, async ({ page }) => {
+  test('wide viewport keeps top-level menus inline (More has the experimental entries only)', { tag: '@dom' }, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 })
     await page.goto(BASE_URL)
 
     // `exact` so this doesn't also match the brand button ("NiiVue Viewer").
     await expect(page.getByRole('button', { name: 'View', exact: true })).toBeVisible()
-    await expect(page.getByTestId('menu-overflow')).toHaveCount(0)
+    await page.getByTestId('menu-overflow').click()
+    await expect(page.getByTestId(/^menu-overflow-group-/)).toHaveText(['Experimental'])
   })
 
   test('narrow viewport collapses overflowing menus into the More menu', { tag: '@dom' }, async ({ page }) => {
@@ -41,14 +42,18 @@ test.describe('Menu overflow', () => {
     await page.goto(BASE_URL)
 
     // With no image only Add Image/View/Zoom show and all fit at 760px.
-    await expect(page.getByTestId('menu-overflow')).toHaveCount(0)
+    const more = page.getByTestId('menu-overflow')
+    await more.click()
+    await expect(page.getByTestId(/^menu-overflow-group-/)).toHaveText(['Experimental'])
+    await more.click()
 
     await page.click('data-testid=menu-item-dropdown-Add Image')
     await page.click('text=/Example Image/i')
     await waitForImageLoad(page, 30000)
 
     // Loading reveals ColorScale/Overlay/Header/Navigation. They no longer all
-    // fit, so the bar shows the More button instead of wrapping to a 2nd line.
-    await expect(page.getByTestId('menu-overflow')).toBeVisible()
+    // fit, so they move into More instead of wrapping to a 2nd line.
+    await more.click()
+    await expect(page.getByTestId('menu-overflow-group-Navigation')).toBeVisible()
   })
 })

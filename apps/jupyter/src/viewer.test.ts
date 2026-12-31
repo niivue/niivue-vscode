@@ -5,8 +5,9 @@ const showDialog = vi.hoisted(() => vi.fn())
 const showSlide = vi.hoisted(() => vi.fn())
 
 vi.mock('@lumino/widgets', () => ({ Widget: class {} }))
+vi.mock('@lumino/messaging', () => ({ MessageLoop: {} }))
 vi.mock('@jupyterlab/apputils', () => ({
-  Dialog: { cancelButton: () => ({}), okButton: () => ({}) },
+  Dialog: { cancelButton: () => ({}), okButton: () => ({}), warnButton: () => ({}) },
   showDialog,
 }))
 vi.mock('@jupyterlab/coreutils', () => ({ PathExt: {} }))
@@ -129,5 +130,61 @@ describe('large TIFFs', () => {
       expect.objectContaining({ body: expect.stringContaining('128 MiB') }),
     )
     expect(contentWindow.postMessage).toHaveBeenCalledTimes(accept ? 1 : 0)
+  })
+})
+
+describe('closing the tab', () => {
+  const tab = { close: vi.fn() }
+  let page: EventTarget
+  let widget: any
+  const confirmClose = (type = 'close-request') => widget._confirmClose(tab, { type })
+  const draw = () => page.addEventListener('beforeunload', (e) => e.preventDefault())
+  const answer = (accept: boolean) => showDialog.mockResolvedValue({ button: { accept } })
+
+  beforeEach(() => {
+    tab.close.mockReset()
+    showDialog.mockReset()
+    page = new EventTarget()
+    vi.stubGlobal('document', { createElement: () => ({ style: {} }) })
+    vi.stubGlobal('window', { addEventListener: vi.fn() })
+    vi.spyOn(NiivueWidget.prototype as any, '_initializeViewer').mockReturnValue(undefined)
+    ;(NiivueWidget.prototype as any).addClass = vi.fn()
+    widget = new NiivueWidget({ path: 'brain.nii' } as any, {} as any, {} as any)
+    widget._iframe.contentWindow = page
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('does not ask without an unsaved mask', () => {
+    expect(confirmClose()).toBe(true)
+    expect(showDialog).not.toHaveBeenCalled()
+  })
+
+  it('leaves other messages alone', () => {
+    draw()
+    expect(confirmClose('resize')).toBe(true)
+  })
+
+  it('stays open when the user cancels, and asks again the next time', async () => {
+    draw()
+    answer(false)
+    expect(confirmClose()).toBe(false)
+    expect(confirmClose()).toBe(false)
+    expect(showDialog).toHaveBeenCalledOnce()
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(tab.close).not.toHaveBeenCalled()
+    expect(confirmClose()).toBe(false)
+    expect(showDialog).toHaveBeenCalledTimes(2)
+  })
+
+  it('closes when the user confirms', async () => {
+    draw()
+    answer(true)
+    expect(confirmClose()).toBe(false)
+    await vi.waitFor(() => expect(tab.close).toHaveBeenCalledOnce())
+    expect(confirmClose()).toBe(true)
   })
 })

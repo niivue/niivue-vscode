@@ -29,6 +29,8 @@ export interface NiiVueSettings {
    *  apps can omit it; reads fall back to DEFAULT_TILE_SPACING. */
   tileSpacing?: number
   menuItems?: MenuItems
+  /** Set by a host that keeps the `unsavedMasks` it is sent. */
+  keepsUnsavedMasks?: boolean
 }
 
 /** Default gap (px) between canvas tiles; also the value used when a host

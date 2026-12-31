@@ -37,6 +37,10 @@ Visit the live demo and click "Install" when prompted by your browser to add Nii
 
 **NVDocument** in the menu bar downloads the selected tile as a NiiVue scene document: its images with their display settings and the view. **Save** writes a `.nvd` file, **Save as JSON** a readable `.nvd.json`. Open a scene again with **NVDocument > Load**, by dropping the file, through the `images` URL parameter, or, in the installed app, by opening a `.nvd` file with NiiVue. The scene brings its view, interpolation, crosshair, radiological convention and colorbar, which then apply to all open images; a setting that the file does not name is at NiiVue's default.
 
+### Drawing Masks with FreeBrowse (Experimental)
+
+The **...** menu in the menu bar has **Experimental > FreeBrowse**, which opens the same images in [FreeBrowse](https://github.com/freesurfer/freebrowse), another interface for viewing and drawing masks. **Back to NiiVue** at the top returns to NiiVue with your images and masks. **Save mask to file** downloads a NIfTI file on the grid of the image, and the browser asks before you leave the page with an unsaved mask. FreeBrowse's own **Save Drawing** writes no file: it turns the drawing into an overlay, which **Save mask to file** saves as well. FreeBrowse is loaded when you open it, so it needs a connection.
+
 ### Keyboard Shortcuts
 
 | Shortcut | Action |

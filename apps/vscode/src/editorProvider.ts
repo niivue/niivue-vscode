@@ -2,6 +2,7 @@ import * as vscode from 'vscode'
 import { CITATION_DOI_URL, CITATION_SHORT } from './citation'
 import { NiiVueDocument } from './document'
 import { getHtmlForWebview } from './html'
+import type { MaskCopies } from './maskCopies'
 
 export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider<NiiVueDocument> {
   public static register(context: vscode.ExtensionContext): vscode.Disposable {
@@ -18,6 +19,9 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
   }
 
   private static readonly viewType = 'niiVue.default'
+  static maskCopies?: MaskCopies
+  /** The files a viewer shows, by the `uri` they were sent with. */
+  private static readonly sentFiles = new WeakMap<vscode.Webview, Map<string, vscode.Uri>>()
 
   /** The panels whose viewer is running, with what each one opened. */
   static readonly readyPanels = new Map<vscode.WebviewPanel, vscode.Uri>()
@@ -76,6 +80,7 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
         defaultOverlayColormap,
         defaultOverlayOpacity,
         defaultMeshOverlayColormap,
+        keepsUnsavedMasks: !!NiiVueEditorProvider.maskCopies,
       },
     })
   }
@@ -131,14 +136,42 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
     })
   }
 
-  /** `sourceUri` is what the panel opened; saved files default to its folder. */
+  /**
+   * `sourceUri` is what the panel opened; saved files default to its folder, or to
+   * that of the image they belong to when the viewer names it (`source`).
+   */
   private static addCommonListeners(panel: vscode.WebviewPanel, sourceUri: vscode.Uri) {
-    panel.onDidDispose(() => NiiVueEditorProvider.readyPanels.delete(panel))
+    const sentFile = (body?: { source?: string }) =>
+      NiiVueEditorProvider.sentFiles.get(panel.webview)?.get(body?.source ?? '')
+    // With its folder, as images side by side often have the same name.
+    const ofFile = <T extends { image: string; source?: string }>(body: T): T => {
+      const file = sentFile(body)
+      return file ? { ...body, image: NiiVueEditorProvider.shortPath(file) } : body
+    }
+    panel.onDidDispose(() => {
+      NiiVueEditorProvider.readyPanels.delete(panel)
+      return NiiVueEditorProvider.maskCopies?.viewerGone(panel)
+    })
     panel.webview.onDidReceiveMessage(async (e) => {
       switch (e.type) {
         case 'ready':
           NiiVueEditorProvider.readyPanels.set(panel, sourceUri)
           NiiVueEditorProvider.panelReady.fire(panel)
+          // Also comes when the tab moved to another window, which starts the viewer anew.
+          await NiiVueEditorProvider.maskCopies?.viewerGone(panel)
+          return
+        case 'maskCopyPending':
+          NiiVueEditorProvider.maskCopies?.copyPending(panel, ofFile(e.body))
+          return
+        case 'maskCopyDone':
+          NiiVueEditorProvider.maskCopies?.copyDone(panel, ofFile(e.body))
+          return
+        case 'unsavedMasks':
+          await NiiVueEditorProvider.maskCopies?.keep(
+            panel,
+            sentFile(e.body) ?? sourceUri,
+            ofFile(e.body),
+          )
           return
         case 'addOverlay':
           vscode.window
@@ -211,7 +244,12 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
           await NiiVueEditorProvider.openDocument(panel)
           return
         case 'saveFile':
-          await NiiVueEditorProvider.saveFile(e.body, sourceUri)
+          {
+            const path = await NiiVueEditorProvider.saveFile(e.body, sentFile(e.body) ?? sourceUri)
+            if (e.body?.id) {
+              panel.webview.postMessage({ type: 'fileSaved', body: { id: e.body.id, path } })
+            }
+          }
           return
       }
     })
@@ -259,14 +297,15 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
    * Save a file the webview produced (e.g. a screenshot), since a webview
    * cannot download. The dialog suggests the opened file's folder, or the
    * first workspace folder when that file is not on a writable file system
-   * (a web link). Writing through `workspace.fs` also works remotely.
+   * (a web link). Writing through `workspace.fs` also works remotely. Returns the
+   * path written, or null when the user cancels or the write fails.
    */
   static async saveFile(
     body: { filename?: unknown; mimeType?: unknown; data?: unknown; cite?: unknown } | undefined,
     sourceUri: vscode.Uri,
-  ): Promise<void> {
+  ): Promise<string | null> {
     if (typeof body?.data !== 'string') {
-      return
+      return null
     }
     // Only a plain name is accepted; directories come from the dialog.
     const suggested = typeof body.filename === 'string' ? body.filename.split(/[/\\]/).pop() : ''
@@ -285,7 +324,7 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
           NiiVueEditorProvider.saveFiltersByExtension.get(extension),
       })
       if (!target) {
-        return
+        return null
       }
       name = target.path.split('/').pop() ?? filename
       await vscode.workspace.fs.writeFile(target, NiiVueEditorProvider.base64ToBytes(body.data))
@@ -295,12 +334,14 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
           ? `${saved}. If you publish this figure, please cite [${CITATION_SHORT}](${CITATION_DOI_URL}).`
           : saved,
       )
+      return target.path
     } catch (error) {
       vscode.window.showErrorMessage(
         NiiVueEditorProvider.plainText(
           `Could not save ${name}: ${error instanceof Error ? error.message : String(error)}`,
         ),
       )
+      return null
     }
   }
 
@@ -328,6 +369,7 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
     try {
       const series = await NiiVueEditorProvider.collectDicomFolder(folderUri)
       if (series.uris.length > 0) {
+        NiiVueEditorProvider.noteSent(panel.webview, series.uris[0], folderUri)
         panel.webview.postMessage({
           type: 'addImage',
           body: { uri: series.uris, data: series.datas },
@@ -341,6 +383,9 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
         .filter(([, fileType]) => (fileType & vscode.FileType.File) !== 0)
         .map(([name]) => vscode.Uri.joinPath(folderUri, name))
       await NiiVueEditorProvider.checkFolderSize(fileUris)
+      if (fileUris.length > 0) {
+        NiiVueEditorProvider.noteSent(panel.webview, fileUris[0].toString(), folderUri)
+      }
       const data = await Promise.all(
         fileUris.map((uri) =>
           vscode.workspace.fs.readFile(uri).then((d) => NiiVueEditorProvider.toArrayBuffer(d)),
@@ -486,6 +531,21 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
     uri: vscode.Uri,
     webview: vscode.Webview,
   ): Promise<{ uri: string; data?: ArrayBuffer }> {
+    const body = await NiiVueEditorProvider.readImageBody(uri, webview)
+    NiiVueEditorProvider.noteSent(webview, body.uri, uri)
+    return body
+  }
+
+  /** A DICOM series is sent with the names of all files, of which the viewer names the first. */
+  private static noteSent(webview: vscode.Webview, sentUri: string, file: vscode.Uri) {
+    const files = NiiVueEditorProvider.sentFiles.get(webview) ?? new Map<string, vscode.Uri>()
+    NiiVueEditorProvider.sentFiles.set(webview, files.set(sentUri, file))
+  }
+
+  private static async readImageBody(
+    uri: vscode.Uri,
+    webview: vscode.Webview,
+  ): Promise<{ uri: string; data?: ArrayBuffer }> {
     const lowerCasePath = uri.path.toLowerCase()
     if (
       lowerCasePath.endsWith('.dcm') ||
@@ -533,6 +593,7 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
         try {
           const series = await NiiVueEditorProvider.collectDicomFolderImages(uri)
           if (series) {
+            NiiVueEditorProvider.noteSent(webview, series.uris[0], uri)
             webview.postMessage({
               type: 'addImage',
               body: { uri: series.uris, data: series.datas },
@@ -575,6 +636,11 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
       return true
     }
     return !base.includes('.') || /^[\d.]+$/.test(base)
+  }
+
+  /** The file with the folder it is in. */
+  private static shortPath(uri: vscode.Uri): string {
+    return uri.path.replace(/\/$/, '').split('/').slice(-2).join('/')
   }
 
   /** The parent directory of a file URI. */
@@ -822,6 +888,7 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
     ) {
       const mhdWebviewUri = webview.asWebviewUri(uri).toString()
       const body: Record<string, unknown> = { uri: mhdWebviewUri }
+      NiiVueEditorProvider.noteSent(webview, mhdWebviewUri, uri)
       if (rawRef) {
         if (rawUri) {
           body.urlImgData = webview.asWebviewUri(rawUri).toString()
@@ -835,6 +902,7 @@ export class NiiVueEditorProvider implements vscode.CustomReadonlyEditorProvider
         data: NiiVueEditorProvider.toArrayBuffer(mhdData),
         uri: NiiVueEditorProvider.withoutQuery(uri).toString(),
       }
+      NiiVueEditorProvider.noteSent(webview, String(body.uri), uri)
       if (rawRef) {
         if (rawUri) {
           try {

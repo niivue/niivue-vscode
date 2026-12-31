@@ -1,3 +1,4 @@
+import type { NVEventMap } from '@niivue/niivue'
 import { useEffect, useRef } from 'preact/hooks'
 import { attachWithBackend } from '../backend'
 import { useDroppedContext } from '../droppedContext'
@@ -10,6 +11,13 @@ export interface NiiVueCanvasProps {
   nv: ExtendedNiivue
   width: number
   height: number
+}
+
+// One function for all, so that attaching an instance again does not add it twice.
+const onFrameChange = (e: CustomEvent<NVEventMap['frameChange']>) => {
+  const nv = e.currentTarget as ExtendedNiivue
+  nv.onFrameUpdate(e.detail.frame)
+  onFrameShown(nv, e.detail.volume)
 }
 
 export const NiiVueCanvas = ({
@@ -35,10 +43,7 @@ export const NiiVueCanvas = ({
     // usable GPU still loads (just without reaching the GPU).
     nv.attached = attachWithBackend(nv, canvasRef.current)
       .then(() => {
-        nv.addEventListener('frameChange', (e) => {
-          nv.onFrameUpdate(e.detail.frame)
-          onFrameShown(nv, e.detail.volume)
-        })
+        nv.addEventListener('frameChange', onFrameChange)
       })
       .catch((error) => {
         const backend = nv.opts?.backend ?? 'webgl2'

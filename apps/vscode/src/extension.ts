@@ -1,9 +1,12 @@
 import * as vscode from 'vscode'
 import { LinkHoverProvider } from './HoverProvider'
 import { NiiVueEditorProvider } from './editorProvider'
+import { MaskCopies } from './maskCopies'
 import { registerMcp } from './mcp'
 
 export function activate(context: vscode.ExtensionContext) {
+  NiiVueEditorProvider.maskCopies = new MaskCopies(context)
+  NiiVueEditorProvider.maskCopies.start().catch(console.error)
   context.subscriptions.push(NiiVueEditorProvider.register(context))
   context.subscriptions.push(vscode.languages.registerHoverProvider('*', new LinkHoverProvider()))
   registerMcp(context)

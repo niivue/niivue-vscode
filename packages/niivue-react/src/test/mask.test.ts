@@ -1,7 +1,7 @@
-import type { ExtendedNiivue } from '@niivue/react'
+import type { ExtendedNiivue } from '../events'
 import { gunzipSync } from 'node:zlib'
 import { describe, expect, it, vi } from 'vitest'
-import { hasMask, maskChecksums, maskFiles } from '../src/gui/mask'
+import { hasMask, maskChecksums, maskFiles } from '../gui/mask'
 
 const image = { name: 'data/sub-01.T1w.nii.gz', colormap: 'gray', img: [7, 7, 7] }
 const drawn = (...img: number[]) => ({ img: Uint8Array.from(img) })
@@ -41,6 +41,9 @@ describe('masks of a scene', () => {
       maskChecksums(viewer({ drawingVolume })),
     )
     expect(new Set(sums).size).toBe(3)
+    const late = [128, 1].map((value) => drawn(...Array(11).fill(0), value, 0, 0))
+    const lateSums = late.map((drawingVolume) => maskChecksums(viewer({ drawingVolume })))
+    expect(lateSums).toEqual([[1536], [12]])
     const empty = viewer({ drawingVolume: drawn(0, 0, 0) })
     expect(maskChecksums(empty)).toEqual([])
     await expect(maskFiles(empty)).rejects.toThrow('empty')

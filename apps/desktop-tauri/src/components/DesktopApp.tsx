@@ -1,5 +1,6 @@
 import {
   Container,
+  GuiSwitch,
   ImageDrop,
   Menu,
   StatusBar,
@@ -8,23 +9,29 @@ import {
   type AppProps,
 } from '@niivue/react'
 import { computed } from '@preact/signals'
-import { message } from '@tauri-apps/plugin-dialog'
+import { getCurrentWindow } from '@tauri-apps/api/window'
+import { ask, message } from '@tauri-apps/plugin-dialog'
 import { useEffect } from 'preact/hooks'
 import { isTauri, readFileBytes, saveFileWithDialog } from '../tauri-bridge'
 import { addRecentFile } from '../recent-files'
 import { DesktopHomeScreen } from './DesktopHomeScreen'
 
 export const DesktopApp = ({ appProps }: { appProps: AppProps }) => {
-  const nImages = computed(() => appProps.nvArray.value.length)
-  const showHomeScreen = computed(() => nImages.value === 0)
-
   useEffect(() => {
     listenToMessages(appProps)
     if (isTauri()) {
       setFileSaver(saveWithNativeDialog)
+      askBeforeClosing().catch(console.error)
     }
     document.dispatchEvent(new Event('AppReady'))
   }, [])
+
+  return <GuiSwitch appProps={appProps} Page={Page} />
+}
+
+const Page = ({ appProps }: { appProps: AppProps }) => {
+  const nImages = computed(() => appProps.nvArray.value.length)
+  const showHomeScreen = computed(() => nImages.value === 0)
 
   return (
     <ImageDrop>
@@ -34,6 +41,23 @@ export const DesktopApp = ({ appProps }: { appProps: AppProps }) => {
       {appProps.hideUI.value > 0 && <StatusBar {...appProps} />}
     </ImageDrop>
   )
+}
+
+/** Ask before the window closes with an unsaved mask, as a browser does by itself. */
+export async function askBeforeClosing(): Promise<void> {
+  await getCurrentWindow().onCloseRequested(async (event) => {
+    const leave = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(leave)
+    if (
+      leave.defaultPrevented &&
+      !(await ask('The mask drawn in this viewer is not saved. Close without saving it?', {
+        title: 'Close NiiVue',
+        kind: 'warning',
+      }))
+    ) {
+      event.preventDefault()
+    }
+  })
 }
 
 /**

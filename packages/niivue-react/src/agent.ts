@@ -6,6 +6,7 @@ import type {
 } from '@niivue/viewer-protocol'
 import type { AppProps } from './components/AppProps'
 import type { ExtendedNiivue } from './events'
+import { createActiveSceneCommands, shownElsewhere } from './gui/activeSceneCommands'
 import { sceneIdOf } from './sceneCommands'
 import { createViewerCommands } from './viewerCommands'
 
@@ -49,10 +50,12 @@ export async function handleAgentRequest(
   post: (answer: AgentAnswer) => void,
 ): Promise<void> {
   try {
-    const { describeScenes, getView, setView, readVoxel, screenshot } =
-      createViewerCommands(appProps)
+    const { nv: elsewhere } = shownElsewhere
+    const { describeScenes, getView, setView, readVoxel, screenshot } = elsewhere
+      ? createActiveSceneCommands(elsewhere)
+      : createViewerCommands(appProps)
     const listScenes = async (): Promise<AgentScenes> => {
-      const tiles = appProps.nvArray.value
+      const tiles = elsewhere ? [elsewhere] : appProps.nvArray.value
       const scenes = await describeScenes()
       return {
         scenes: scenes.map((description) => {
@@ -75,7 +78,9 @@ export async function handleAgentRequest(
       },
       screenshot,
       whenLoaded: async () => {
-        await whenLoaded(appProps)
+        if (!elsewhere) {
+          await whenLoaded(appProps)
+        }
         return listScenes()
       },
     }

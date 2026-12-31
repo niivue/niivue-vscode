@@ -26,8 +26,16 @@ const MORE_KEY = '__more__'
 // A hidden measurer holds a proxy of every visible item plus the More button so
 // widths stay stable regardless of the current split, which avoids the
 // show/hide oscillation a naive overflow detector would suffer from.
-export const MenuBar = ({ items }: { items: BarItem[] }) => {
+// `moreItems` are always in the More menu, which then also shows when all else fits.
+export const MenuBar = ({
+  items,
+  moreItems = [],
+}: {
+  items: BarItem[]
+  moreItems?: BarItem[]
+}) => {
   const visible = items.filter((i) => i.visible)
+  const fixed = moreItems.filter((i) => i.visible)
   const rowRef = useRef<HTMLDivElement>(null)
   const measureRef = useRef<HTMLDivElement>(null)
   const moreRef = useRef<HTMLDivElement>(null)
@@ -36,7 +44,8 @@ export const MenuBar = ({ items }: { items: BarItem[] }) => {
   const count = useSignal(visible.length)
 
   // Re-measure whenever the set of visible items changes.
-  const signature = visible.map((i) => i.key).join('|')
+  const hasFixed = fixed.length > 0
+  const signature = [...visible.map((i) => i.key), hasFixed].join('|')
 
   useLayoutEffect(() => {
     const row = rowRef.current
@@ -59,13 +68,13 @@ export const MenuBar = ({ items }: { items: BarItem[] }) => {
       // Right edge of each item within the measurer; includes inter-item gaps
       // because the measurer uses the same flex layout as the real row.
       const rights = proxies.map((p) => p.offsetLeft + p.offsetWidth)
-      // Everything fits: no More button needed.
-      if (rights[total - 1] <= avail) {
+      const gap = parseFloat(getComputedStyle(measure).columnGap || '0') || 0
+      const moreW = (moreRef.current?.offsetWidth ?? 0) + gap
+      // Everything fits.
+      if (rights[total - 1] + (hasFixed ? moreW : 0) <= avail) {
         count.value = total
         return
       }
-      const gap = parseFloat(getComputedStyle(measure).columnGap || '0') || 0
-      const moreW = (moreRef.current?.offsetWidth ?? 0) + gap
       let fit = 0
       for (let i = 0; i < total; i++) {
         // 1px buffer guards against sub-pixel rounding clipping the last item.
@@ -85,6 +94,7 @@ export const MenuBar = ({ items }: { items: BarItem[] }) => {
   const shownCount = Math.min(count.value, visible.length)
   const shown = visible.slice(0, shownCount)
   const overflow = visible.slice(shownCount)
+  const inMore = [...overflow, ...fixed]
 
   return (
     <div className="nv-bar">
@@ -106,7 +116,7 @@ export const MenuBar = ({ items }: { items: BarItem[] }) => {
         {shown.map((it) => (
           <BarForm key={it.key} item={it} />
         ))}
-        {overflow.length > 0 && <OverflowMenu items={overflow} />}
+        {inMore.length > 0 && <OverflowMenu items={inMore} />}
       </div>
     </div>
   )

@@ -94,9 +94,11 @@ export const workspace = {
   fs: {
     readFile: vi.fn<(uri: Uri) => Promise<Uint8Array>>(),
     readDirectory: vi.fn(),
-    stat: vi.fn<(uri: Uri) => Promise<{ size: number }>>(),
+    stat: vi.fn<(uri: Uri) => Promise<{ size: number; mtime?: number }>>(),
     writeFile: vi.fn<(uri: Uri, content: Uint8Array) => Promise<void>>(),
     isWritableFileSystem: vi.fn<(scheme: string) => boolean | undefined>(),
+    rename: vi.fn<(from: Uri, to: Uri, options?: { overwrite?: boolean }) => Promise<void>>(),
+    delete: vi.fn<(uri: Uri) => Promise<void>>(),
   },
   getConfiguration: vi.fn(),
   onDidChangeConfiguration: vi.fn(() => ({ dispose: () => {} })),
@@ -198,6 +200,8 @@ export function __resetMock() {
   workspace.fs.stat.mockResolvedValue({ size: 140 })
   workspace.fs.writeFile.mockReset()
   workspace.fs.isWritableFileSystem.mockReset()
+  workspace.fs.rename.mockReset()
+  workspace.fs.delete.mockReset()
   workspace.getConfiguration.mockReset()
   commands.executeCommand.mockReset()
   commands.registerCommand.mockClear()

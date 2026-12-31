@@ -96,6 +96,7 @@ export type FileSaver = (
   bytes: Uint8Array<ArrayBuffer>,
   filename: string,
   mimeType: string,
+  options?: { cite?: boolean },
 ) => Promise<string | null>
 
 let hostFileSaver: FileSaver | null = null
@@ -105,8 +106,16 @@ export function setFileSaver(saver: FileSaver | null): void {
   hostFileSaver = saver
 }
 
+/** The saver the host registered, or else `pageFileSaver`. */
+export function currentFileSaver(): FileSaver {
+  return hostFileSaver ?? pageFileSaver
+}
+
+/** Save bytes as a file through `currentFileSaver`. */
+export const saveFile: FileSaver = (...file) => currentFileSaver()(...file)
+
 /**
- * Save bytes as a file: through a saver the host registered, or in webview
+ * Save bytes as a file in what this page has: in webview
  * hosts (VS Code, JupyterLab), which cannot start a download, as a base64
  * `saveFile` message to the host; every other host downloads them. With
  * `cite`, a webview host adds the citation to its own "saved" notice.
@@ -115,15 +124,12 @@ export function setFileSaver(saver: FileSaver | null): void {
  * file name or the host saver's location. Null when the user cancelled or a
  * webview host reports the save itself.
  */
-export async function saveFile(
+export async function pageFileSaver(
   bytes: Uint8Array<ArrayBuffer>,
   filename: string,
   mimeType: string,
   options: { cite?: boolean } = {},
 ): Promise<string | null> {
-  if (hostFileSaver) {
-    return hostFileSaver(bytes, filename, mimeType)
-  }
   if (typeof vscode === 'object') {
     vscode.postMessage({
       type: 'saveFile',
@@ -135,7 +141,40 @@ export async function saveFile(
   return filename
 }
 
-function toBase64(bytes: Uint8Array): string {
+let saveCount = 0
+
+/**
+ * `pageFileSaver`, which in a webview also waits for the host. Resolves to where
+ * the file went, or null when the user cancelled or it could not be written. The
+ * host suggests the folder of `source`, the `uri` it sent the image with.
+ */
+export async function saveInHost(
+  bytes: Uint8Array<ArrayBuffer>,
+  filename: string,
+  mimeType: string,
+  source?: string,
+): Promise<string | null> {
+  if (typeof vscode !== 'object') {
+    return pageFileSaver(bytes, filename, mimeType)
+  }
+  const id = `save-${++saveCount}`
+  const answer = new Promise<string | null>((resolve) => {
+    const listener = ({ data }: MessageEvent) => {
+      if (data?.type === 'fileSaved' && data.body?.id === id) {
+        window.removeEventListener('message', listener)
+        resolve(data.body.path ?? null)
+      }
+    }
+    window.addEventListener('message', listener)
+  })
+  vscode.postMessage({
+    type: 'saveFile',
+    body: { id, filename, mimeType, data: toBase64(bytes), cite: false, source },
+  })
+  return answer
+}
+
+export function toBase64(bytes: Uint8Array): string {
   let binary = ''
   // Chunked: spreading a large array into fromCharCode overflows the stack.
   for (let i = 0; i < bytes.length; i += 0x8000) {

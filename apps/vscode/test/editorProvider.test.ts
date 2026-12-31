@@ -868,7 +868,8 @@ describe('NiiVueEditorProvider.saveFile', () => {
     window.showSaveDialog.mockResolvedValue(target)
     workspace.fs.writeFile.mockResolvedValue()
 
-    await NiiVueEditorProvider.saveFile(body, Uri.parse('file:///home/user/scans/brain.nii.gz'))
+    const source = Uri.parse('file:///home/user/scans/brain.nii.gz')
+    expect(await NiiVueEditorProvider.saveFile(body, source)).toBe('/home/user/figures/fig1.png')
 
     expect(dialogOptions()).toEqual({
       defaultUri: 'file:///home/user/scans/brain_screenshot.png',

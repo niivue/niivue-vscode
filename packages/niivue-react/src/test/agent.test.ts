@@ -2,6 +2,7 @@ import { signal } from '@preact/signals'
 import { describe, expect, it, vi } from 'vitest'
 import { type AgentRequest, handleAgentRequest } from '../agent'
 import type { AppProps } from '../components/AppProps'
+import { shownElsewhere } from '../gui/activeSceneCommands'
 
 function fakeNv(name = 'brain.nii', isLoaded = true) {
   return {
@@ -37,6 +38,16 @@ describe('handleAgentRequest', () => {
         loading: 0,
       },
     })
+  })
+
+  it('reaches the scene that another GUI shows', async () => {
+    shownElsewhere.nv = { ...fakeNv(), signals: [] } as unknown as typeof shownElsewhere.nv
+    for (const method of ['listScenes', 'whenLoaded']) {
+      const { result } = await ask(appPropsWith([]), method)
+      expect(result.scenes).toMatchObject([{ uri: 'file:///ws/brain.nii', isActive: true }])
+      expect(result.loading).toBe(0)
+    }
+    shownElsewhere.nv = null
   })
 
   it('answers a command that fails with the reason', async () => {

@@ -73,10 +73,8 @@ async function commandsOf(page: Page): Promise<ViewerCommands> {
   return { ...commands, on } as unknown as ViewerCommands
 }
 
-const hasGuiSwitch = process.env.VITE_GUI_SWITCH === 'true'
-
-/** The own GUI in every build; both through the developer switch in builds that have it. */
-for (const query of hasGuiSwitch ? ['', '?gui=niivue', '?gui=freebrowse'] : ['']) {
+/** The own GUI, and both through the switch. */
+for (const query of ['', '?gui=niivue', '?gui=freebrowse']) {
   test.describe(`viewer commands ${query || 'of the app'}`, () => {
     for (const { name, run } of viewerContract) {
       test(name, async ({ page }) => {
@@ -84,7 +82,7 @@ for (const query of hasGuiSwitch ? ['', '?gui=niivue', '?gui=freebrowse'] : ['']
         await page.waitForFunction(() => (window as any).viewerClient)
         if (query) {
           await expect(page.getByTestId(`gui-${query.slice(5)}`)).toBeVisible()
-          await expect(page.getByTestId('gui-switch')).toBeEnabled()
+          await expect(page.locator('[data-busy=false]')).toBeVisible()
         }
         await run(await commandsOf(page))
       })

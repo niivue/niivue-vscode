@@ -1,4 +1,6 @@
-import type { ExtendedNiivue } from '@niivue/react'
+import type { Scenes } from '@niivue/viewer-gui'
+import type { AppProps } from '../components/AppProps'
+import type { ExtendedNiivue } from '../events'
 
 /**
  * Take a NiiVue instance off its canvas, so that another GUI can attach it to
@@ -14,9 +16,15 @@ export async function releaseCanvas(nv: ExtendedNiivue): Promise<void> {
     return
   }
   nv.cancelPendingFrame()
-  nv.view?.destroy()
+  // What cannot be freed, as after a lost context, must not hold the image back.
+  for (const free of [() => nv.view?.destroy(), () => nv.model.clearAllGPUResources()]) {
+    try {
+      free()
+    } catch (error) {
+      console.error('Freeing GPU resources failed:', error)
+    }
+  }
   nv.view = null
-  nv.model.clearAllGPUResources()
   nv.resizeObserver?.disconnect()
   nv._dprMediaQuery?.mql.removeEventListener('change', nv._dprMediaQuery.handler)
   nv._dprMediaQuery = null
@@ -31,6 +39,33 @@ export async function releaseCanvas(nv: ExtendedNiivue): Promise<void> {
   nv.canvas = null
   nv.attached = null
   uploadOnAttach(nv)
+}
+
+/**
+ * Take the scenes out of the app for another GUI. `removePage` removes the app
+ * from the page while they are still in its list: a tile destroys an instance
+ * that left it.
+ */
+export async function takeScenes(
+  { nvArray, selection }: AppProps,
+  removePage: () => void | Promise<void>,
+): Promise<Scenes<ExtendedNiivue>> {
+  const released = new Set<ExtendedNiivue>()
+  const release = async (nv: ExtendedNiivue) => {
+    await nv.loaded
+    await releaseCanvas(nv)
+    released.add(nv)
+  }
+  const waiting = () => nvArray.value.filter((nv) => !released.has(nv))
+  // The app's messages can open more meanwhile.
+  while (waiting().length > 0) {
+    await Promise.all(waiting().map(release))
+  }
+  await removePage()
+  const viewers = nvArray.value.filter((nv) => released.has(nv))
+  const active = Math.max(0, viewers.indexOf(nvArray.value[selection.value[0] ?? 0]!))
+  nvArray.value = waiting()
+  return { viewers, active }
 }
 
 /** Send what is loaded, the drawing included, to the GPU once `nv` has a canvas. */

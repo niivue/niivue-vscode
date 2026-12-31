@@ -3,6 +3,7 @@ import { handleAgentRequest } from './agent'
 import { App } from './components/App'
 import { useAppState } from './components/AppProps'
 import { addImageFromURLParams, handleMessage } from './events'
+import { GuiSwitch } from './gui/GuiSwitch'
 import './index.css'
 import '@fontsource/inter/400.css'
 import '@fontsource/inter/500.css'
@@ -76,7 +77,7 @@ function AppWithSettings({ settings }: { settings: any }) {
     processQueuedMessages()
   }, 0)
 
-  return <App appProps={props} />
+  return <GuiSwitch appProps={props} Page={App} />
 }
 
 // Set up the comprehensive message listener immediately
