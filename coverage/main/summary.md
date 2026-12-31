@@ -2,15 +2,15 @@
 
 ![coverage](https://img.shields.io/endpoint?url=https://niivue.github.io/niivue-vscode/coverage/main/badge.json)
 
-**Overall line coverage: 73.7% (+2.1) vs `main`**
+**Overall line coverage: 78.8% (+5.1) vs `main`**
 
 | Package | Statements | Branches | Functions | Lines |
 | --- | --- | --- | --- | --- |
-| Shared core (`packages/niivue-react`) | 80.3% (+0.6) | 75.7% (+0.5) | 82.5% (+0.2) | 81.1% (+0.5) |
-| `apps/pwa` | 18.3% | 18.8% | 24.1% | 19.2% |
-| `apps/jupyter` | 48.5% | 46.8% | 45.6% | 47.5% |
+| Shared core (`packages/niivue-react`) | 80.5% (+0.2) | 76.5% (+0.8) | 85.5% (+3) | 81.1% |
+| `apps/pwa` | 32.4% (+14.1) | 33.3% (+14.5) | 81.8% (+57.7) | 34.3% (+15.1) |
+| `apps/jupyter` | 52.3% (+3.8) | 48.2% (+1.4) | 48.1% (+2.5) | 51.5% (+4) |
 | `apps/streamlit` | 87.5% | 81.3% | 80.7% | 87.2% |
-| `apps/vscode` | 81.4% (+12.5) | 77.7% (+12.5) | 83.1% (+12.1) | 80.9% (+12.6) |
-| `apps/desktop-tauri` | 80.6% | 59.1% | 81% | 82.8% |
+| `apps/vscode` | 83.7% (+2.3) | 79.7% (+2) | 85.3% (+2.2) | 83.3% (+2.4) |
+| `apps/desktop-tauri` | 80% (−0.6) | 65.4% (+6.3) | 79.2% (−1.8) | 81.8% (−1) |
 
 📊 [View full report →](https://niivue.github.io/niivue-vscode/coverage/main/)
