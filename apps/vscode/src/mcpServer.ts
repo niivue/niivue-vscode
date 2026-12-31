@@ -52,6 +52,7 @@ export interface McpServerOptions {
 
 export interface RunningMcpServer extends vscode.Disposable {
   url: string
+  token: string
 }
 
 export async function startMcpServer(options: McpServerOptions): Promise<RunningMcpServer> {
@@ -75,6 +76,7 @@ export async function startMcpServer(options: McpServerOptions): Promise<Running
   const { address, port } = http.address() as AddressInfo
   return {
     url: `http://${address}:${port}/mcp`,
+    token: options.token,
     dispose: () => {
       viewers.dispose()
       http.close()

@@ -60,11 +60,13 @@ export async function handleAgentRequest(
       const scenes = await describeScenes()
       return {
         scenes: scenes.map((description) => {
-          const nv = tiles.find((nv) => sceneIdOf(nv) === description.scene)
-          const isSent = nv !== undefined && firstItemOf(nv) === nv.uriItem
-          const [uri = ''] = isSent ? [nv.seriesOf || nv.uri].flat() : []
-          const isWholeFolder = isSent && Array.isArray(nv.uri)
-          const isSeries = isWholeFolder || (isSent && Boolean(nv.seriesOf))
+          // The address counts only while the image it was sent for is the first one.
+          const nv = tiles.find(
+            (nv) => sceneIdOf(nv) === description.scene && firstItemOf(nv) === nv.uriItem,
+          )
+          const [uri = ''] = [nv?.seriesOf || (nv?.uri ?? '')].flat()
+          const isWholeFolder = Array.isArray(nv?.uri)
+          const isSeries = isWholeFolder || Boolean(nv?.seriesOf)
           return { ...description, uri, isSeries, isWholeFolder }
         }),
         loading: tiles.filter((nv) => !isSettled(nv)).length,

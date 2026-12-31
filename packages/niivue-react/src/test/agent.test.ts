@@ -83,6 +83,25 @@ describe('handleAgentRequest', () => {
     ])
   })
 
+  it('leaves out the address while another image is the first', async () => {
+    const nv = { ...fakeNv(), uri: ['file:///ws/dcm/1.dcm'] }
+    const [a] = nv.volumes
+    const b = { ...a, name: 'b.nii' }
+    const known = { uri: 'file:///ws/dcm/1.dcm', isSeries: true, isWholeFolder: true }
+    const unknown = { uri: '', isSeries: false, isWholeFolder: false }
+    for (const [volumes, source] of [
+      [[a], known],
+      [[a, b], known],
+      [[b], unknown],
+      [[b, a], unknown],
+      [[a, b], known],
+    ] as const) {
+      nv.volumes = [...volumes]
+      const { result } = await ask(appPropsWith([nv]), 'listScenes')
+      expect(result.scenes).toMatchObject([source])
+    }
+  })
+
   it('does not take one file with several volumes for its folder', async () => {
     const compared = { ...fakeNv(), uri: 'file:///ws/dcm/1.dcm' }
     const further = { ...fakeNv(), uri: 'dcm_2.nii', seriesOf: 'file:///ws/dcm/1.dcm' }

@@ -20,7 +20,6 @@ vi.mock('@niivue/niivue', () => {
   }
 })
 
-import { handleAgentRequest } from '../agent'
 import type { AppProps } from '../components/AppProps'
 import { dicomToNifti } from '../dicom'
 import { handleMessage } from '../events'
@@ -58,6 +57,7 @@ describe('files that arrive while no canvas shows them', () => {
 
     expect(nv.addVolume).toHaveBeenCalledTimes(1)
     expect(nv.isLoaded).toBe(true)
+    expect(nv.uriItem).toBe(nv.volumes[0])
   })
 
   it('report why they cannot be read', async () => {
@@ -73,48 +73,22 @@ describe('files that arrive while no canvas shows them', () => {
   })
 })
 
-describe('the address that an agent gets for a loaded image', () => {
-  async function loadAndAsk(seriesOf = '') {
-    const nvs = signal<any[]>([])
-    const props = { ...makeProps(), nvArray: nvs, selection: signal([]) } as unknown as AppProps
-    const body = { data: new ArrayBuffer(64), uri: 'file:///ws/a.nrrd', seriesOf }
-    await handleMessage({ type: 'addImage', body }, props)
-    const [nv] = nvs.value
+describe('an overlay that arrives before its image', () => {
+  it('does not get the address of the image', async () => {
+    const props = makeProps()
+    await handleMessage({ type: 'initCanvas', body: { n: 1 } }, props)
+    const nv = props.nvArray.value[0]
+    const overlay = { index: -1, data: new ArrayBuffer(64), uri: 'b.nrrd' }
+    await handleMessage({ type: 'overlay', body: overlay }, props)
+    const image = { data: new ArrayBuffer(64), uri: 'a.nrrd' }
+    await handleMessage({ type: 'addImage', body: image }, props)
     nv.allowLoading()
     await settle()
-    const list = async () => {
-      const post = vi.fn()
-      await handleAgentRequest(
-        { connection: 'c', id: 1, method: 'listScenes', args: [] },
-        props,
-        post,
-      )
-      return post.mock.calls[0][0].result.scenes[0]
-    }
-    return { nv, list }
-  }
-
-  it.each([
-    ['a file', '', { uri: 'file:///ws/a.nrrd', isSeries: false }],
-    ['a further series', 'file:///ws/dcm/1.dcm', { uri: 'file:///ws/dcm/1.dcm', isSeries: true }],
-  ])('of %s is left out while another image is the first', async (_, seriesOf, named) => {
-    const { nv, list } = await loadAndAsk(seriesOf)
-    expect(await list()).toMatchObject(named)
-    nv.volumes.push({ name: 'b.nii' })
-    expect(await list()).toMatchObject(named)
-
-    const [a, b] = nv.volumes
-    for (const volumes of [[b], [b, a]]) {
-      nv.volumes = volumes
-      expect(await list()).toMatchObject({ uri: '', isSeries: false, isWholeFolder: false })
-    }
-    nv.volumes = [a, b]
-    expect(await list()).toMatchObject(named)
+    expect(nv).toMatchObject({ uri: 'a.nrrd', isLoaded: true, uriItem: undefined })
+    expect(nv.volumes).toHaveLength(2)
   })
-})
 
-describe('an overlay that arrives while its image is still loading', () => {
-  it('is added on top of it', async () => {
+  it('is added on top of one that is loading', async () => {
     const nvs = signal<any[]>([])
     const props = { ...makeProps(), nvArray: nvs } as unknown as AppProps
     await handleMessage(

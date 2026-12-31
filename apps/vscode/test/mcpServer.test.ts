@@ -828,7 +828,9 @@ describe('registerMcp', () => {
     workspace.workspaceFolders = [{ uri: Uri.file('/ws') }]
     let draws = 0
     vi.spyOn(Math, 'random').mockImplementation(() => (draws++ % 100) / 100)
-    start = vi.spyOn(mcpServer, 'startMcpServer').mockResolvedValue(running)
+    start = vi
+      .spyOn(mcpServer, 'startMcpServer')
+      .mockImplementation(async ({ token }) => ({ ...running, token }))
   })
   afterEach(() => vi.restoreAllMocks())
 
@@ -917,15 +919,8 @@ describe('registerMcp', () => {
     expect(command).toContain(`Bearer ${[...secrets.values()][0]}`)
   })
 
-  it('copies nothing when it is turned off while the token is read', async () => {
-    let enabled = true
-    let onReadToken = () => {}
-    await register({ isEnabled: () => enabled, onReadToken: () => onReadToken() })
-    onReadToken = () => {
-      enabled = false
-      const [changed] = workspace.onDidChangeConfiguration.mock.calls.at(-1)!
-      changed({ affectsConfiguration: () => true } as any)
-    }
+  it('copies nothing while it is off', async () => {
+    await register({ isEnabled: () => false })
     const copy = commands.registerCommand.mock.calls.find(([id]) => id === 'niivue.copyMcpCommand')!
     await copy[1]()
     expect(env.clipboard.writeText).not.toHaveBeenCalled()

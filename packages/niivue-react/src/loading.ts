@@ -76,7 +76,11 @@ async function load(
     await Promise.race([nv.canLoad, closed])
     stop()
     if (isClosed()) return
-    await read(isClosed).finally(() => (nv.uriItem = firstItemOf(nv)))
+    const before = firstItemOf(nv) // an overlay that was added to the empty tile
+    await read(isClosed).finally(() => {
+      const first = firstItemOf(nv)
+      nv.uriItem = first === before ? undefined : first
+    })
     if (isClosed()) return
     nv.isLoaded = true
     nv.documentData = null

@@ -45,8 +45,6 @@ export function registerMcp(context: vscode.ExtensionContext): void {
     }),
     vscode.commands.registerCommand('niivue.copyMcpCommand', async () => {
       await lastChange
-      const token = server && (await connectionToken(context))
-      // It can be turned off while the token is read.
       if (!server) {
         vscode.window.showWarningMessage(
           'NiiVue: the MCP server is not running in this window. It needs an open folder and the setting "niivue.mcp.enabled".',
@@ -54,7 +52,7 @@ export function registerMcp(context: vscode.ExtensionContext): void {
         return
       }
       await vscode.env.clipboard.writeText(
-        `claude mcp add --transport http niivue ${server.url} --header "Authorization: Bearer ${token}"`,
+        `claude mcp add --transport http niivue ${server.url} --header "Authorization: Bearer ${server.token}"`,
       )
       vscode.window.showInformationMessage(
         'Copied the command that connects Claude Code. It holds a secret token: do not share it.',
