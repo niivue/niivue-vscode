@@ -342,6 +342,18 @@ describe('tools', () => {
     })
   })
 
+  it('says at once that the viewer closed between its two answers to a call', async () => {
+    const viewer = named('a')
+    const client = await connect(await start())
+    const scene = await sceneOf(client)
+    const answer = viewer.panel.webview.postMessage.getMockImplementation()!
+    viewer.panel.webview.postMessage.mockImplementationOnce((message) => {
+      answer(message)
+      viewer.disposed.fire()
+    })
+    expect((await call(client, 'get_view', { scene })).error).toBe('/ws/a.nii was closed.')
+  })
+
   it('leaves out a viewer that closes after its answer', async () => {
     const [a, b] = [named('a'), named('b')]
     const client = await connect(await start())
@@ -816,7 +828,9 @@ describe('registerMcp', () => {
     workspace.workspaceFolders = [{ uri: Uri.file('/ws') }]
     let draws = 0
     vi.spyOn(Math, 'random').mockImplementation(() => (draws++ % 100) / 100)
-    start = vi.spyOn(mcpServer, 'startMcpServer').mockResolvedValue(running)
+    start = vi
+      .spyOn(mcpServer, 'startMcpServer')
+      .mockImplementation(async ({ token }) => ({ ...running, token }))
   })
   afterEach(() => vi.restoreAllMocks())
 
@@ -903,5 +917,13 @@ describe('registerMcp', () => {
     const [command] = env.clipboard.writeText.mock.calls[0]
     expect(command).toContain(running.url)
     expect(command).toContain(`Bearer ${[...secrets.values()][0]}`)
+  })
+
+  it('copies nothing while it is off', async () => {
+    await register({ isEnabled: () => false })
+    const copy = commands.registerCommand.mock.calls.find(([id]) => id === 'niivue.copyMcpCommand')!
+    await copy[1]()
+    expect(env.clipboard.writeText).not.toHaveBeenCalled()
+    expect(window.showWarningMessage.mock.calls[0][0]).toContain('is not running')
   })
 })

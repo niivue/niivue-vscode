@@ -39,9 +39,14 @@ const SLICE_TYPES: Record<SliceName, number> = {
 const sceneNames = new WeakMap<ExtendedNiivue, { id: SceneId; first?: object }>()
 let sceneCount = 0
 
+/** The image that a scene is about: the first volume, or without one the first mesh or signal. */
+export function firstItemOf(nv: ExtendedNiivue): object | undefined {
+  return nv.volumes[0] ?? nv.meshes[0] ?? nv.signals?.[0]
+}
+
 /** The name of the scene in `nv`, a new one once its first image is another. */
 export function sceneIdOf(nv: ExtendedNiivue): SceneId {
-  const first: object | undefined = nv.volumes[0] ?? nv.meshes[0] ?? nv.signals?.[0]
+  const first = firstItemOf(nv)
   let name = sceneNames.get(nv)
   if (!name || (name.first && name.first !== first)) {
     name = { id: `scene-${++sceneCount}` }

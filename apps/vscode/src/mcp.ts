@@ -51,9 +51,8 @@ export function registerMcp(context: vscode.ExtensionContext): void {
         )
         return
       }
-      const token = await connectionToken(context)
       await vscode.env.clipboard.writeText(
-        `claude mcp add --transport http niivue ${server.url} --header "Authorization: Bearer ${token}"`,
+        `claude mcp add --transport http niivue ${server.url} --header "Authorization: Bearer ${server.token}"`,
       )
       vscode.window.showInformationMessage(
         'Copied the command that connects Claude Code. It holds a secret token: do not share it.',

@@ -5,6 +5,7 @@ import { type DocumentSource, documentFile } from './document'
 import { type ExtendedNiivue, notifyImageLoaded, syncMrsiSignals } from './events'
 import { isNiftiName, NIFTI_PEEK_BYTES, niftiTooLargeWarning } from './nifti'
 import { convertNpy, convertNpz, isNpyName } from './npy'
+import { firstItemOf } from './sceneCommands'
 import { adoptSceneSettings } from './sceneSettings'
 import type { NiiVueSettings } from './settings'
 import {
@@ -75,7 +76,11 @@ async function load(
     await Promise.race([nv.canLoad, closed])
     stop()
     if (isClosed()) return
-    await read(isClosed)
+    const before = firstItemOf(nv) // an overlay that was added to the empty tile
+    await read(isClosed).finally(() => {
+      const first = firstItemOf(nv)
+      nv.uriItem = first === before ? undefined : first
+    })
     if (isClosed()) return
     nv.isLoaded = true
     nv.documentData = null

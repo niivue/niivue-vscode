@@ -52,6 +52,7 @@ export interface McpServerOptions {
 
 export interface RunningMcpServer extends vscode.Disposable {
   url: string
+  token: string
 }
 
 export async function startMcpServer(options: McpServerOptions): Promise<RunningMcpServer> {
@@ -75,6 +76,7 @@ export async function startMcpServer(options: McpServerOptions): Promise<Running
   const { address, port } = http.address() as AddressInfo
   return {
     url: `http://${address}:${port}/mcp`,
+    token: options.token,
     dispose: () => {
       viewers.dispose()
       http.close()
@@ -743,6 +745,7 @@ class Connection {
   private readonly calls = new Map<number, (answer: { result?: any; error?: string }) => void>()
   private readonly subscriptions: vscode.Disposable[]
   private nextCall = 1
+  private closedReason: string | undefined
 
   constructor(
     readonly panel: vscode.WebviewPanel,
@@ -761,6 +764,9 @@ class Connection {
   }
 
   call<M extends keyof AgentMethods>(method: M, args: unknown[]): Promise<Result<M>> {
+    if (this.closedReason !== undefined) {
+      return Promise.reject(new Error(this.closedReason))
+    }
     const id = this.nextCall++
     return new Promise((resolve, reject) => {
       const settle = ({ result, error }: { result?: Result<M>; error?: string }) => {
@@ -785,6 +791,7 @@ class Connection {
   }
 
   dispose(reason: string): void {
+    this.closedReason = reason
     this.subscriptions.forEach((subscription) => subscription.dispose())
     this.calls.forEach((settle) => settle({ error: reason }))
   }

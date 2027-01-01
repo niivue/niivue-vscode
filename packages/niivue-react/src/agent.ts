@@ -7,14 +7,15 @@ import type {
 import type { AppProps } from './components/AppProps'
 import type { ExtendedNiivue } from './events'
 import { createActiveSceneCommands, shownElsewhere } from './gui/activeSceneCommands'
-import { sceneIdOf } from './sceneCommands'
+import { firstItemOf, sceneIdOf } from './sceneCommands'
 import { createViewerCommands } from './viewerCommands'
 
 /** The open scenes, and how many more tiles have no image yet. */
 export interface AgentScenes {
   /**
    * `uri` is what the host sent for the scene, for a DICOM series that of a file
-   * of its folder. `isWholeFolder` marks the scene that all files of the folder went to.
+   * of its folder. Empty once another image is the first one of the scene.
+   * `isWholeFolder` marks the scene that all files of the folder went to.
    */
   scenes: (SceneDescription & { uri: string; isSeries: boolean; isWholeFolder: boolean })[]
   loading: number
@@ -59,7 +60,10 @@ export async function handleAgentRequest(
       const scenes = await describeScenes()
       return {
         scenes: scenes.map((description) => {
-          const nv = tiles.find((nv) => sceneIdOf(nv) === description.scene)
+          // The address counts only while the image it was sent for is the first one.
+          const nv = tiles.find(
+            (nv) => sceneIdOf(nv) === description.scene && firstItemOf(nv) === nv.uriItem,
+          )
           const [uri = ''] = [nv?.seriesOf || (nv?.uri ?? '')].flat()
           const isWholeFolder = Array.isArray(nv?.uri)
           const isSeries = isWholeFolder || Boolean(nv?.seriesOf)

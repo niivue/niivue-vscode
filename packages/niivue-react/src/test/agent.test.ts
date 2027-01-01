@@ -5,11 +5,13 @@ import type { AppProps } from '../components/AppProps'
 import { shownElsewhere } from '../gui/activeSceneCommands'
 
 function fakeNv(name = 'brain.nii', isLoaded = true) {
+  const volume = { name, dimsRAS: [3, 4, 5, 6] }
   return {
     uri: `file:///ws/${name}`,
+    uriItem: volume,
     isLoaded,
     loadError: '',
-    volumes: [{ name, dimsRAS: [3, 4, 5, 6] }],
+    volumes: [volume],
     meshes: [],
   }
 }
@@ -79,6 +81,25 @@ describe('handleAgentRequest', () => {
       ['file:///ws/one/1.dcm', true, true],
       ['file:///ws/brain.nii', false, false],
     ])
+  })
+
+  it('leaves out the address while another image is the first', async () => {
+    const nv = { ...fakeNv(), uri: ['file:///ws/dcm/1.dcm'] }
+    const [a] = nv.volumes
+    const b = { ...a, name: 'b.nii' }
+    const known = { uri: 'file:///ws/dcm/1.dcm', isSeries: true, isWholeFolder: true }
+    const unknown = { uri: '', isSeries: false, isWholeFolder: false }
+    for (const [volumes, source] of [
+      [[a], known],
+      [[a, b], known],
+      [[b], unknown],
+      [[b, a], unknown],
+      [[a, b], known],
+    ] as const) {
+      nv.volumes = [...volumes]
+      const { result } = await ask(appPropsWith([nv]), 'listScenes')
+      expect(result.scenes).toMatchObject([source])
+    }
   })
 
   it('does not take one file with several volumes for its folder', async () => {

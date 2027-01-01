@@ -57,6 +57,7 @@ describe('files that arrive while no canvas shows them', () => {
 
     expect(nv.addVolume).toHaveBeenCalledTimes(1)
     expect(nv.isLoaded).toBe(true)
+    expect(nv.uriItem).toBe(nv.volumes[0])
   })
 
   it('report why they cannot be read', async () => {
@@ -69,6 +70,41 @@ describe('files that arrive while no canvas shows them', () => {
     await settle()
 
     expect(nv).toMatchObject({ isLoaded: false, loadError: 'The file could not be read' })
+  })
+})
+
+describe('an overlay that arrives before its image', () => {
+  it('does not get the address of the image', async () => {
+    const props = makeProps()
+    await handleMessage({ type: 'initCanvas', body: { n: 1 } }, props)
+    const nv = props.nvArray.value[0]
+    const overlay = { index: -1, data: new ArrayBuffer(64), uri: 'b.nrrd' }
+    await handleMessage({ type: 'overlay', body: overlay }, props)
+    const image = { data: new ArrayBuffer(64), uri: 'a.nrrd' }
+    await handleMessage({ type: 'addImage', body: image }, props)
+    nv.allowLoading()
+    await settle()
+    expect(nv).toMatchObject({ uri: 'a.nrrd', isLoaded: true, uriItem: undefined })
+    expect(nv.volumes).toHaveLength(2)
+  })
+
+  it('is added on top of one that is loading', async () => {
+    const nvs = signal<any[]>([])
+    const props = { ...makeProps(), nvArray: nvs } as unknown as AppProps
+    await handleMessage(
+      { type: 'addImage', body: { data: new ArrayBuffer(64), uri: 'a.nrrd' } },
+      props,
+    )
+    const [nv] = nvs.value
+    nv.addVolume = async ({ url }: { url: File }) => {
+      if (url.name === 'a.nrrd') await settle()
+      nv.volumes.push({ name: url.name })
+    }
+    nv.allowLoading()
+    const body = { index: -1, data: new ArrayBuffer(64), uri: 'b.nrrd' }
+    await handleMessage({ type: 'overlay', body }, props)
+    await nv.loaded
+    expect(nv.volumes.map(({ name }: any) => name)).toEqual(['a.nrrd', 'b.nrrd'])
   })
 })
 

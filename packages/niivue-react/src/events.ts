@@ -58,6 +58,8 @@ export async function handleMessage(message: any, appProps: AppProps) {
         const index = body.index >= 0 ? body.index : nvArray.value.length - 1
         if (index >= 0 && index < nvArray.value.length) {
           const target = nvArray.value[index]
+          await target.loaded // or the overlay would become its first image
+          if (!nvArray.value.includes(target)) break
           const replaced =
             type === 'replaceOverlay' && target.volumes.length > 1
               ? target.volumes[target.volumes.length - 1]
@@ -590,6 +592,7 @@ export class ExtendedNiivue extends NiiVue {
   overlayErrors: string[] = [] // overlays that failed; the image stays
   uri = ''
   seriesOf = '' // address of a file in the DICOM folder of a further series
+  uriItem?: object // the image of `uri` and `seriesOf`: the first one once they were loaded
   key = NaN
   documentData: DocumentSource | null = null // the .nvd that is loading
   loaded: Promise<void> = Promise.resolve() // settles with the load in progress
