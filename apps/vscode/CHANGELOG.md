@@ -1,5 +1,12 @@
 # Change Log
 
+## 2.16.0
+
+### New features
+
+- Try FreeBrowse, another interface for viewing and drawing masks, on the images you have open: **Experimental > FreeBrowse** in the **...** menu. Masks are saved through the VS Code dialog. If you close a viewer or VS Code with an unsaved mask, a copy is kept and you are asked whether to save it. ([#413](https://github.com/niivue/niivue-vscode/pull/413))
+- VS Code, experimental: let an AI agent such as Claude Code open images of the workspace, change the view, read voxel values and take screenshots. Off by default; turn on `niivue.mcp.enabled` and run "NiiVue: Copy MCP Connection Command". What the agent reads, including image data, goes to its AI provider. ([#409](https://github.com/niivue/niivue-vscode/pull/409))
+
 ## 2.14.3
 
 ### Fixes and improvements
