@@ -36,12 +36,12 @@ jobs:
 
       # The oldest supported release
       - name: Setup MATLAB
-        uses: matlab-actions/setup-matlab@2323adb8243827ea460b0def4c413545aaec46a9 # v3
+        uses: matlab-actions/setup-matlab@31e8a613854930ab264642ff7484d4461689f95c # v3
         with:
           release: R2023b
 
       - name: Build the toolbox
-        uses: matlab-actions/run-command@75644028e1e2aa374bbfdc968a65718a178cc264 # v3
+        uses: matlab-actions/run-command@6ae2bf9f18a9a17cac2dea4f3b7c57b15ab36fde # v3
         with:
           command: |
             cd(fullfile('packages','niivue-matlab','packaging'));
@@ -100,7 +100,7 @@ jobs:
       # The desktop updater reads the repository's latest release, so this one
       # must not become it.
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3
         with:
           tag_name: ${{ github.ref_name }}
           name: NiiVue for MATLAB ${{ steps.release.outputs.version }}

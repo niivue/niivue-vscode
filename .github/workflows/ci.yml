@@ -770,19 +770,19 @@ jobs:
         run: pnpm turbo build --filter=@niivue/matlab
 
       - name: Setup MATLAB
-        uses: matlab-actions/setup-matlab@2323adb8243827ea460b0def4c413545aaec46a9 # v3
+        uses: matlab-actions/setup-matlab@31e8a613854930ab264642ff7484d4461689f95c # v3
         with:
           release: ${{ matrix.matlab-version }}
 
       - name: Run MATLAB tests
-        uses: matlab-actions/run-command@75644028e1e2aa374bbfdc968a65718a178cc264 # v3
+        uses: matlab-actions/run-command@6ae2bf9f18a9a17cac2dea4f3b7c57b15ab36fde # v3
         with:
           command: |
             cd(fullfile('packages','niivue-matlab','matlab','tests'));
             runTests(RequireViewer=true, JUnit=fullfile(pwd,'..','..','..','..','test-results','matlab-${{ matrix.matlab-version }}.xml'));
 
       - name: Build and check the toolbox
-        uses: matlab-actions/run-command@75644028e1e2aa374bbfdc968a65718a178cc264 # v3
+        uses: matlab-actions/run-command@6ae2bf9f18a9a17cac2dea4f3b7c57b15ab36fde # v3
         with:
           command: |
             cd(fullfile('packages','niivue-matlab','packaging'));
